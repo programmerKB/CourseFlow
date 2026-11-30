@@ -272,14 +272,14 @@ printf '\n檢查通知信的 Gmail 寄信設定…\n'
 # failure, which retry-failed can resend later.
 if ! "${compose[@]}" exec -T api python -m app.manage verify-email; then
   printf '注意：Gmail 目前無法寄信，通知信會記為失敗或只寄到 Mailpit 預覽信箱。\n' >&2
-  printf '依上方提示修正 .env 的 SMTP_*（應用程式密碼），執行 sudo ./deploy.sh --skip-seed --no-build，再執行 sudo docker compose exec api python -m app.manage retry-failed 重寄。\n' >&2
+  printf '依上方提示與 README「Gmail API 寄信設定」修正 .env，執行 sudo ./deploy.sh --skip-seed --no-build，再執行 sudo docker compose exec api python -m app.manage retry-failed 重寄。\n' >&2
 fi
 
 stage='部署結果'
 frontend_url="$(local_url frontend 80)"
 api_url="$(local_url api 8000)"
 mailpit_url="$(local_url mailpit 8025)"
-printf '\n部署完成。\n選課系統：%s\nAPI 文件：%s/docs\nMailpit（未設定 Gmail 帳號時的預覽信箱）：%s\n' "$frontend_url" "$api_url" "$mailpit_url"
+printf '\n部署完成。\n選課系統：%s\nAPI 文件：%s/docs\nMailpit（GMAIL_TRANSPORT=smtp 預覽用信箱）：%s\n' "$frontend_url" "$api_url" "$mailpit_url"
 if [[ "$https_enabled" == true ]]; then
   https_url="$(local_url https 443 https)"
   printf '選課系統 HTTPS：%s\n' "$https_url"

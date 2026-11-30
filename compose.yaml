@@ -27,9 +27,9 @@ x-backend: &backend
     # Voice input: faster-whisper inside the API container (model chosen at build time above).
     WHISPER_CPU_THREADS: ${WHISPER_CPU_THREADS:-2}
     WHISPER_PRELOAD: ${WHISPER_PRELOAD:-true}
-    # Email: Gmail SMTP with an app password by default (smtp.gmail.com:587, STARTTLS). Without an
-    # account the mail goes to the bundled Mailpit. GMAIL_TRANSPORT=api uses the Gmail API instead.
-    GMAIL_TRANSPORT: ${GMAIL_TRANSPORT:-smtp}
+    # Email: the Gmail API by default (OAuth, users.messages.send; README "Gmail API 寄信設定").
+    # GMAIL_TRANSPORT=smtp uses Gmail SMTP with an app password, or the bundled Mailpit instead.
+    GMAIL_TRANSPORT: ${GMAIL_TRANSPORT:-api}
     SMTP_HOST: ${SMTP_HOST:-mailpit}
     SMTP_PORT: ${SMTP_PORT:-1025}
     SMTP_STARTTLS: ${SMTP_STARTTLS:-false}

@@ -222,6 +222,7 @@ def test_logs_explain_configuration_failure_without_credentials(job, monkeypatch
 def test_legacy_dev_smtp_value_means_smtp():
     assert type(settings).legacy_transport('dev-smtp') == 'smtp'
     assert type(settings).legacy_transport(' API ') == 'api'
+    assert type(settings).legacy_transport('') == 'api'  # an empty value keeps the Gmail API default
 
 
 def test_confirmation_shows_submission_time_in_taipei(job):
@@ -296,3 +297,45 @@ def test_gmail_ssl_port_465_uses_implicit_tls(job, monkeypatch):
 def test_spaces_around_env_values_are_ignored():
     stripped = type(settings).strip_text('  smtp.gmail.com \n')
     assert stripped == 'smtp.gmail.com' and type(settings).strip_text(None) is None
+
+
+def test_placeholder_gmail_sender_is_reported(monkeypatch):
+    for value, bad in (('CourseFlow <你的帳號@gmail.com>', True), ('CourseFlow <sender@gmail.com>', False),
+                       ('sender@gmail.com', False), ('CourseFlow', True)):
+        monkeypatch.setattr(settings, 'gmail_sender', value)
+        assert ('GMAIL_SENDER' in gmail.setting_problems()[1]) is bad, value
+
+
+def test_gmail_403_reasons_become_actionable_codes():
+    import httpx
+    def answer(body):
+        return gmail._status_error(httpx.Response(403, json=body), auth_step=False)
+    disabled = answer({'error': {'code': 403, 'message': 'Gmail API has not been used in project 1 private text',
+                                 'errors': [{'reason': 'accessNotConfigured'}],
+                                 'details': [{'reason': 'SERVICE_DISABLED'}]}})
+    assert (disabled.code, disabled.permanent) == ('GMAIL_API_DISABLED', True)
+    assert answer({'error': {'errors': [{'reason': 'insufficientPermissions'}]}}).code == 'GMAIL_SCOPE_MISSING'
+    limited = answer({'error': {'errors': [{'reason': 'userRateLimitExceeded'}]}})
+    assert (limited.code, limited.permanent) == ('GMAIL_RATE_LIMITED', False)
+    assert answer({'error': {'errors': [{'reason': 'forbidden'}]}}).code == 'GMAIL_FORBIDDEN'
+    assert gmail._status_error(httpx.Response(403, text='not json'), auth_step=False).code == 'GMAIL_FORBIDDEN'
+
+
+def test_verify_gmail_fails_when_sender_is_a_placeholder_even_if_the_token_works(monkeypatch, capsys):
+    import httpx
+    from app import manage
+    monkeypatch.setattr(settings, 'gmail_transport', 'api')
+    monkeypatch.setattr(settings, 'gmail_client_id', '123456789012-abcdefgh12345678.apps.googleusercontent.com')
+    monkeypatch.setattr(settings, 'gmail_client_secret', type(settings.gmail_client_secret)('GOCSPX-test'))
+    monkeypatch.setattr(settings, 'gmail_refresh_token', type(settings.gmail_refresh_token)('1//test'))
+    monkeypatch.setattr(settings, 'gmail_sender', 'CourseFlow <你的帳號@gmail.com>')
+    gmail.clear_token_cache()
+    real_client = httpx.Client
+    token = httpx.Response(200, json={'access_token': 't', 'expires_in': 3600, 'scope': gmail.SEND_SCOPE})
+    monkeypatch.setattr(manage.httpx, 'Client', lambda **kw: real_client(transport=httpx.MockTransport(lambda r: token)))
+    with pytest.raises(SystemExit) as exit_code:
+        manage.verify_email()
+    out, err = capsys.readouterr()
+    assert exit_code.value.code == 1 and json.loads(out)['token'] == 'OK'
+    assert 'GMAIL_SENDER 格式不正確' in err and '你的帳號' in out  # readable JSON (ensure_ascii=False)
+    gmail.clear_token_cache()

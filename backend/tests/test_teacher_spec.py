@@ -605,7 +605,7 @@ def test_failed_emails_can_be_requeued_after_gmail_is_configured(client, monkeyp
     assert (row.status, row.attempt_count, row.provider_message_id, row.last_error) == ('SENT', 1, 'gmail-after-fix', None)
 
 
-def test_default_transport_is_gmail_smtp_for_every_notice(client, monkeypatch):
+def test_smtp_transport_sends_every_notice_with_the_app_password_account(client, monkeypatch):
     signin(client)
     confirmation = web_add(client, sec('CS101')).json()['notification_id']
     timetable = client.post(f'/api/v1/me/terms/{MAIN}/timetable/email', headers={'Idempotency-Key': str(uuid4())})

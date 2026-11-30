@@ -15,3 +15,5 @@ __pycache__/
 *.backup
 test-results/
 *.tsbuildinfo
+# Google OAuth client files downloaded for scripts/gmail-oauth.py
+client_secret*.json

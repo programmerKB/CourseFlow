@@ -43,11 +43,10 @@ class Settings(BaseSettings):
     whisper_compute_type: str = 'int8'
     whisper_cpu_threads: int = 2
     whisper_preload: bool = False
-    # Email transport. smtp (default): Gmail SMTP with an app password (smtp.gmail.com:587,
-    # STARTTLS); with the default SMTP_HOST=mailpit and no account, mail lands in the local Mailpit.
-    # api: the Gmail API (OAuth refresh token, users.messages.send), as the teacher spec names it.
-    # The older value dev-smtp is accepted as smtp.
-    gmail_transport: Literal['smtp', 'api'] = 'smtp'
+    # Email transport. api (default, teacher spec "Email Service: Gmail API"): OAuth refresh token and
+    # users.messages.send. smtp: Gmail SMTP with an app password (smtp.gmail.com:587, STARTTLS), or the
+    # bundled Mailpit when SMTP_HOST=mailpit. The older value dev-smtp is accepted as smtp.
+    gmail_transport: Literal['smtp', 'api'] = 'api'
     smtp_host: str = 'mailpit'
     smtp_port: int = 1025
     smtp_user: str = ''
@@ -79,7 +78,9 @@ class Settings(BaseSettings):
     @classmethod
     def legacy_transport(cls, value):
         value = value.strip().lower() if isinstance(value, str) else value
-        return 'smtp' if value in ('dev-smtp', '', None) else value
+        if value in ('', None):
+            return 'api'
+        return 'smtp' if value == 'dev-smtp' else value
 
     @field_validator('whisper_cpu_threads')
     @classmethod

@@ -1,7 +1,7 @@
-"""Gmail API delivery (GMAIL_TRANSPORT=api; teacher item T-03 names "Email Service: Gmail API").
+"""Gmail API delivery, the default transport (teacher item T-03: "Email Service: Gmail API").
 
-The default transport is Gmail SMTP with an app password (see worker.deliver_smtp). The message
-builders below are shared by both transports.
+GMAIL_TRANSPORT=smtp switches to Gmail SMTP with an app password (see worker.deliver_smtp). The
+message builders below are shared by both transports.
 
 The worker exchanges the configured OAuth refresh token for an access token with the
 ``https://www.googleapis.com/auth/gmail.send`` scope, then calls ``users.messages.send``
@@ -32,7 +32,10 @@ GMAIL_HINTS = {
     'GMAIL_NOT_CONFIGURED': '尚未設定 GMAIL_CLIENT_ID、GMAIL_CLIENT_SECRET、GMAIL_REFRESH_TOKEN、GMAIL_SENDER。'
                             '設定後重建 api 與 worker，再執行 python -m app.manage retry-failed 重寄。',
     'GMAIL_AUTH_FAILED': 'OAuth 用戶端或 refresh token 無效或已撤銷，請以 scripts/gmail-oauth.py 重新取得。',
-    'GMAIL_FORBIDDEN': '帳號未授權 gmail.send，或 GMAIL_SENDER 不是授權帳號本身或其已驗證的別名。',
+    'GMAIL_API_DISABLED': '這個 OAuth 用戶端所屬的 Google Cloud 專案沒有啟用 Gmail API。到同一個專案的「API 和服務 → 程式庫」'
+                          '啟用 Gmail API，等幾分鐘後執行 manage retry-failed 重寄。',
+    'GMAIL_SCOPE_MISSING': '授權沒有包含「代表您傳送電子郵件」(gmail.send)。重跑 scripts/gmail-oauth.py 並勾選該權限。',
+    'GMAIL_FORBIDDEN': 'Google 拒絕寄信（403）。確認 Gmail API 已在 OAuth 用戶端所屬專案啟用，GMAIL_SENDER 是授權時登入的帳號。',
     'GMAIL_REJECTED': 'Gmail API 拒絕這封信（例如收件地址無效），請檢查收件人信箱。',
     'GMAIL_RATE_LIMITED': '超過 Gmail API 速率或每日寄信上限，稍後會自動重試。',
     'GMAIL_TIMEOUT': '連線 Gmail API 逾時，稍後會自動重試。',
@@ -67,7 +70,10 @@ def setting_problems():
            for value in (values['GMAIL_CLIENT_SECRET'], values['GMAIL_REFRESH_TOKEN'])):
         malformed.extend(name for name in ('GMAIL_CLIENT_SECRET', 'GMAIL_REFRESH_TOKEN')
                          if values[name].startswith(('<', '"', "'")) or ' ' in values[name])
-    if values['GMAIL_SENDER'] and '@' not in values['GMAIL_SENDER']:
+    sender_value = values['GMAIL_SENDER']
+    address = sender_value[sender_value.find('<') + 1:sender_value.rfind('>')] if '<' in sender_value else sender_value
+    # Gmail only sends as the authorized account; a placeholder such as 你的帳號@gmail.com cannot be it.
+    if sender_value and ('@' not in address or not address.isascii() or ' ' in address.strip()):
         malformed.append('GMAIL_SENDER')
     return missing, malformed
 
@@ -121,8 +127,36 @@ def encode(message):
     return base64.urlsafe_b64encode(message.as_bytes()).decode('ascii').rstrip('=')
 
 
+# Google's fixed error reasons (never free text) mapped to CourseFlow codes: (code, permanent).
+GOOGLE_REASONS = {
+    'accessNotConfigured': ('GMAIL_API_DISABLED', True), 'SERVICE_DISABLED': ('GMAIL_API_DISABLED', True),
+    'insufficientPermissions': ('GMAIL_SCOPE_MISSING', True),
+    'ACCESS_TOKEN_SCOPE_INSUFFICIENT': ('GMAIL_SCOPE_MISSING', True),
+    'rateLimitExceeded': ('GMAIL_RATE_LIMITED', False), 'userRateLimitExceeded': ('GMAIL_RATE_LIMITED', False),
+    'dailyLimitExceeded': ('GMAIL_RATE_LIMITED', False), 'RATE_LIMIT_EXCEEDED': ('GMAIL_RATE_LIMITED', False),
+}
+
+
+def google_reasons(response):
+    """The machine-readable reasons in a Google API error body; the human message is ignored."""
+    try:
+        error = response.json().get('error', {})
+    except (ValueError, AttributeError):
+        return []
+    if not isinstance(error, dict):
+        return []
+    reasons = [item.get('reason') for item in error.get('errors', []) if isinstance(item, dict)]
+    reasons += [item.get('reason') for item in error.get('details', []) if isinstance(item, dict)]
+    return [reason for reason in reasons if isinstance(reason, str)]
+
+
 def _status_error(response, *, auth_step):
     status = response.status_code
+    if not auth_step:
+        for reason in google_reasons(response):
+            if reason in GOOGLE_REASONS:
+                code, permanent = GOOGLE_REASONS[reason]
+                return GmailError(code, permanent=permanent)
     if status in (408, 429):
         return GmailError('GMAIL_RATE_LIMITED' if status == 429 else 'GMAIL_TIMEOUT', permanent=False)
     if status >= 500:
