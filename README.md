@@ -1,19 +1,19 @@
 # CourseFlow 大學選課與課程推薦系統
 
-**版本 3.0.1**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用英文對話加選、退選（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail 寄出確認信（預設用應用程式密碼，可選 Gmail API）。授課教師可查本班名單並登錄成績。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
+**版本 3.0.2**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用英文對話加選、退選（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail API 寄出確認信。授課教師可查本班名單並登錄成績。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
 
-介面使用繁體中文，時間以臺北時間顯示。示範班別的時間、容量、學分及教師均為虛構資料。系統使用 React、FastAPI、PostgreSQL、LangGraph、Llama 3.2 3B、faster-whisper、Gmail（SMTP 或 Gmail API）與 Docker Compose。 [需求說明書 4.0](Course_Registration_SRS.md)
+介面使用繁體中文，時間以臺北時間顯示。示範班別的時間、容量、學分及教師均為虛構資料。系統使用 React、FastAPI、PostgreSQL、LangGraph、Llama 3.2 3B、faster-whisper、Gmail API 與 Docker Compose。 [需求說明書 4.0](Course_Registration_SRS.md)
 
-[快速部署](#docker-compose-啟動) · [教師規格](#教師規格srs-40) · [部署設定](#部署設定) · [區網與語音](#區網登入與語音) · [本機模型](#本機模型中文查詢與語音) · [選課與課表](#115-1-選課與課表) · [驗證與開發](#自動測試)
+[快速部署](#docker-compose-啟動) · [教師規格](#教師規格srs-40) · [Gmail API 寄信設定](#gmail-api-寄信設定) · [部署設定](#部署設定) · [區網與語音](#區網登入與語音) · [本機模型](#本機模型中文查詢與語音) · [選課與課表](#115-1-選課與課表) · [驗證與開發](#自動測試)
 
 ![115-1 待分發課表與寄送課表按鈕](docs/timetable.png)
 
-### v3.0.1 主要變更
+### v3.0.2 主要變更
 
-- **教師規格（SRS 4.0）**：英文自然語言加選、退選（LangGraph + Llama 3.2 3B）；網頁與助理共用衝堂與每學期 18 學分檢查；正式選課後以 Gmail 寄確認信（預設用 Gmail 應用程式密碼經 SMTP 寄出，課表、初選與分發通知相同；可選 Gmail API）；`INSTRUCTOR` 角色可查本班名單並登錄、修改成績。資料庫升級為 migration `0006`。
+- **教師規格（SRS 4.0）**：英文自然語言加選、退選（LangGraph + Llama 3.2 3B）；網頁與助理共用衝堂與每學期 18 學分檢查；正式選課後以 Gmail API 寄確認信（課表與分發通知同樣經 Gmail API）；`INSTRUCTOR` 角色可查本班名單並登錄、修改成績。資料庫升級為 migration `0006`。
 - **移除 Gemini，全部改用本機模型**：中文查詢計畫改由 Llama 3.2 3B 產生並逐欄核對；語音改在 API 容器內以 faster-whisper 轉寫。不再需要 `GEMINI_*` 設定或任何雲端金鑰。
 - **可查證的模型呼叫**：每則助理回覆、API 回應與日誌都附模型伺服器回報的 token 數與耗時。
-- **Gmail 寄信**：選課確認信、課表與分發結果都用同一種方式寄出，預設為 Gmail 應用程式密碼（SMTP），可改用 Gmail API（`GMAIL_TRANSPORT=api`）。`verify-email` 檢查設定並寄測試信，`retry-failed` 重寄失敗的信。
+- **Gmail API 寄信**：選課確認信、課表與分發結果都經 Gmail API 寄出。`scripts/gmail-oauth.py` 讀取 Google 下載的憑證檔並自動寫入 `.env`；`verify-email` 檢查設定並寄測試信，`retry-failed` 重寄失敗的信。完整步驟見 [Gmail API 寄信設定](#gmail-api-寄信設定)。不便使用時可改用應用程式密碼（SMTP）。
 
 ## Docker Compose 啟動
 
@@ -35,7 +35,7 @@ sudo docker compose version
 ### 首次部署
 
 ```bash
-git clone --branch v3.0.1 https://github.com/programmerKB/CourseFlow.git
+git clone --branch v3.0.2 https://github.com/programmerKB/CourseFlow.git
 cd CourseFlow
 sudo ./deploy.sh
 ```
@@ -47,7 +47,7 @@ sudo ./deploy.sh
 | 選課系統 | [localhost:8080](http://localhost:8080) |
 | 選課助理 | [localhost:8080/chat](http://localhost:8080/chat) |
 | API 文件 | [localhost:8000/docs](http://localhost:8000/docs) |
-| Mailpit 預覽信箱（未設定 Gmail 帳號時） | [localhost:8025](http://localhost:8025) |
+| Mailpit 預覽信箱（僅 `GMAIL_TRANSPORT=smtp` 預覽時使用） | [localhost:8025](http://localhost:8025) |
 | API 健康檢查 | [存活](http://localhost:8000/health/live) · [資料庫就緒](http://localhost:8000/health/ready) |
 
 ### 更新既有部署
@@ -56,13 +56,13 @@ sudo ./deploy.sh
 
 ```bash
 git fetch origin --tags
-git switch --detach v3.0.1
+git switch --detach v3.0.2
 sudo ./deploy.sh --skip-seed
 ```
 
-從 v2.1.0 升級到 v3.0.1 時另需：
+從 v2.1.0 升級到 v3.0.2 時另需：
 
-1. **編輯 `.env`**（可對照 [.env.example](.env.example)）：刪除 `GEMINI_MODEL`、`GEMINI_AUDIO_MODEL`、`GEMINI_API_KEY`；設定 `LLAMA_BASE_URL`（中文與英文助理都需要，Windows 主機的 Ollama 見[教師規格](#使用-windows-本機的-ollamavm-透過-vmware-nat-連線)）；設定 Gmail 寄信（`GMAIL_TRANSPORT=smtp`、`SMTP_*` 與應用程式密碼，見[寄信設定](#gmail-寄信選課確認信與所有通知)）；舊的 `GMAIL_TRANSPORT=api` 若不使用 Gmail API 請改成 `smtp`。
+1. **編輯 `.env`**（可對照 [.env.example](.env.example)）：刪除 `GEMINI_MODEL`、`GEMINI_AUDIO_MODEL`、`GEMINI_API_KEY`；設定 `LLAMA_BASE_URL`（中文與英文助理都需要，Windows 主機的 Ollama 見[教師規格](#使用-windows-本機的-ollamavm-透過-vmware-nat-連線)）；依 [Gmail API 寄信設定](#gmail-api-寄信設定) 用 `scripts/gmail-oauth.py` 寫入 `GMAIL_*`（舊的 `SMTP_USER`、`SMTP_PASSWORD` 等可刪除）。
 2. **重新建置映像**：不要加 `--no-build`。建置時會下載 Whisper 語音模型（`base` 約 145 MB），之後容器不需連外。
 3. **資料庫**：migration `0006` 自動套用。個人學分上限大於 18 的學期會改為 18 並留稽核紀錄，原有選課保留；`sudo docker compose exec api python -m app.manage credit-overloads` 可列出已選超過 18 學分、需要輔導退選的學生。
 4. **驗證模型**：`sudo docker compose exec api python -m app.verify_llama` 與 `python -m app.verify_assistant`。
@@ -80,13 +80,13 @@ sudo ./deploy.sh --skip-seed
 
 ## 教師規格（SRS 4.0）
 
-3.0.1 依教師提供的 `Database.pdf` 第 1–4 節補齊下列功能。Web 與英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
+3.0.2 依教師提供的 `Database.pdf` 第 1–4 節補齊下列功能。Web 與英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
 
 | 教師項目 | 實作 | 驗收測試 |
 |---|---|---|
 | 英文自然語言加選、退選（T-01、T-09–T-11） | LangGraph 流程 `english_registration`：Llama 3.2 3B 解析意圖，後端檢查明確性後，經指定工具 `add_course`／`drop_course` 寫入 | `test_at37_*`、`test_at38_*` |
 | Web 加選、退選（T-02） | 課程查詢、我的課表 | `test_at39_*`、`e2e.spec.ts` |
-| Gmail 選課確認信（T-03） | 正式加選交易內建立 `REGISTRATION_CONFIRMATION`，Worker 預設以 Gmail SMTP（應用程式密碼）寄出；`GMAIL_TRANSPORT=api` 時改呼叫 Gmail API `users.messages.send`。規格寫的是 Gmail API，見下節說明 | `test_at40_*`、`test_at41_*` |
+| Gmail API 選課確認信（T-03） | 正式加選交易內建立 `REGISTRATION_CONFIRMATION`，Worker 呼叫 Gmail API `users.messages.send` 並保存 Gmail 訊息 ID；課表信與分發通知同樣經 Gmail API。設定步驟見 [Gmail API 寄信設定](#gmail-api-寄信設定) | `test_at40_*`、`test_at41_*` |
 | 衝堂、每學期 18 學分（T-04、T-05） | `registration.evaluate_admission` 的上限為 `min(個人上限, 18)`；`student_terms` 另有 `CHECK (credit_limit BETWEEN 0 AND 18)` | `test_at39_*` |
 | 教師名單、成績（T-06、T-07、T-12） | `INSTRUCTOR` 角色、「我的授課」頁、`grades` 表與成績稽核 | `test_at42_*`、`test_at43_*` |
 | PostgreSQL、資料一致（T-08、T-13） | migration `0006` 從 `0005` 升級並保留原 ID | `test_at44_*`、`test_at45_*` |
@@ -170,65 +170,230 @@ Windows 重新開機或 VMware 重新配置網路後，VMnet8 位址可能改變
 
 `verify_llama` 會用助理的實際提示詞送出 6 個探測句，列出模型名稱、是否為 Llama 3.2 3B、延遲與解析結果。每次英文請求都會在 API 日誌留下一筆 JSON，含 `graph`、`model`、`intent`、`tools` 與 `elapsed_ms`，不記錄訊息內容。回應的 `agent` 欄位同樣列出模型與呼叫的工具，畫面以「LangGraph · 模型 · 工具」顯示。
 
-### Gmail 寄信（選課確認信與所有通知）
+### Gmail API 寄信設定
 
-系統寄出的每一封信（選課確認信、「寄送課表」與分發結果）都使用同一個寄信方式。預設是 **Gmail SMTP + 應用程式密碼**（`GMAIL_TRANSPORT=smtp`）。正式加選成功（網頁、英文或中文助理單筆加選、加退選草案確認、初選分發錄取）時，同一交易建立一筆確認信事件。退選、待分發登記、試查及失敗請求不寄確認信；同鍵重送沿用原事件。
+CourseFlow 寄出的每一封信（選課確認信、「寄送課表」、分發結果）都透過 **Gmail API** 以你的 Gmail 帳號寄出，符合老師規格的「Email Service：Gmail API」。
 
-> 老師規格（`Database.pdf`）的 Email Service 寫的是 **Gmail API**。本專案為了簡化設定，預設改用 Gmail 應用程式密碼（SMTP）寄送；若驗收要求 Gmail API，改設 `GMAIL_TRANSPORT=api`，步驟見下方「改用 Gmail API」。
+第一次設定約需 15 分鐘，之後通常不用再動。概念只有一個：你要在 Google 那邊**授權 CourseFlow 代你寄信**。完成後，授權資料存在專案的 `.env`，系統就能自動寄信。
 
-#### 設定 Gmail 應用程式密碼
+> **名詞小抄**
+> - **Google Cloud 專案**：放 Gmail API 設定的資料夾。下面每一步都要在**同一個專案**裡做。
+> - **OAuth 用戶端**：代表「CourseFlow 這個程式」的身分證，包含「用戶端 ID」與「用戶端密鑰」。
+> - **refresh token**：你按下同意後 Google 發給 CourseFlow 的長期授權碼，以 `1//` 開頭。
+> - **寄件帳號**：用來寄信的 Gmail 帳號，也是授權時登入的帳號。
 
-1. 用寄件的 Gmail 帳號開啟[兩步驟驗證](https://myaccount.google.com/signinoptions/twosv)。
-2. 到[應用程式密碼](https://myaccount.google.com/apppasswords)建立一組密碼（名稱可填 CourseFlow），複製顯示的 16 碼密碼；中間的空白可留可去，系統會自動移除。
-3. 編輯專案根目錄的 `.env`（`sudo nano .env`）：
+#### 開始前準備
+
+- 一個要用來寄信的 Gmail 帳號，建議另開一個專題用的帳號。
+- 能開瀏覽器的電腦（例如 Windows 本機），以及 VM 的終端機。
+- CourseFlow 已部署在 VM 上，專案目錄為 `~/Course_Registration_SRS`。
+
+#### 步驟 1：建立 Google Cloud 專案
+
+1. 用**寄件帳號**登入 https://console.cloud.google.com/ 。
+2. 點左上角的專案選單 → 「**新增專案**」，名稱可填 `CourseFlow`，按「建立」。
+3. 建立後，**確認左上角顯示的就是這個專案**。之後每一步開始前都先看一眼，最常見的錯誤就是在不同專案間切換。
+
+#### 步驟 2：啟用 Gmail API
+
+1. 打開 https://console.cloud.google.com/apis/library/gmail.googleapis.com 。
+2. 按「**啟用**」。如果按鈕已經變成「管理」，表示先前已啟用。
+
+漏掉這步時，寄信會出現 `GMAIL_API_DISABLED`。
+
+#### 步驟 3：設定 OAuth 同意畫面與測試使用者
+
+1. 打開 https://console.cloud.google.com/auth/overview ，第一次會看到「開始使用」，依序填寫：
+   - **應用程式名稱**：例如 `CourseFlow`。授權時畫面會顯示這個名字。
+   - **使用者支援電子郵件**：選你的寄件帳號。
+   - **目標對象**：選「**外部**」。個人 Gmail 只能選外部。
+   - **聯絡資訊**：填你的信箱，勾選同意政策後按「建立」。
+2. 打開 https://console.cloud.google.com/auth/audience （「目標對象」頁），在「**測試使用者**」按「**+ Add users**」，輸入**寄件帳號**並儲存。
+
+漏掉測試使用者時，授權會出現「`403 access_denied`：尚未完成 Google 驗證程序」。發布狀態維持「測試中」即可，Google 不會審查。
+
+#### 步驟 4：建立 OAuth 用戶端並下載 JSON
+
+1. 打開 https://console.cloud.google.com/auth/clients ，按「**建立用戶端**」。
+2. **應用程式類型選「電腦版應用程式」**（Desktop app），名稱隨意，按「建立」。
+3. 在跳出的視窗按「**下載 JSON**」，會得到 `client_secret_數字-亂碼.apps.googleusercontent.com.json`。
+
+這個檔案含密鑰，**不要上傳 GitHub 或分享給別人**。專案的 `.gitignore` 已排除 `client_secret*.json`。
+
+#### 步驟 5：把 JSON 放到 VM
+
+在 Windows 用記事本打開剛下載的 JSON，全選複製。接著在 VM 終端機執行：
+
+```bash
+nano ~/client_secret.json
+```
+
+貼上內容後按 `Ctrl+O`、`Enter` 存檔，再按 `Ctrl+X` 離開。檔案放在家目錄即可，不要放進專案資料夾。
+
+#### 步驟 6：執行授權腳本，自動寫入 `.env`
+
+在 VM 執行下列指令。`--sender` 後面請換成**你真正的寄件 Gmail**，不要照抄範例：
+
+```bash
+cd ~/Course_Registration_SRS
+sudo python3 scripts/gmail-oauth.py --client-secrets ~/client_secret.json \
+    --sender 寄件帳號@gmail.com --write-env .env --manual
+```
+
+`.env` 只有 root 能讀寫，所以要加 `sudo`。忘了加時，腳本會在開始前提醒你，不會浪費一次授權。
+
+腳本會印出一個很長的 `https://accounts.google.com/...` 網址，接著照下面做：
+
+1. **複製網址**，用電腦的瀏覽器開啟。建議用**無痕視窗**，避免瀏覽器自動帶入別的 Google 帳號。
+2. 用**寄件帳號**登入。
+3. 出現「**Google 尚未驗證這個應用程式**」：這是你自己的測試應用程式，按「**繼續**」。如果只看得到「返回安全頁面」，按「進階」，再按「前往 CourseFlow（不安全）」。
+4. 權限頁會寫「CourseFlow 要求存取您的 Google 帳戶」，列出「**以您的名義傳送電子郵件**」。有勾選框就勾選，然後按「**繼續**」。
+5. 按下後畫面可能變灰一下，接著瀏覽器會跳到 **`http://127.0.0.1:數字/?state=…&code=…&scope=…`**，頁面顯示「**無法連上這個網站**」。**這是正常的**，需要的就是這個網址。
+6. 從**網址列**複製這整串網址（一定是 `http://127.0.0.1` 開頭），貼回 VM 終端機，按 `Enter`。如果貼錯，例如貼成 `accounts.google.com` 開頭的網址，腳本會說明原因並讓你重貼。
+
+成功時會看到：
+
+```text
+Backup of the previous file: /home/deploy2/Course_Registration_SRS/.env.bak-20261130222728
+Updated /home/deploy2/Course_Registration_SRS/.env: GMAIL_TRANSPORT, GMAIL_CLIENT_ID, GMAIL_CLIENT_SECRET, GMAIL_REFRESH_TOKEN, GMAIL_SENDER
+```
+
+腳本會先備份原本的 `.env`（`.env.bak-日期`），再寫入下列五項，不需要手動編輯：
+
+```ini
+GMAIL_TRANSPORT=api
+GMAIL_CLIENT_ID=數字-亂碼.apps.googleusercontent.com
+GMAIL_CLIENT_SECRET=GOCSPX-…
+GMAIL_REFRESH_TOKEN=1//…
+GMAIL_SENDER=CourseFlow <寄件帳號@gmail.com>
+```
+
+可以用 `sudo grep -E '^GMAIL_(TRANSPORT|SENDER)=' .env` 檢查前兩項。密鑰與 token 請不要貼到聊天或公開的地方。
+
+#### 步驟 7：套用設定並寄測試信
+
+```bash
+sudo ./deploy.sh --skip-seed
+sudo docker compose exec api python -m app.manage verify-email --send-to 你的收件信箱
+```
+
+成功時輸出如下，而且收件匣會收到主旨為「CourseFlow Gmail API test 寄信測試」的信：
+
+```json
+{
+  "transport": "api",
+  "configured": true,
+  "sender": "CourseFlow <寄件帳號@gmail.com>",
+  "missing": [],
+  "malformed": [],
+  "token": "OK",
+  "gmail_send_scope": true,
+  "message_id": "19a2c…"
+}
+```
+
+如果失敗，畫面會列出錯誤代碼與處理方式，請對照下方的[常見問題](#gmail-api-常見問題)。部署最後的「檢查 Gmail 寄信」也會執行同樣的檢查。
+
+#### 讓示範學生收得到信
+
+種子資料的帳號信箱都是 `@example.test`，信寄得出去但沒有人收得到。展示前，把要登入的帳號改成你收得到的信箱：
+
+```bash
+sudo docker compose exec api python -m app.manage set-email --login student01 --email 你的收件信箱
+```
+
+信會寄到**按下操作的那個帳號**目前設定的信箱。例如用 `student01` 登入按「寄送課表」，就會寄到 `student01` 的信箱。
+
+#### 確認信真的由 Gmail API 寄出
+
+1. 用剛才設定信箱的帳號登入，在「我的課表」按「**寄送課表**」。
+2. 用 `admin` 登入，打開「教務管理 → **Email 通知狀態**」，最新一筆應顯示：
+   - 狀態 `SENT`。
+   - 訊息 ID 是 Gmail 的編號（例如 `18f3a2b4c5d6e7f8`）。以 `smtp:` 開頭的是舊的 SMTP 寄送方式。
+3. 寄件匣與收件匣都會看到這封信，寄件者就是 `GMAIL_SENDER`。
+
+要注意，**初選期間不會寄選課確認信**：初選只是「登記待分發」，依規格不寄確認信，這段期間只有「寄送課表」會寄信。確認信在加退選期間即時加選成功、確認試排加選，或初選分發錄取時寄出。
+
+#### 寄信失敗後重寄
+
+寄信遇到暫時性問題（逾時、Google 忙碌）時，Worker 會自動重試 3 次。設定錯誤（例如未啟用 Gmail API、授權失效）則會直接記為 `FAILED`，修正後用下列指令重新寄送：
+
+```bash
+sudo docker compose exec api python -m app.manage retry-failed                          # 重寄全部失敗的信
+sudo docker compose exec api python -m app.manage retry-failed --error GMAIL_API_DISABLED # 只重寄某種錯誤
+```
+
+輸出 `{"requeued": 2}` 表示「2 封重新排入寄送」，**不是錯誤**，Worker 會在幾秒內寄出。再執行一次若顯示 `0`，代表已經沒有失敗的信。若重排後又失敗，管理頁會顯示新的錯誤代碼。
+
+#### 授權每 7 天要更新一次（測試中的應用程式）
+
+應用程式的發布狀態為「測試中」時，Google 給的 refresh token 大約 **7 天**後失效。失效後寄信會出現 `GMAIL_AUTH_FAILED`，處理方式：
+
+- **重新授權**：重跑步驟 6，約 2 分鐘。腳本會覆寫 `.env` 的授權值。接著執行 `sudo ./deploy.sh --skip-seed --no-build` 與 `retry-failed`。
+- **不想每週更新**：在 https://console.cloud.google.com/auth/audience 按「**發布應用程式**」，將狀態改為「正式版」。不需要送 Google 審查，授權時一樣按「繼續」略過未驗證警告；改為正式版後要重跑一次步驟 6。
+
+#### Gmail API 常見問題
+
+| 你看到的狀況 | 原因 | 解決方式 |
+|---|---|---|
+| 腳本顯示 `Invalid --client-id` 或 JSON 格式錯誤 | JSON 不是「電腦版應用程式」用戶端，或內容不完整 | 回步驟 4 建立「電腦版應用程式」並重新下載 JSON |
+| Google 頁面顯示 `401 invalid_client`／「The OAuth client was not found」 | 用戶端 ID 錯誤、已刪除，或剛建立還沒生效 | 確認 JSON 來自目前專案；剛建立的等 5 分鐘再試 |
+| `403 access_denied`／「尚未完成 Google 驗證程序」 | 登入的帳號不是這個專案的測試使用者 | 步驟 3 加入**同一個**帳號；用無痕視窗、以該帳號登入 |
+| 「Google 尚未驗證這個應用程式」 | 測試中的應用程式都會出現 | 按「繼續」，或「進階」→「前往（不安全）」 |
+| 按「繼續」後畫面變灰或像卡住 | 瀏覽器正跳往 `127.0.0.1`，你的電腦上沒有程式接收這個網址 | 直接看**網址列**，變成 `http://127.0.0.1…` 就複製貼回 |
+| 「無法連上這個網站」 | 正常，見步驟 6 第 5 點 | 複製網址列的整串網址 |
+| 腳本說「This is still a Google page」 | 貼到 `accounts.google.com` 的網址，還沒按完「繼續」 | 回瀏覽器按完「繼續」，再複製 `127.0.0.1` 網址 |
+| 腳本說「does not contain the authorization code」 | 貼了舊網址，或只貼了一部分 | 每次執行腳本都會產生新網址，請貼這一次的完整網址 |
+| `--sender looks like the example text` | `--sender` 照抄了範例文字 | 改成真正的 Gmail 地址 |
+| `Google returned no refresh token` | 這個帳號以前授權過，Google 沒有重發 token | 到 https://myaccount.google.com/permissions 移除該應用程式後重跑步驟 6 |
+| `verify-email` 顯示 `GMAIL_NOT_CONFIGURED`，`missing` 有欄位 | `.env` 少了某些 `GMAIL_*` | 重跑步驟 6；手動編輯時要改專案根目錄的 `.env`，不是 `.env.example` |
+| `malformed` 列出 `GMAIL_SENDER` | 寄件者是範例文字或格式錯誤 | `sudo sed -i 's/^GMAIL_SENDER=.*/GMAIL_SENDER=CourseFlow <寄件帳號@gmail.com>/' .env` |
+| `GMAIL_API_DISABLED` | OAuth 用戶端所屬的專案沒有啟用 Gmail API | 用戶端 ID 開頭的數字就是專案編號，開啟 `https://console.developers.google.com/apis/api/gmail.googleapis.com/overview?project=專案編號` 按「啟用」，等 2–5 分鐘後執行 `retry-failed` |
+| `GMAIL_SCOPE_MISSING` | 授權時沒有同意「以您的名義傳送電子郵件」 | 重跑步驟 6，在權限頁同意該項 |
+| `GMAIL_AUTH_FAILED` | 授權過期（約 7 天）、被撤銷，或密鑰錯誤 | 重跑步驟 6，見上節 |
+| `GMAIL_FORBIDDEN` | Google 因其他原因拒絕（常見是寄件者不是授權帳號） | 確認 `GMAIL_SENDER` 與授權時登入的帳號相同 |
+| `GMAIL_REJECTED` | 收件地址無效 | 用 `set-email` 改成真實信箱 |
+| `GMAIL_RATE_LIMITED`、`GMAIL_TIMEOUT`、`GMAIL_UNAVAILABLE` | 寄太快或 Google 暫時忙碌 | 不用處理，Worker 會自動重試 |
+| 測試信收得到，課表信收不到 | 登入的學生帳號信箱仍是 `@example.test` | 對該帳號執行 `set-email` |
+| 初選期間沒有收到選課確認信 | 初選登記不寄確認信（依規格） | 用「寄送課表」測試，或在加退選期間加選 |
+| 信件在垃圾郵件匣 | 收件端的過濾規則 | 標記為「非垃圾郵件」 |
+
+#### 安全注意事項
+
+- `.env`、`.env.bak-*` 與 `client_secret*.json` 都含密鑰，已排除在 Git 之外，不要上傳或分享。
+- 授權範圍只有「寄信」（`gmail.send`），CourseFlow 不能讀取你的信件。
+- 要停止授權：到 https://myaccount.google.com/permissions 移除該應用程式，或刪除 Google Cloud 的 OAuth 用戶端。
+- 管理頁與日誌只記固定的錯誤代碼，不會記錄密鑰、token 或 Google 回應的內容。
+
+#### 替代方案：Gmail 應用程式密碼（SMTP）
+
+不方便使用 Google Cloud 時，可以改用應用程式密碼寄信。這不是老師規格指定的 Gmail API，只建議在無法完成上面步驟時使用。
+
+1. 寄件帳號開啟[兩步驟驗證](https://myaccount.google.com/signinoptions/twosv)，到[應用程式密碼](https://myaccount.google.com/apppasswords)建立一組 16 碼密碼。
+2. 在 `.env` 設定：
 
    ```ini
    GMAIL_TRANSPORT=smtp
    SMTP_HOST=smtp.gmail.com
    SMTP_PORT=587
    SMTP_STARTTLS=true
-   SMTP_USER=you@gmail.com
-   SMTP_PASSWORD=abcdefghijklmnop
-   SMTP_FROM=CourseFlow <you@gmail.com>
+   SMTP_USER=寄件帳號@gmail.com
+   SMTP_PASSWORD=16碼應用程式密碼
+   SMTP_FROM=CourseFlow <寄件帳號@gmail.com>
    ```
 
-   `SMTP_FROM` 可省略（預設為 `SMTP_USER`）；Gmail 只允許以登入帳號本身或已設定的別名寄出。
-4. 套用設定並寄一封測試信，再把示範學生的信箱改成可收信的地址（種子資料預設為 `example.test`）：
+3. 執行 `sudo ./deploy.sh --skip-seed --no-build` 與 `verify-email --send-to 你的收件信箱`。
 
-   ```bash
-   sudo ./deploy.sh --skip-seed --no-build
-   sudo docker compose exec api python -m app.manage verify-email --send-to you@example.com
-   sudo docker compose exec api python -m app.manage set-email --login student05 --email you@example.com
-   ```
+SMTP 的錯誤代碼有：
 
-   部署最後的「檢查 Gmail 寄信」也會登入一次 Gmail 並列出缺少的設定。
-
-沒有 Gmail 帳號時，把 `SMTP_HOST=mailpit`、`SMTP_PORT=1025`、`SMTP_STARTTLS=false` 並清空 `SMTP_USER`，信會進內附的 Mailpit 預覽信箱（[localhost:8025](http://localhost:8025)），不會寄到學生信箱。
-
-#### 寄送狀態與重寄
-
-「教務管理 → Email 通知狀態」顯示每封信的狀態、嘗試次數、錯誤代碼、處理提示與訊息 ID（`smtp:` 開頭為 SMTP 寄出）。連線類錯誤最多重試 3 次；帳密或設定錯誤直接記為 `FAILED`。錯誤欄只存固定代碼，不存伺服器回應內容。修正設定後把失敗的信重新排入寄送：
-
-```bash
-sudo docker compose exec api python -m app.manage retry-failed                       # 全部 FAILED
-sudo docker compose exec api python -m app.manage retry-failed --error SMTP_AUTH_FAILED
-```
-
-| 錯誤代碼 | 原因與處理 |
+| 錯誤代碼 | 意思 |
 |---|---|
-| `SMTP_NOT_CONFIGURED` | `SMTP_HOST` 是 `smtp.gmail.com`，但 `SMTP_USER` 或 `SMTP_PASSWORD` 未填 |
-| `SMTP_AUTH_FAILED` | Gmail 拒絕登入：密碼須是 16 碼應用程式密碼（不是 Gmail 登入密碼），`SMTP_USER` 須是完整 Gmail 地址 |
-| `SMTP_UNREACHABLE` | 連不到伺服器：核對 `SMTP_HOST`、`SMTP_PORT` 與主機對外網路，Worker 會自動重試 |
-| `SMTP_STARTTLS_UNSUPPORTED` | 伺服器不支援 STARTTLS：Gmail 使用 `smtp.gmail.com:587` 並設 `SMTP_STARTTLS=true` |
-| `SMTP_AUTH_UNSUPPORTED` | 連到不支援登入的伺服器（例如 Mailpit）卻填了帳密 |
+| `SMTP_NOT_CONFIGURED` | 帳密未填 |
+| `SMTP_AUTH_FAILED` | 不是應用程式密碼，或帳號錯誤 |
+| `SMTP_UNREACHABLE` | 連不到伺服器，會自動重試 |
+| `SMTP_STARTTLS_UNSUPPORTED`、`SMTP_AUTH_UNSUPPORTED` | 主機或連接埠設定錯誤 |
 
-#### 改用 Gmail API（選用）
-
-設 `GMAIL_TRANSPORT=api` 後改用 Gmail API 的 `users.messages.send`，需要 Google Cloud 的 OAuth 用戶端：
-
-1. 在 Google Cloud Console 啟用 Gmail API，「目標對象」加入寄件帳號為測試使用者，建立「電腦版應用程式」OAuth 用戶端。
-2. 執行 `python3 scripts/gmail-oauth.py --client-id <用戶端ID> --manual` 取得 refresh token。
-3. 在 `.env` 設定 `GMAIL_TRANSPORT=api`、`GMAIL_CLIENT_ID`、`GMAIL_CLIENT_SECRET`、`GMAIL_REFRESH_TOKEN`、`GMAIL_SENDER`，再執行 `verify-email`。測試狀態的 OAuth 應用程式，refresh token 約 7 天失效，失效後重跑第 2 步。錯誤代碼為 `GMAIL_*`，處理提示會顯示在管理頁與 `verify-email` 輸出。
+只想在本機預覽信件內容時，設 `GMAIL_TRANSPORT=smtp`、`SMTP_HOST=mailpit`、`SMTP_PORT=1025`、`SMTP_STARTTLS=false` 並清空 `SMTP_USER`，信會進內附的 Mailpit（[localhost:8025](http://localhost:8025)），不會寄出。
 
 ### 授課教師名單與成績
 
@@ -464,7 +629,7 @@ PUBLIC_DATABASE_URL=postgresql+psycopg://course_public:course_public@127.0.0.1:5
 
 ### 瀏覽器
 
-跨學期的瀏覽器回歸會進行加退選、初選登記、課表寄送和容量維護。請使用獨立測試資料庫，以 `seed('add-drop', recommendation_demo=True, university_demo=True, include_demo_terms=True, teacher_demo=True)` 建立測試情境，設定 `PUBLIC_INITIAL_TERM_ID=`、`CHAT_STUB=true` 並將 SMTP 指向 Mailpit，再啟動前後端。
+跨學期的瀏覽器回歸會進行加退選、初選登記、課表寄送和容量維護。請使用獨立測試資料庫，以 `seed('add-drop', recommendation_demo=True, university_demo=True, include_demo_terms=True, teacher_demo=True)` 建立測試情境，設定 `PUBLIC_INITIAL_TERM_ID=`、`CHAT_STUB=true`、`GMAIL_TRANSPORT=smtp` 並將 SMTP 指向 Mailpit，再啟動前後端。
 
 ```bash
 cd frontend
@@ -486,7 +651,7 @@ E2E_BASE_URL=http://localhost:5173 npm run test:e2e
 
 本機入口為 http://localhost:5173 與 http://localhost:8000/docs；資料庫使用 loopback 55432，資料存於 `.runtime/pgdata`。本機資料庫是展示用 trust 認證，僅監聽 `127.0.0.1`；Compose 則使用各用途的密碼角色。Ctrl+C 停止腳本啟動的應用程序，PostgreSQL 資料保留。
 
-若有 Mailpit 可執行檔，可將它放在 `.runtime/mailpit`，腳本會啟動 SMTP 1025 與 Web 8025，本機腳本固定把信寄到這個 Mailpit。寄送失敗時依 Outbox 規則重試。
+`.env` 有 Gmail API 設定時，本機 Worker 同樣經 Gmail API 寄信。只想預覽信件時設 `GMAIL_TRANSPORT=smtp`，並把 Mailpit 可執行檔放在 `.runtime/mailpit`，腳本會啟動 SMTP 1025 與 Web 8025，信會寄到這個 Mailpit。寄送失敗時依 Outbox 規則重試。
 
 模型位址等設定可放入專案根目錄的 `.env`。測試用文字分類可用 `CHAT_STUB=true ./scripts/run-local.sh`。語音端點在本機以 faster-whisper 轉寫，第一次使用會把 `WHISPER_MODEL`（base 約 145 MB）下載到 Hugging Face 快取；整合測試以替身模型驗證轉寫狀態與繁體轉換。
 
@@ -523,7 +688,7 @@ backend/app/instructor.py   教師名單、成績與稽核
 backend/app/gmail.py        通知信內容與選用的 Gmail API（OAuth、users.messages.send）
 backend/app/manage.py       verify-email、set-email、retry-failed、credit-overloads 維運指令
 backend/app/recommendation.py 主題排行、資格試排、草案與來源證據
-backend/app/worker.py       Outbox Worker：通知信經 Gmail SMTP（預設）或 Gmail API 寄出
+backend/app/worker.py       Outbox Worker：通知信經 Gmail API（預設）或 Gmail SMTP 寄出
 backend/app/seed.py         固定 ID 的可重複種子資料
 backend/alembic/            migration、固定初版 DDL 與公開 View
 backend/tests/             PostgreSQL 整合、併發、Gmail 寄信與效能測試
@@ -533,4 +698,4 @@ compose.yaml               PostgreSQL、migration、API、前端、通知、HTTP
 
 [架構、核心 ERD 與交易設計](docs/architecture.md)、[SQL 與 EXPLAIN ANALYZE BUFFERS](docs/explain.txt)、[效能數據](docs/performance.json)、[課程查詢畫面](docs/desktop.png)、[手機畫面](docs/mobile.png)。
 
-本版驗收紀錄見 [v3.0.1 驗證報告](docs/verification-v3.0.1.md)。歷史驗收紀錄可參閱 [v2.0.0 驗證報告](docs/verification-v2.md) 與 [v1.0.0 驗證紀錄](docs/verification.md)。
+本版驗收紀錄見 [v3.0.2 驗證報告](docs/verification-v3.0.2.md)。歷史驗收紀錄可參閱 [v2.0.0 驗證報告](docs/verification-v2.md) 與 [v1.0.0 驗證紀錄](docs/verification.md)。

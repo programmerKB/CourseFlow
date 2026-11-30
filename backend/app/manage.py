@@ -46,7 +46,7 @@ def set_email(login, address):
 SETTING_HINTS = {
     'GMAIL_CLIENT_ID': 'Google Cloud Console → 憑證 → OAuth 用戶端（電腦版應用程式）的用戶端 ID，結尾是 .apps.googleusercontent.com',
     'GMAIL_CLIENT_SECRET': '同一個 OAuth 用戶端的密鑰（通常以 GOCSPX- 開頭），不要加引號或空白',
-    'GMAIL_REFRESH_TOKEN': '執行 python3 scripts/gmail-oauth.py --client-id <ID> --manual 後印出的值（通常以 1// 開頭）',
+    'GMAIL_REFRESH_TOKEN': '執行 sudo python3 scripts/gmail-oauth.py --client-secrets <下載的 JSON> --sender <Gmail> --write-env .env --manual 會自動寫入（通常以 1// 開頭）',
     'GMAIL_SENDER': '授權時登入的 Gmail 帳號，例如 CourseFlow <you@gmail.com>',
 }
 
@@ -127,7 +127,7 @@ def verify_gmail(send_to=None):
         print(f'{name} {state}：{SETTING_HINTS[name]}', file=sys.stderr)
     if missing or malformed:
         print('修改專案根目錄的 .env（不是 .env.example），再執行 sudo ./deploy.sh --skip-seed --no-build。'
-              '確認容器收到的欄位：sudo docker compose exec api python -m app.manage verify-gmail', file=sys.stderr)
+              '確認容器收到的欄位：sudo docker compose exec api python -m app.manage verify-email', file=sys.stderr)
     try:
         with httpx.Client(timeout=10) as client:
             _, scope = gmail.access_token(client, force=True)
@@ -141,8 +141,12 @@ def verify_gmail(send_to=None):
             report['message_id'] = gmail.send_message(message)
     except gmail.GmailError as error:
         report['error'] = error.code
-    print(json.dumps(report, indent=2))
-    sys.exit(0 if report.get('token') == 'OK' and report.get('gmail_send_scope') and 'error' not in report else 1)
+        print(f'{error.code}：{gmail.GMAIL_HINTS.get(error.code, "")}', file=sys.stderr)
+    if report.get('token') == 'OK' and not report.get('gmail_send_scope'):
+        print('授權沒有包含 gmail.send：重跑 scripts/gmail-oauth.py 並勾選「代表您傳送電子郵件」。', file=sys.stderr)
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    ok = report.get('token') == 'OK' and report.get('gmail_send_scope') and 'error' not in report
+    sys.exit(0 if ok and not missing and not malformed else 1)
 
 
 def credit_overloads():

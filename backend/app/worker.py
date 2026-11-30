@@ -3,9 +3,9 @@
 Every email (registration confirmations, timetables and allocation
 results) uses one transport chosen by GMAIL_TRANSPORT:
 
-* ``smtp`` (default): Gmail SMTP with an app password (smtp.gmail.com:587, STARTTLS). With the
-  default SMTP_HOST=mailpit and no account the messages land in the bundled Mailpit inbox.
-* ``api``: the Gmail API (``users.messages.send``), the transport named by the teacher specification.
+* ``api`` (default): the Gmail API (``users.messages.send``), as the teacher specification requires.
+* ``smtp``: Gmail SMTP with an app password (smtp.gmail.com:587, STARTTLS), or the bundled Mailpit
+  inbox when SMTP_HOST=mailpit and no account is set.
 """
 import argparse
 import json
