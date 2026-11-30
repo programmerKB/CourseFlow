@@ -329,7 +329,8 @@ def applications(db, student_id, term_id):
                        'submitted_at': a.submitted_at, 'decided_at': a.decided_at} for a in rows], 'as_of': now(db)}
 
 
-def apply(db, student_id, term_id, section_id, actor_user_id):
+def apply(db, student_id, term_id, section_id, actor_user_id, *, channel=None, extra=None):
+    """Submit (or keep) the student's PENDING initial registration for one section."""
     term = get_term(db, term_id, 'share')
     student_term(db, student_id, term_id, True)
     section = get_section(db, term_id, section_id, True)
@@ -337,11 +338,11 @@ def apply(db, student_id, term_id, section_id, actor_user_id):
         raise DomainError(409, 'REGISTRATION_CLOSED', REASONS['REGISTRATION_CLOSED'])
     if not section.is_selectable:
         raise DomainError(409, 'SECTION_UNAVAILABLE', REASONS['SECTION_UNAVAILABLE'])
-    application = save_application(db, student_id, section, actor_user_id, now(db))
+    application = save_application(db, student_id, section, actor_user_id, now(db), channel=channel, extra=extra)
     return application_dict(db, application)
 
 
-def save_application(db, student_id, section, actor_user_id, at, plan_id=None):
+def save_application(db, student_id, section, actor_user_id, at, plan_id=None, *, channel=None, extra=None):
     term_id, section_id = section.term_id, section.id
     pending = db.scalar(select(Application).where(Application.student_id == student_id, Application.term_id == term_id,
                                                    Application.course_id == section.course_id, Application.status == 'PENDING'))
@@ -360,12 +361,16 @@ def save_application(db, student_id, section, actor_user_id, at, plan_id=None):
                         status='PENDING', submitted_at=at)
         db.add(a)
     db.flush()
-    payload = {'section_id': section_id, 'plan_id': plan_id} if plan_id else None
+    payload = None
+    if plan_id or channel:
+        payload = {'section_id': section_id, **({'plan_id': plan_id} if plan_id else {}),
+                   **({'channel': channel} if channel else {}), **(extra or {})}
     audit(db, actor_user_id, term_id, 'APPLICATION_SUBMITTED', 'application', a.id, payload)
     return a
 
 
-def cancel_application(db, student_id, term_id, section_id, actor_user_id):
+def cancel_application(db, student_id, term_id, section_id, actor_user_id, *, channel=None, extra=None):
+    """Cancel the student's PENDING application for a section; returns its ID, or None if there was none."""
     term = get_term(db, term_id, 'share')
     student_term(db, student_id, term_id, True)
     get_section(db, term_id, section_id, True)
@@ -374,7 +379,10 @@ def cancel_application(db, student_id, term_id, section_id, actor_user_id):
     a = db.scalar(select(Application).where(Application.student_id == student_id, Application.term_id == term_id, Application.section_id == section_id, Application.status == 'PENDING'))
     if a:
         a.status = 'CANCELLED'
-        audit(db, actor_user_id, term_id, 'APPLICATION_CANCELLED', 'application', a.id)
+        payload = {'section_id': section_id, 'channel': channel, **(extra or {})} if channel else None
+        audit(db, actor_user_id, term_id, 'APPLICATION_CANCELLED', 'application', a.id, payload)
+        return a.id
+    return None
 
 
 def enroll(db, student_id, term_id, section, source):

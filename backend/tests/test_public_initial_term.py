@@ -59,7 +59,7 @@ def test_scoped_term_accepts_initial_applications_and_disables_add_drop(client, 
     message = '我要登記初選 CS101 A班'
     text = client.post('/api/v1/chat', json={'message': message}, headers={'Idempotency-Key': 'scope-text'})
     assert text.status_code == 200, text.text
-    assert [choice['section_id'] for choice in text.json()['choices']] == [MAIN_SECTION]
+    assert text.json()['action']['status'] == 'PENDING' and text.json()['action']['section_id'] == MAIN_SECTION
 
     async def recognize(*args):
         return message
@@ -68,7 +68,7 @@ def test_scoped_term_accepts_initial_applications_and_disables_add_drop(client, 
     audio = client.post('/api/v1/chat/voice', files={'audio': ('fixture.webm', b'fixture', 'audio/webm')},
                         headers={'Idempotency-Key': 'scope-voice'})
     assert audio.status_code == 200, audio.text
-    assert [choice['section_id'] for choice in audio.json()['choices']] == [MAIN_SECTION]
+    assert audio.json()['action']['status'] == 'PENDING' and audio.json()['action']['section_id'] == MAIN_SECTION
 
     apply = client.put(f'/api/v1/me/terms/{MAIN}/applications/{MAIN_SECTION}')
     assert apply.status_code == 200 and apply.json()['status'] == 'PENDING'

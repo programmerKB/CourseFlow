@@ -205,15 +205,16 @@ export type ChatResponse = {
   choices?: CourseChoice[];
   choice_total?: number;
   track_choices?: { track_code: string; title: string }[];
-  choice_action?: "add" | "drop" | "apply" | null;
+  choice_action?: "add" | "drop" | "apply" | "cancel" | null;
   agent?: AgentTrace;
   registration?: Registration;
   transcript?: string;
   transcript_status?: "CLEAR" | "UNCLEAR" | "SILENT";
   action?: {
-    status: "ENROLLED" | "DROPPED";
+    status: "ENROLLED" | "DROPPED" | "PENDING" | "CANCELLED";
     term_id: string;
-    enrollment_id: string;
+    enrollment_id?: string | null;
+    application_id?: string | null;
     section_id: string;
     course_code?: string | null;
     notification_id?: string | null;

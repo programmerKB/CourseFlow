@@ -15,7 +15,7 @@ from .catalog_data import department_names, normalize_name, school_prefix
 from .chat_sources import source
 from .db import SessionLocal
 from .errors import DomainError
-from .models import Course, CourseAlias, Department, School, Section
+from .models import Application, Course, CourseAlias, Department, Enrollment, School, Section
 
 
 COMMAND = re.compile(
@@ -23,6 +23,15 @@ COMMAND = re.compile(
     # Speech transcripts often put an ideographic comma right after the verb: 「我想要加選、CS101 A 班」.
     r'(?P<action>加選|登記初選|初選登記|登記)\s*[:,、]?\s*(?P<target>.*)$'
 )
+# Drop during add/drop, or cancel a pending initial registration. Like additions, the student must
+# state the request (我要／我想／請／幫我／麻煩) and name one course.
+DROP_COMMAND = re.compile(
+    r'^(?:我(?:要|想(?:要)?)|請(?:幫我)?|幫我|麻煩(?:幫我)?)\s*'
+    r'(?P<action>取消初選登記|取消登記|取消選課|退選|退掉|取消)\s*[:,、]?\s*(?P<target>.*)$'
+)
+DROP_SUFFIX = re.compile(r'(?:的)?(?:初選登記|登記|選課|這門課)$')
+# Two course codes in one command ("CS101 和 CS102") mean two courses; titles may contain 和 themselves.
+COURSE_CODE = re.compile(r'[a-z]{2,6}(?:-[a-z]{2,6})*-?\d{3}')
 AMBIGUOUS = re.compile(r'["\'「」『』“”‘’?,，、;；\n]|(?:可以|能不能|可不可以|是否|不要|不用|不想|不必|別加選|取消|退選|和幫我|以及|然後|還有)|(?:嗎|呢|好嗎|行嗎)$')
 # Accept a separated class number or the common unseparated "A班" or "01班". Speech
 # transcripts may also put a space before 班 ("CS101 A 班").
@@ -35,17 +44,25 @@ class Command:
     school_code: str | None
     section_no: str | None
     initial_only: bool
+    operation: str = 'add'  # 'add' or 'drop' (退選 during add/drop, 取消登記 during initial registration)
 
 
 def parse_command(message):
     normalized = normalize('NFKC', message).casefold().strip().rstrip('。.!！ ')
     match = COMMAND.fullmatch(normalized)
+    operation = 'add'
     if not match:
-        return None
+        match = DROP_COMMAND.fullmatch(normalized)
+        if not match:
+            return None
+        operation = 'drop'
     target = match['target'].strip()
-    initial_only = match['action'] != '加選'
-    if not target or AMBIGUOUS.search(target) or target in ('這個', '這門課', '這門', '那門課', '那門', '該課', '它'):
-        return Command('', None, None, initial_only)
+    if operation == 'drop':
+        target = DROP_SUFFIX.sub('', target).strip()
+    initial_only = operation == 'add' and match['action'] != '加選'
+    if (not target or AMBIGUOUS.search(target) or len(COURSE_CODE.findall(target)) > 1
+            or target in ('這個', '這門課', '這門', '那門課', '那門', '該課', '它')):
+        return Command('', None, None, initial_only, operation)
 
     class_number = CLASS_NUMBER.search(target)
     number = None
@@ -56,7 +73,7 @@ def parse_command(message):
         if prefix and not prefix.endswith('-'):
             target, number = prefix, normalize_name(raw_number)
     target, school = school_prefix(normalize_name(target))
-    return Command(target, school, number, initial_only)
+    return Command(target, school, number, initial_only, operation)
 
 
 def fingerprint(term_id, channel, content, section_id=None):
@@ -114,9 +131,12 @@ def section_matches(db, term, command):
     return exact, partial
 
 
-def clarification(db, message, request_id, term=None, choices=None):
+def clarification(db, message, request_id, term=None, choices=None, choice_action=None, sources=None):
     result = {'mode': 'clarify', 'answer': message, 'request_id': request_id, 'as_of': reg.now(db),
-              'sources': [source(term.id if term else None, title='選擇學期並查課' if term is None else '課程查詢')]}
+              'sources': sources or [source(term.id if term else None,
+                                            title='選擇學期並查課' if term is None else '課程查詢')]}
+    if choice_action:
+        result['choice_action'] = choice_action
     if choices is not None:
         registration = reg.registration_status(db, term)
         result.update(
@@ -141,15 +161,24 @@ def handle_command(user, command, term_id, request_key, digest, request_id, chan
                 return clarification(db, '請先選擇學期。', request_id)
             term = reg.get_term(db, term_id, 'share')
             if not command.target:
-                return clarification(db, '請一次指定一門課，提供完整課名或課號。', request_id, term)
+                return clarification(db, '請一次指定一門課，提供完整課名或課號。' + (
+                    '例如「我要退選 CS101 A 班」或「幫我取消登記資料庫設計」。' if command.operation == 'drop' else ''),
+                    request_id, term)
             if not request_key:
-                raise DomainError(422, 'IDEMPOTENCY_KEY_REQUIRED', '直接加選需要 Idempotency-Key。')
+                raise DomainError(422, 'IDEMPOTENCY_KEY_REQUIRED', '直接加選或退選需要 Idempotency-Key。')
             st = reg.student_term(db, user['student_id'], term_id, True)
             replay = reg.replay_response(db, st.student_id, term_id, request_key, digest)
             if replay is not None:
                 return replay[1]
 
             phase = reg.phase(db, term)
+            if command.operation == 'drop':
+                response = drop_or_cancel(db, user, st, term, phase, command, request_id, channel, selected_section)
+                if response.get('mode') == 'drop_course':
+                    reg.record_response(db, st.student_id, term_id, request_key, digest, 200, response)
+                if deadline is not None and time.monotonic() >= deadline:
+                    raise TimeoutError
+                return response
             if command.initial_only and phase != 'INITIAL':
                 raise DomainError(409, 'REGISTRATION_CLOSED', '目前未開放初選登記。', {
                     'registration': reg.registration_status(db, term), 'sources': [source(term_id)],
@@ -165,9 +194,17 @@ def handle_command(user, command, term_id, request_key, digest, request_id, chan
                 section_id = exact[0]
             else:
                 section_id = None
+            if phase == 'INITIAL' and section_id is not None:
+                # Like a drop or cancellation, one exact match is registered at once (pending allocation).
+                response = register_initial(db, user, st, term, section_id, request_id, channel)
+                reg.record_response(db, st.student_id, term_id, request_key, digest, 200, response)
+                if deadline is not None and time.monotonic() >= deadline:
+                    raise TimeoutError
+                return response
             if phase == 'INITIAL' and candidates:
-                return clarification(db, '目前是初選，請選擇班別並確認登記。', request_id, term,
-                                     [section_id] if section_id is not None else candidates)
+                return clarification(db, ('目前是初選，找到多個符合的班別，請選擇要登記的一班。' if len(candidates) > 1 else
+                                          '目前是初選，請確認要登記的班別。'), request_id, term, candidates,
+                                     choice_action='apply')
             if section_id is None:
                 message = ('找到多個同名班別，請選擇校系及班號。' if len(exact) > 1 else
                            '請從搜尋結果指定完整班別。' if partial else '這個學期查不到符合指令的班別。')
@@ -204,3 +241,109 @@ def handle_command(user, command, term_id, request_key, digest, request_id, chan
         if getattr(error.orig, 'sqlstate', None) not in ('55P03', '57014'):
             raise
         raise DomainError(503, 'ENROLLMENT_BUSY', '選課服務正在處理其他請求，請重送同一操作。') from None
+
+
+def register_initial(db, user, st, term, section_id, request_id, channel):
+    """Submit an initial registration through the same service as the web page."""
+    term_id = term.id
+    try:
+        application = reg.apply(db, st.student_id, term_id, section_id, user['id'], channel=channel)
+    except DomainError as error:
+        details = {**(error.details or {}), 'section_id': section_id,
+                   'sources': [source(term_id, section_id, '查看班別與選課入口')]}
+        raise DomainError(error.status, error.code, error.message, details) from None
+    submitted_at = reg.now(db)
+    description = (f'{application["school_name"]} {application["department_name"]} 的 '
+                   f'{application["title"]} {application["section_no"]} 班')
+    return jsonable_encoder({
+        'mode': 'add_course', 'as_of': submitted_at, 'request_id': request_id,
+        'answer': f'已登記初選 {description}，目前為待分發。初選截止後依分發結果公布，錄取才會成為正式選課；'
+                  '截止前可以取消登記。',
+        'sources': [source(term_id, section_id, application['title']),
+                    source(term_id, title='我的選課', url='/applications?' + urlencode({'term': term_id}))],
+        'action': {
+            'status': 'PENDING', 'term_id': term_id, 'enrollment_id': None,
+            'application_id': application['application_id'], 'section_id': section_id,
+            'school_code': application['school_code'], 'school_name': application['school_name'],
+            'department_name': application['department_name'], 'course_title': application['title'],
+            'section_no': application['section_no'],
+            'total_credits': str(reg.enrolled_credits(db, st.student_id, term_id)),
+            'remaining': application['remaining'], 'submitted_at': submitted_at,
+            'course_code': application['code'], 'notification_id': None,
+        },
+        **({'transcript': f'我要登記初選 {description}', 'transcript_status': 'CLEAR'} if channel == 'CHAT_VOICE' else {}),
+    })
+
+def own_candidates(db, st, term, command, phase):
+    """Sections matching the command among the student's own ENROLLED (add/drop) or PENDING (initial) rows."""
+    if phase == 'ADD_DROP':
+        owned = set(db.scalars(select(Enrollment.section_id).where(
+            Enrollment.student_id == st.student_id, Enrollment.term_id == term.id, Enrollment.status == 'ENROLLED')))
+    else:
+        owned = set(db.scalars(select(Application.section_id).where(
+            Application.student_id == st.student_id, Application.term_id == term.id, Application.status == 'PENDING')))
+    exact, partial = section_matches(db, term, command)
+    return [s for s in exact if s in owned], [s for s in partial if s in owned]
+
+
+def drop_or_cancel(db, user, st, term, phase, command, request_id, channel, selected_section):
+    """退選 an enrolled section during add/drop, or 取消登記 a pending application during initial registration.
+
+    Only a single exact match is changed directly; partial or several matches are listed for the
+    student to pick, and a picked section must still be one of the student's own rows.
+    """
+    term_id = term.id
+    if phase not in ('ADD_DROP', 'INITIAL'):
+        raise DomainError(409, 'REGISTRATION_CLOSED', '目前不在可退選或取消登記的期間。', {
+            'registration': reg.registration_status(db, term), 'sources': [source(term_id)]})
+    adding_period = phase == 'ADD_DROP'
+    exact, partial = own_candidates(db, st, term, command, phase)
+    candidates = exact or partial
+    timetable = source(term_id, title='我的課表' if adding_period else '我的選課',
+                       url=('/timetable?' if adding_period else '/applications?') + urlencode({'term': term_id}))
+    if selected_section is not None:
+        if selected_section not in candidates[:5]:
+            raise DomainError(409, 'CHAT_CHOICE_INVALID', '班別已變動，請重新查詢並選擇。')
+        section_id = selected_section
+    elif len(exact) == 1:
+        section_id = exact[0]
+    else:
+        if not candidates:
+            return clarification(db, ('你的正式課表中沒有符合的班別，請確認課名或課號。' if adding_period else
+                                      '你的初選登記中沒有符合的班別，請確認課名或課號。'), request_id, term,
+                                 sources=[timetable])
+        verb = '退選' if adding_period else '取消登記'
+        return clarification(db, (f'找到多個符合的班別，請選擇要{verb}的一班。' if len(candidates) > 1 else
+                                  f'請確認要{verb}的班別。'), request_id, term, candidates,
+                             choice_action='drop' if adding_period else 'cancel', sources=[timetable])
+    try:
+        if adding_period:
+            outcome = reg.drop_enrollment(db, term, st, section_id, user['id'], channel=channel)
+            enrollment_id, total, section = outcome.enrollment.id, outcome.total_credits, outcome.section
+            application_id = None
+        else:
+            application_id = reg.cancel_application(db, st.student_id, term_id, section_id, user['id'], channel=channel)
+            enrollment_id, total = None, reg.enrolled_credits(db, st.student_id, term_id)
+            section = reg.section_dict(db, reg.get_section(db, term_id, section_id))
+    except DomainError as error:
+        details = {**(error.details or {}), 'section_id': section_id,
+                   'sources': [source(term_id, section_id, '查看班別'), timetable]}
+        raise DomainError(error.status, error.code, error.message, details) from None
+    submitted_at = reg.now(db)
+    description = f'{section["school_name"]} {section["department_name"]} 的 {section["title"]} {section["section_no"]} 班'
+    answer = (f'已退選 {description}，名額已釋出。本學期正式選課合計 {total} 學分。' if adding_period else
+              f'已取消 {description} 的初選登記。初選截止前可以重新登記。')
+    verb = '退選' if adding_period else '取消登記'
+    return jsonable_encoder({
+        'mode': 'drop_course', 'answer': answer, 'as_of': submitted_at, 'request_id': request_id,
+        'sources': [source(term_id, section_id, section['title']), timetable],
+        'action': {
+            'status': 'DROPPED' if adding_period else 'CANCELLED', 'term_id': term_id,
+            'enrollment_id': enrollment_id, 'application_id': application_id, 'section_id': section_id,
+            'school_code': section['school_code'], 'school_name': section['school_name'],
+            'department_name': section['department_name'], 'course_title': section['title'],
+            'section_no': section['section_no'], 'total_credits': str(total), 'remaining': section['remaining'],
+            'submitted_at': submitted_at, 'course_code': section['code'], 'notification_id': None,
+        },
+        **({'transcript': f'我要{verb} {description}', 'transcript_status': 'CLEAR'} if channel == 'CHAT_VOICE' else {}),
+    })

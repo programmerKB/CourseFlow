@@ -339,13 +339,46 @@ def test_english_replay_returns_the_committed_result_without_calling_the_model(c
     assert len(confirmations('student01')) == 1
 
 
-def test_english_add_during_initial_offers_registration_and_drop_is_closed(client):
+def test_english_add_during_initial_registers_and_drop_cancels_it(client):
     signin(client)
-    response = chat(client, 'Please enroll me in CS101, section A.', term=INITIAL).json()
-    assert response['mode'] == 'clarify' and response['choice_action'] == 'apply'
-    assert response['registration']['phase'] == 'INITIAL'
-    closed = chat(client, 'Please drop CS101, section A.', term=INITIAL)
-    assert closed.status_code == 409 and closed.json()['code'] == 'REGISTRATION_CLOSED'
+    # Nothing pending yet: dropping during initial registration has nothing to cancel.
+    nothing = chat(client, 'Please drop CS101, section A.', term=INITIAL).json()
+    assert nothing['mode'] == 'clarify' and 'not among your pending' in nothing['answer']
+    choice = sec('CS101', slug='initial')
+    base = f'/api/v1/me/terms/{INITIAL}'
+    registered = chat(client, 'Please enroll me in CS101, section A.', term=INITIAL).json()
+    assert registered['mode'] == 'add_course' and registered['action']['status'] == 'PENDING'
+    assert registered['action']['section_id'] == choice and registered['agent']['tools'][-1] == 'register_initial'
+    assert [row['id'] for row in client.get(f'{base}/applications').json()['items']] == [choice]
+    other_section = chat(client, 'Please enroll me in CS101, section B.', term=INITIAL)
+    assert other_section.status_code == 409 and other_section.json()['code'] == 'APPLICATION_EXISTS'
+    assert other_section.json()['message'].startswith('You already have a pending initial registration')
+    with SessionLocal() as db:
+        audit = db.scalars(select(AuditEvent).where(AuditEvent.term_id == INITIAL,
+                                                    AuditEvent.action == 'APPLICATION_SUBMITTED')).one()
+        assert audit.payload['channel'] == 'CHAT_TEXT' and audit.payload['agent'] == 'english_registration'
+    question = chat(client, 'Can I drop CS101 A?', term=INITIAL).json()
+    assert question['mode'] == 'student_query' and 'pending initial registrations' in question['answer']
+    assert client.get(f'{base}/applications').json()['items'][0]['status'] == 'PENDING'
+    key = str(uuid4())
+    cancelled = chat(client, 'Please cancel my registration for CS101, section A.', key=key, term=INITIAL).json()
+    assert cancelled['mode'] == 'drop_course' and cancelled['action']['status'] == 'CANCELLED'
+    assert cancelled['action']['application_id'] and cancelled['action']['enrollment_id'] is None
+    assert cancelled['agent']['tools'][-1] == 'cancel_registration'
+    assert client.get(f'{base}/applications').json()['items'] == []
+    assert chat(client, 'Please cancel my registration for CS101, section A.', key=key, term=INITIAL).json() == cancelled
+    with SessionLocal() as db:
+        audit = db.scalars(select(AuditEvent).where(AuditEvent.term_id == INITIAL,
+                                                    AuditEvent.action == 'APPLICATION_CANCELLED')).one()
+        assert audit.payload['channel'] == 'CHAT_TEXT' and audit.payload['agent'] == 'english_registration'
+    # Two pending sections that both match: the student chooses, and only their own rows are offered.
+    for code in ('CS101', 'EE101'):
+        assert client.put(f'{base}/applications/{sec(code, slug="initial")}').json()['status'] == 'PENDING'
+    listed = chat(client, 'Please drop my course.', term=INITIAL).json()
+    assert listed['mode'] == 'clarify' and listed['choice_action'] == 'cancel'
+    assert {c['section_id'] for c in listed['choices']} == {sec('CS101', slug='initial'), sec('EE101', slug='initial')}
+    picked = chat(client, 'Please drop my course.', term=INITIAL, section_id=sec('EE101', slug='initial')).json()
+    assert picked['action']['status'] == 'CANCELLED' and picked['action']['section_id'] == sec('EE101', slug='initial')
 
 
 def test_english_read_tools_use_the_shared_database(client):

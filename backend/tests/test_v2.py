@@ -165,14 +165,30 @@ def test_at23_direct_enrollment_reuses_business_rules(client, code, expected):
     assert transaction_counts() == before
 
 
-def test_at23_initial_offers_registration_and_closed_shows_schedule(client, monkeypatch):
+def test_at23_initial_registers_directly_and_closed_shows_schedule(client, monkeypatch):
     signin(client)
     response = ask(client, '我要加選 CS301', term=INIT)
-    assert response.status_code == 200
-    preview = response.json()
-    assert preview['mode'] == 'clarify' and preview['registration']['phase'] == 'INITIAL'
-    assert [entry['section_id'] for entry in preview['choices']] == [uid('section/initial/CS301/A')]
-    assert not client.get(f'/api/v1/me/terms/{INIT}/applications').json()['items']
+    assert response.status_code == 200, response.text
+    registered = response.json()
+    assert registered['mode'] == 'add_course' and registered['action']['status'] == 'PENDING'
+    assert registered['action']['section_id'] == uid('section/initial/CS301/A')
+    assert '待分發' in registered['answer'] and registered['action']['notification_id'] is None
+    items = client.get(f'/api/v1/me/terms/{INIT}/applications').json()['items']
+    assert [(row['id'], row['status']) for row in items] == [(uid('section/initial/CS301/A'), 'PENDING')]
+    with SessionLocal() as db:
+        audit = db.scalars(select(AuditEvent).where(AuditEvent.term_id == INIT,
+                                                    AuditEvent.action == 'APPLICATION_SUBMITTED')).one()
+        assert audit.payload == {'section_id': uid('section/initial/CS301/A'), 'channel': 'CHAT_TEXT'}
+    # A partial name is listed first; picking the listed section registers it at once.
+    listed = ask(client, '我要加選程式', term=INIT, key='initial-list').json()
+    assert listed['mode'] == 'clarify' and listed['choice_action'] == 'apply'
+    cs101 = uid('section/initial/CS101/A')
+    assert cs101 in [choice['section_id'] for choice in listed['choices']]
+    picked = ask(client, '我要加選程式', term=INIT, key='initial-pick', section_id=cs101).json()
+    assert picked['mode'] == 'add_course' and picked['action']['status'] == 'PENDING'
+    assert picked['action']['section_id'] == cs101
+    other = ask(client, '我要登記初選 CS301', term=INIT, key='initial-again').json()
+    assert other['action']['status'] == 'PENDING'  # the same pending registration is kept
     assert ask(client, '我要登記初選 NTUST-ET-001').json()['code'] == 'REGISTRATION_CLOSED'
     monkeypatch.setattr(registration, 'now', lambda db: FIXED + timedelta(days=31))
     response = ask(client, '請加選 NTUST-ET-001')
@@ -251,15 +267,15 @@ def test_voice_initial_choice_flows_to_pending_registration(client, monkeypatch,
     signin(client)
     result = voice_request(client, audio, term=INIT)
     assert result.status_code == 200, result.text
-    preview = result.json()
+    registered = result.json()
     choice = uid('section/initial/CS101/A')
-    assert preview['transcript'] == '我想要加選，CS101 A班。'
-    assert preview['registration']['phase'] == 'INITIAL'
-    assert [section['section_id'] for section in preview['choices']] == [choice]
+    # One exact section: the spoken command registers at once (pending allocation), like a drop.
+    assert registered['mode'] == 'add_course' and registered['action']['status'] == 'PENDING'
+    assert registered['action']['section_id'] == choice and registered['action']['application_id']
+    assert registered['transcript'].startswith('我要登記初選') and '程式設計 A 班' in registered['transcript']
     base = f'/api/v1/me/terms/{INIT}'
-    assert client.get(f'{base}/applications').json()['items'] == []
-    result = client.put(f'{base}/applications/{choice}')
-    assert result.status_code == 200 and result.json()['status'] == 'PENDING'
+    assert [row['id'] for row in client.get(f'{base}/applications').json()['items']] == [choice]
+    assert voice_request(client, audio, term=INIT).json() == registered  # replay with the same key
     timetable = client.get(f'{base}/timetable').json()
     assert [row['id'] for row in timetable['pending_items']] == [choice]
     assert timetable['items'] == []
@@ -504,3 +520,73 @@ def test_at36_roadmap_consultation_then_preview_and_confirm(client):
     response = client.post(f'/api/v1/me/terms/{TERM}/selection-plans/{plan["plan_id"]}/confirm',
                            json={'section_ids': plan['section_ids']}, headers={'Idempotency-Key': 'plan'})
     assert response.status_code == 200 and all(row['status'] == 'ENROLLED' for row in response.json()['items'])
+
+
+def test_drop_and_cancel_phrases_parse_as_drop_commands():
+    from app.chat_enrollment import parse_command
+    for text in ('我要退選 CS101 A班', '幫我退選CS101 A 班。', '請取消登記 CS101 A班', '我想取消CS101 A班的登記',
+                 '麻煩幫我退掉 CS101 A 班', '我要退選、CS101 A 班', '我要取消初選登記 CS101 A班'):
+        command = parse_command(text)
+        assert command.operation == 'drop' and (command.target, command.section_no) == ('cs101', 'a'), text
+    assert parse_command('我要加選 CS101 A班').operation == 'add'
+    for text in ('我不要退選 CS101', '可以幫我退選 CS101 嗎', '退選規則是什麼', '我要退選 CS101 和 CS102'):
+        command = parse_command(text)
+        assert command is None or command.target == '', text
+
+
+def test_chinese_drop_during_add_drop_uses_the_shared_transaction(client):
+    signin(client)
+    added = ask(client, '我要加選 NTUST-ET-001', key='add-first').json()
+    assert added['mode'] == 'add_course'
+    before = transaction_counts()
+    response = ask(client, '我要退選 NTUST-ET-001', key='drop-first')
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data['mode'] == 'drop_course' and data['action']['status'] == 'DROPPED'
+    assert data['action']['section_id'] == section('NTUST-ET-001') and data['action']['total_credits'] == '0.0'
+    assert data['action']['enrollment_id'] == added['action']['enrollment_id']
+    assert data['action']['remaining'] == added['action']['remaining'] + 1 and data['action']['notification_id'] is None
+    # The enrollment row becomes DROPPED and one audit event is written; drops send no email (FR-24).
+    assert transaction_counts() == (before[0], before[1] + 1, before[2], before[3])
+    assert client.get(f'/api/v1/me/terms/{TERM}/timetable').json()['items'] == []
+    with SessionLocal() as db:
+        audit = db.scalars(select(AuditEvent).where(AuditEvent.term_id == TERM, AuditEvent.action == 'DROPPED')).one()
+        assert audit.payload['channel'] == 'CHAT_TEXT'
+    assert ask(client, '我要退選 NTUST-ET-001', key='drop-first').json() == data  # replay
+    assert ask(client, '我要退選 NTUST-ET-002', key='drop-first').json()['code'] == 'IDEMPOTENCY_KEY_REUSED'
+    again = ask(client, '我要退選 NTUST-ET-001', key='drop-again').json()
+    assert again['mode'] == 'clarify' and '正式課表中沒有' in again['answer']
+    assert transaction_counts() == (before[0], before[1] + 1, before[2], before[3])
+
+
+def test_chinese_drop_lists_own_sections_before_changing_anything(client):
+    signin(client)
+    assert ask(client, '我要加選 NTUST-ET-001', key='add-et').json()['mode'] == 'add_course'
+    before = transaction_counts()
+    listed = ask(client, '幫我退選計算機結構', key='drop-partial').json()  # partial title: confirm first
+    assert listed['mode'] == 'clarify' and listed['choice_action'] == 'drop'
+    assert [choice['section_id'] for choice in listed['choices']] == [section('NTUST-ET-001')]
+    assert transaction_counts() == before
+    picked = ask(client, '幫我退選計算機結構', key='drop-picked', section_id=section('NTUST-ET-001')).json()
+    assert picked['mode'] == 'drop_course' and picked['action']['status'] == 'DROPPED'
+    other = ask(client, '幫我退選計算機結構', key='drop-other', section_id=section('NTUST-ET-002'))
+    assert other.status_code == 409 and other.json()['code'] == 'CHAT_CHOICE_INVALID'
+
+
+def test_chinese_cancel_during_initial_and_closed_periods(client, monkeypatch):
+    signin(client)
+    choice = uid('section/initial/CS101/A')
+    base = f'/api/v1/me/terms/{INIT}'
+    assert client.put(f'{base}/applications/{choice}').json()['status'] == 'PENDING'
+    data = ask(client, '幫我取消登記 CS101 A班', term=INIT, key='cancel-initial').json()
+    assert data['mode'] == 'drop_course' and data['action']['status'] == 'CANCELLED'
+    assert data['action']['application_id'] and data['action']['enrollment_id'] is None
+    assert client.get(f'{base}/applications').json()['items'] == []
+    with SessionLocal() as db:
+        audit = db.scalars(select(AuditEvent).where(AuditEvent.term_id == INIT,
+                                                    AuditEvent.action == 'APPLICATION_CANCELLED')).one()
+        assert audit.payload == {'section_id': choice, 'channel': 'CHAT_TEXT'}
+    assert ask(client, '幫我取消登記 CS101 A班', term=INIT, key='cancel-again').json()['mode'] == 'clarify'
+    monkeypatch.setattr(registration, 'now', lambda db: FIXED + timedelta(days=31))
+    closed = ask(client, '我要退選 NTUST-ET-001', key='drop-closed')
+    assert closed.status_code == 409 and closed.json()['code'] == 'REGISTRATION_CLOSED'

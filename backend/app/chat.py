@@ -36,7 +36,7 @@ GRAPH_NAME = 'course_assistant'
 RULES_VERSION = 'SRS-4.0'
 RULES = ('初選登記是待分發，並不代表立即選上。初選截止後，管理員依固定種子的 SHA-256 順序分發並公布。'
          '錄取依序檢查班別開放、同課重複、先修通過、衝堂、學分上限（每學期最多 18 學分）與名額。'
-         '相鄰時段不算衝堂。即時加退選只在開放期間受理。助理可依明確中文指令加選唯一班別；'
+         '相鄰時段不算衝堂。即時加退選只在開放期間受理。助理可依明確中文指令加選或退選唯一班別，初選期間可取消登記；'
          '英文助理可依明確指令加選或退選，例如 “Please drop CS101 A.”，也可到我的課表退選。')
 UNAVAILABLE_MESSAGES = {
     'LLAMA_NOT_CONFIGURED': '選課助理尚未啟用：管理員尚未設定本機語言模型（LLAMA_BASE_URL）。',
@@ -552,7 +552,8 @@ def execute(state):
         sources = [source(title='我的課表', url='/timetable')]
         mode = 'student_query'
     elif plan.tool == 'action':
-        answer = '可在課程查詢登記或查看班別，退選請前往我的課表。若要由助理加選，請明確輸入「我要加選」與單一課名或課號。'
+        answer = ('助理可以直接處理明確的單門指令：加選請輸入「我要加選 課名或課號」，'
+                  '退選或取消初選登記請輸入「我要退選 課名或課號」或「幫我取消登記 課名」。也可以到我的課表或我的選課操作。')
         sources = [source(tid), source(tid, title='我的課表', url='/timetable' + ('?' + urlencode({'term': tid}) if tid else ''))]
         mode = 'student_query'
     elif plan.tool == 'clarify' or plan.mode == 'clarify' or (
