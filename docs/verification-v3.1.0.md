@@ -1,4 +1,4 @@
-# CourseFlow v3.0.2 驗收
+# CourseFlow v3.1.0 驗收
 
 驗收日為 2026-11-25（臺北時間）。需求依專案根目錄的 [需求說明書 4.0](../Course_Registration_SRS.md) 與教師提供的 `Database.pdf` 第 1–4 節。驗收使用本機 PostgreSQL 16 的隔離資料庫（`courses_test`、`courses_e2e_test`）、FastAPI、Vite 與 Chromium，資料由專題種子建立。英文助理與中文查詢已連到 Windows 本機 Ollama 的 Llama 3.2 3B 實機驗證，語音以 VM 上的 faster-whisper 實機驗證；本版已移除 Gemini，不使用雲端模型。Gmail API 尚未實寄，步驟列於文末。
 
@@ -15,11 +15,11 @@
 
 ## 測試結果
 
-- **PostgreSQL 與 API** 161 項全部通過，無略過（FFmpeg 音訊整合測試以本機 FFmpeg 9.0 執行）。移除 Gemini 時刪除兩個 Gemini 專用測試檔，`test_chat_diagnostics.py` 改為驗證本機模型的錯誤代碼、請求格式、欄位核對、研究路徑分流與 `verify_assistant`，`test_v2.py` 以替身 Whisper 模型驗證取樣格式、信心判斷與繁體轉換。新增 `test_teacher_spec.py` 22 項（AT-37–AT-45、Llama 與 Gmail 介面、Windows Ollama 連線診斷、經真實 HTTP 呼叫模型並依其輸出決策、種子）。英文流程以 `CHAT_STUB=true` 的固定意圖解析代替模型，其後的 LangGraph 防護、工具與交易與實機相同；另以模擬傳輸驗證 Ollama 與 OpenAI 相容格式、逾時、404 與非 JSON 輸出。
+- **PostgreSQL 與 API** 165 項全部通過，無略過（FFmpeg 音訊整合測試以本機 FFmpeg 9.0 執行）。移除 Gemini 時刪除兩個 Gemini 專用測試檔，`test_chat_diagnostics.py` 改為驗證本機模型的錯誤代碼、請求格式、欄位核對、研究路徑分流與 `verify_assistant`，`test_v2.py` 以替身 Whisper 模型驗證取樣格式、信心判斷與繁體轉換。新增 `test_teacher_spec.py` 22 項（AT-37–AT-45、Llama 與 Gmail 介面、Windows Ollama 連線診斷、經真實 HTTP 呼叫模型並依其輸出決策、種子）。英文流程以 `CHAT_STUB=true` 的固定意圖解析代替模型，其後的 LangGraph 防護、工具與交易與實機相同；另以模擬傳輸驗證 Ollama 與 OpenAI 相容格式、逾時、404 與非 JSON 輸出。
 - **既有測試調整** 依 FR-24，四項舊測試原本斷言正式加選不建立通知，現改為各成功操作一筆確認信；`test_single_term_seed` 的示範上限由 25 改為 18；SMTP 測試的 `finish` 替身改為接受訊息 ID 參數。
-- **瀏覽器與前端** 16 項 Playwright 測試通過（原 15 項及新增 `teacher-spec.spec.ts`；移除 Gemini 後重跑仍全數通過），TypeScript 與 Vite 產出成功。新測試以 `student05`（15 學分）用英文加選到 18 學分、觸發超修與衝堂、英文退選後回到 15 學分，再以 `teacher01` 登錄 82、改為 90.5 並驗證 101 的表單錯誤。
+- **瀏覽器與前端** 18 項 Playwright 測試通過（原 15 項，加上 `teacher-spec.spec.ts` 與 `chat-drop.spec.ts` 的 2 項助理直接操作測試），TypeScript 與 Vite 產出成功。
 - **部署檢查** 15 項腳本測試（含 Gmail API 未設定時只警告）、（新增 `--llm` 順序與 Llama 連不到時只警告）、Shell 語法與 Compose 設定（含 `llm` profile）通過。
-- **SQL 與執行計畫** 教師班別、名單含成績、單班有效名額與學生學期正式學分的 SQL 及 `EXPLAIN (ANALYZE, BUFFERS)` 見 [explain-v3.0.2.txt](explain-v3.0.2.txt)。示範資料量小時規劃器選擇循序掃描；關閉循序掃描的計畫顯示 `ix_sections_instructor_term`、`ix_enrolled_section` 與 `grades_pkey` 可用。
+- **SQL 與執行計畫** 教師班別、名單含成績、單班有效名額與學生學期正式學分的 SQL 及 `EXPLAIN (ANALYZE, BUFFERS)` 見 [explain-v3.1.0.txt](explain-v3.1.0.txt)。示範資料量小時規劃器選擇循序掃描；關閉循序掃描的計畫顯示 `ix_sections_instructor_term`、`ix_enrolled_section` 與 `grades_pkey` 可用。
 
 ## AT-37 實機紀錄（2026-11-25）
 
@@ -90,6 +90,20 @@ VM（VMware NAT，`192.168.169.128`）經 `LLAMA_BASE_URL=http://192.168.169.1:1
 | 寄送課表 | `GMAIL_FORBIDDEN`，細分後為 `GMAIL_API_DISABLED`：OAuth 用戶端所屬專案未啟用 Gmail API |
 | 啟用 Gmail API 後 | `verify-email` 寄出測試信；`retry-failed` 重寄的兩封課表信變為 `SENT`，管理頁顯示 Gmail 訊息 ID，收件匣收到信 |
 
+## 中文助理退選與取消登記（2026-11-30 新增）
+
+選課助理接受「我要退選／幫我退選／請取消登記／我想取消…的登記」加一門課的明確指令。加退選期間只在本人 `ENROLLED` 的班別中比對，唯一且完全符合時以共同交易 `drop_enrollment` 退選（稽核 `channel=CHAT_TEXT`，不寄確認信）；初選期間取消本人 `PENDING` 登記（稽核 `APPLICATION_CANCELLED` 附 `channel`）。部分符合或多班時列出本人的班別（`choice_action` 為 `drop` 或 `cancel`），學生按「退選此班」或「取消此登記」才執行，所選班別在鎖內重新核對。問句、否定句與一次兩個課號不執行；其他時段回 `409 REGISTRATION_CLOSED`。成功回應以 `Idempotency-Key` 重播。
+
+英文助理同步：初選期間的 drop／cancel 取消本人待分發登記（工具 `cancel_registration`，稽核附 `agent`、`model`），“Can I drop CS101?” 改答待分發登記狀態。提示詞加入 cancel 範例後以真實 Llama 3.2 3B 探測 10 句：cancel 的三種說法判為明確的 `drop_course`，問句與 “Cancel that, don't drop anything.” 不寫入，原有說法結果不變。
+
+新增 4 項後端測試（語句解析、加退選退選與重播、部分課名先確認、初選取消與截止後拒絕）並改寫英文初選測試與 1 項 Playwright 測試（`chat-drop.spec.ts`：`student05` 以中文退選 EE302 回到 12 學分、以部分課名列出班別後按「退選此班」、再加選回 15 學分）。後端 165 項、Playwright 17 項通過。
+
+## 初選期間助理直接登記（2026-11-30 新增）
+
+與退選、取消登記一致：初選期間中文「我要加選／我要登記初選…」與英文 “Please enroll me in …” 找到唯一完全符合的班別時，直接以網頁相同的初選登記服務 `reg.apply` 提交（狀態 `PENDING`，稽核 `APPLICATION_SUBMITTED` 附 `channel`，英文另附 `agent`、`model`），以 `Idempotency-Key` 重播。部分符合或多班時列出班別（`choice_action=apply`），按「登記此班」即以原指令與該班送出，不再開啟確認視窗。加退選期間的加選原本即為直接加選，行為不變。
+
+更新 3 項後端測試（at23、語音初選、英文初選）與 1 項 Playwright 語音測試，新增 1 項 Playwright 測試（初選多班時按「登記此班」一次送出，再以中文取消登記）。後端 165 項、Playwright 18 項通過。
+
 ## 修正的問題
 
 - 只輸入英文研究方向名稱（如 `RF`、`LLM`、`Edge AI`）時仍走既有修課路徑流程；含加退選、課表或名額等字詞的英文訊息才交給英文助理。
@@ -119,4 +133,4 @@ VM（VMware NAT，`192.168.169.128`）經 `LLAMA_BASE_URL=http://192.168.169.1:1
 
 ## GitHub 交付
 
-以 `release/v3.0.2` 分支提交，合併至 `main` 並標記 `v3.0.2`（主版號 3 因移除 Gemini 屬設定不相容的變更）。上節的 AT-40 實寄與 AT-13 Docker 冷啟仍待在部署主機補驗。
+以 `release/v3.1.0` 分支提交，合併至 `main` 並標記 `v3.1.0`（主版號 3 因移除 Gemini 屬設定不相容的變更；次版號 1 因新增選課助理直接退選、取消登記與初選直接登記）。上節的 AT-40 實寄與 AT-13 Docker 冷啟仍待在部署主機補驗。

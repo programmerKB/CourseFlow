@@ -107,7 +107,7 @@ erDiagram
 
 Worker 以 SKIP LOCKED 領取、60 秒租約與 UUID claim token 防止舊工作回寫。所有通知信（選課確認、課表、分發結果）都在資料庫交易外寄出：預設經 Gmail API 並保存 Gmail 訊息 ID；`GMAIL_TRANSPORT=smtp` 時改經 Gmail SMTP（STARTTLS 與應用程式密碼，訊息 ID 以 `smtp:` 開頭），都存回 `provider_message_id`。連線類錯誤間隔 1、5 分鐘，最多三次；帳密或設定錯誤直接記為失敗，修正後以 `manage retry-failed` 重新排入。伺服器回應遺失仍可能重複投遞，資料庫事件不會重複建立。
 
-## 教師規格（0006 與 3.0.2）
+## 教師規格（0006 與 3.1.0）
 
 `0006_instructor_grades_gmail.py` 接在 `0005` 之後：角色加入 `INSTRUCTOR`；`instructors.user_id` 是可空且唯一的 FK，未啟用登入的教師仍可授課；`grades(enrollment_id PK/FK, score numeric(5,2) CHECK 0–100, graded_by_user_id, created_at, updated_at)` 每筆修課只保留一筆目前成績；`notification_outbox.provider_message_id` 保存 Gmail 訊息 ID；`student_terms.credit_limit` 改為 `CHECK (credit_limit BETWEEN 0 AND 18)`。升級前大於 18 的上限先寫入 `CREDIT_LIMIT_CAPPED` 稽核再改為 18；既有選課已超限者由 `v_credit_limit_overloads` 列出。`ix_sections_instructor_term(instructor_id, term_id)` 支援教師班別查詢。
 

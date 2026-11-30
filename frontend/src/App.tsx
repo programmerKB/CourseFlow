@@ -913,7 +913,7 @@ export default function App() {
                     : view === "timetable"
                       ? "查看正式選課與待分發的上課時段。"
                       : view === "chat"
-                        ? "用自然語言查詢課程與課表，也可用英文直接加選或退選。"
+                        ? "用自然語言查詢課程與課表，也可用中文或英文直接加選、退選，初選期間可取消登記。"
                         : view === "teaching"
                           ? "查看授課班別的正式選課名單，登錄與更新成績。"
                         : view === "rules"
@@ -1345,7 +1345,7 @@ export default function App() {
               <div className="panel-title">
                 <div>
                   <h2>✧ 選課助理</h2>
-                  <p>查課、規劃研究路徑或試排。加退選期間可用中文明確指令加選，或用英文加選、退選單門課（Llama 3.2 3B）。</p>
+                  <p>查課、規劃研究路徑或試排。加退選期間可用中文明確指令加選或退選（例如「我要退選 CS101 A 班」），初選期間可取消登記（「幫我取消登記資料庫設計」），或用英文加選、退選單門課（Llama 3.2 3B）。</p>
                 </div>
               </div>
               <div className="messages" ref={transcript} aria-label="助理對話">
@@ -1385,14 +1385,24 @@ export default function App() {
                     </small>
                     {m.transcript && <p className="chat-transcript">語音辨識 {m.transcript}</p>}
                     <p aria-live={m.role === "assistant" ? "polite" : undefined}>{m.answer}</p>
-                    {m.action && (
+                    {m.action && (m.action.status === "CANCELLED" ? (
+                      <p>
+                        已取消初選登記 {m.action.course_code ?? ""} {m.action.course_title} {m.action.section_no} 班
+                        · 初選截止前可重新登記
+                      </p>
+                    ) : m.action.status === "PENDING" ? (
+                      <p>
+                        已登記初選 {m.action.course_code ?? ""} {m.action.course_title} {m.action.section_no} 班
+                        · 待分發，錄取以分發公布為準
+                      </p>
+                    ) : (
                       <p>
                         {m.action.status === "DROPPED" ? "已退選" : "已加選"} {m.action.course_code ?? ""}{" "}
                         {m.action.course_title} {m.action.section_no} 班 · 本學期正式選課 {m.action.total_credits} 學分
                         · 此班剩餘 {m.action.remaining} 席
                         {m.action.status === "ENROLLED" && m.action.notification_id && " · 選課確認信已排入寄送（Gmail）"}
                       </p>
-                    )}
+                    ))}
                     {m.agent && (
                       <small className="agent-trace">
                         LangGraph · {m.agent.llm?.stub
@@ -1429,11 +1439,16 @@ export default function App() {
                             </button>
                             <p>{choice.school_name} {choice.department_name} · {choice.is_selectable ? `剩餘 ${choice.remaining} 席` : "未開放"}</p>
                             <Meetings items={choice.meetings} />
-                            {m.choice_action !== "drop" && m.choice_action !== null &&
+                            {m.choice_action !== "drop" && m.choice_action !== "cancel" && m.choice_action !== null &&
                               m.registration?.phase === "INITIAL" && reg?.phase === "INITIAL" && (
                               <button type="button" className="small"
                                 disabled={busy || chatBusy || !choice.is_selectable || personalLoading || !!personalError}
                                 onClick={() => {
+                                  // Like 退選此班, picking a listed section submits the original command at once.
+                                  if (m.prompt) {
+                                    ask(m.prompt, choice.section_id);
+                                    return;
+                                  }
                                   const { section_id, code, title, credits, instructor_name, meetings } = choice;
                                   setConfirmation({
                                     section: { id: section_id, code, title, credits, instructor_name, meetings },
@@ -1445,7 +1460,11 @@ export default function App() {
                               <button type="button" className="small danger" disabled={chatBusy}
                                 onClick={() => ask(m.prompt, choice.section_id)}>退選此班</button>
                             )}
-                            {m.prompt && m.choice_action !== "drop" && m.choice_action !== null &&
+                            {m.prompt && m.choice_action === "cancel" && reg?.phase === "INITIAL" && (
+                              <button type="button" className="small danger" disabled={chatBusy}
+                                onClick={() => ask(m.prompt, choice.section_id)}>取消此登記</button>
+                            )}
+                            {m.prompt && m.choice_action !== "drop" && m.choice_action !== "cancel" && m.choice_action !== null &&
                               m.registration?.phase === "ADD_DROP" && reg?.phase === "ADD_DROP" && (
                               <button type="button" className="small" disabled={chatBusy || !choice.is_selectable || choice.remaining <= 0}
                                 onClick={() => ask(m.prompt, choice.section_id)}>加選此班</button>

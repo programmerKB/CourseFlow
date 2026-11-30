@@ -151,7 +151,7 @@ test.describe("瀏覽器麥克風", () => {
     expect(uploads).toBe(1);
   });
 
-  test("錄音轉寫後可確認初選登記並在課表查看", async ({ page }) => {
+  test("錄音轉寫後直接完成初選登記並在課表查看", async ({ page }) => {
     await page.goto("/courses");
     const termSelect = page.getByLabel("選擇學期");
     await termSelect.selectOption({ label: "115-2 初選登記示範" });
@@ -177,16 +177,12 @@ test.describe("瀏覽器麥克風", () => {
     await expect(page.getByText("語音辨識 " + transcript)).toBeVisible();
     await page.getByRole("button", { name: "編輯辨識文字" }).click();
     await expect(page.getByLabel("輸入選課問題")).toHaveValue(transcript);
-    const candidates = page.getByRole("list", { name: "待選班別" });
-    await expect(candidates.getByRole("listitem")).toHaveCount(1);
-    const applicationsPath = `/api/v1/me/terms/${termId}/applications`;
-    const before = await page.request.get(applicationsPath);
-    expect((await before.json()).items).toEqual([]);
-    await candidates.getByRole("button", { name: "登記此班" }).click();
-    const dialog = page.getByRole("dialog", { name: "確認登記初選" });
-    await expect(dialog).toContainText("CS101 程式設計");
-    await dialog.getByRole("button", { name: "確認提交" }).click();
-    await expect(page.getByRole("alert")).toContainText("初選登記成功");
+    // One exact section: the spoken command registers at once, without a candidate list or dialog.
+    await expect(page.locator(".message.assistant").last()).toContainText("已登記初選");
+    await expect(page.getByRole("list", { name: "待選班別" })).toHaveCount(0);
+    const applications = await page.request.get(`/api/v1/me/terms/${termId}/applications`);
+    expect((await applications.json()).items.map((row: { code: string; status: string }) => [row.code, row.status]))
+      .toEqual([["CS101", "PENDING"]]);
     await page.getByRole("button", { name: "我的課表", exact: true }).click();
     await expect(page.locator(".class-block.pending").first()).toContainText("程式設計");
   });

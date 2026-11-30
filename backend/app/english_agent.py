@@ -37,7 +37,7 @@ from .chat_sources import source
 from .config import settings
 from .db import SessionLocal
 from .errors import DomainError
-from .models import Course, CourseAlias, Enrollment, Section
+from .models import Application, Course, CourseAlias, Enrollment, Section
 
 log = logging.getLogger('courses.agent.english')
 GRAPH_NAME = 'english_registration'
@@ -56,6 +56,9 @@ ENGLISH_REASONS = {
     'SECTION_FULL': 'This section has no seats left.',
     'REGISTRATION_CLOSED': 'Add/drop is not open for this term right now.',
     'ENROLLMENT_NOT_FOUND': 'That section is not in your current timetable.',
+    'APPLICATION_EXISTS': 'You already have a pending initial registration for another section of this course. '
+                          'Cancel that one first.',
+    'SECTION_NOT_FOUND': 'That section is not offered in this term.',
 }
 UNAVAILABLE = {
     'LLAMA_NOT_CONFIGURED': 'The English assistant is not set up yet (no Llama 3.2 3B endpoint is configured).',
@@ -72,7 +75,8 @@ RULES_TEXT = ('Registration rules: each term allows at most 18 credits (a lower 
               'Every prerequisite must be passed in an earlier term, you can hold one section per course, '
               'and a section must still have seats. Adding and dropping happen only during the add/drop period; '
               'the web page and this assistant apply the same checks.')
-HELP_TEXT = ('I can add or drop one course at a time during add/drop, check whether you can take a section, '
+HELP_TEXT = ('I can add or drop one course at a time during add/drop, cancel one initial registration during '
+             'initial registration, check whether you can take a section, '
              'show your timetable, list sections and tell you the registration dates. '
              'For example: "Please enroll me in CS101, section A." or "Drop CS101 A."')
 
@@ -83,11 +87,11 @@ SECTION_WORD = re.compile(r'\b(?:section|sec\.?|class|group)\s*(?:no\.?\s*)?([A-
 CODE_SECTION = re.compile(r'\b[A-Za-z]{2,6}(?:-[A-Za-z]{2,6})*-?\d{3}(?:\s*[,-]\s*|\s+)([A-Za-z]|\d{2})\b(?![\'’])')
 EXPLICIT = re.compile(
     r"^(?:(?:hi|hello|hey|ok(?:ay)?)[\s,!.]+)?(?:please[\s,]+)?(?:"
-    r"(?:enroll|register|sign)\s+me\b|(?:add|drop|remove|withdraw\s+me\s+from|unenroll\s+me\s+from|unregister\s+me\s+from|"
+    r"(?:enroll|register|sign)\s+me\b|(?:add|drop|remove|cancel|withdraw\s+me\s+from|unenroll\s+me\s+from|unregister\s+me\s+from|"
     r"take\s+me\s+out\s+of|put\s+me\s+in(?:to)?|get\s+me\s+(?:into|out\s+of))\b|"
-    r"i(?:'d|\s+would)\s+like\s+to\s+(?:enroll|register|add|take|join|drop|remove|withdraw|unenroll|sign\s+up)|"
-    r"i\s+(?:want|need|wish)\s+to\s+(?:enroll|register|add|take|join|drop|remove|withdraw|unenroll|sign\s+up)|"
-    r"(?:can|could|would|will)\s+(?:you|u)\s+(?:please\s+|pls\s+)?(?:enroll|register|add|sign|put|get|drop|remove|withdraw|unenroll|"
+    r"i(?:'d|\s+would)\s+like\s+to\s+(?:enroll|register|add|take|join|drop|remove|cancel|withdraw|unenroll|sign\s+up)|"
+    r"i\s+(?:want|need|wish)\s+to\s+(?:enroll|register|add|take|join|drop|remove|cancel|withdraw|unenroll|sign\s+up)|"
+    r"(?:can|could|would|will)\s+(?:you|u)\s+(?:please\s+|pls\s+)?(?:enroll|register|add|sign|put|get|drop|remove|cancel|withdraw|unenroll|"
     r"take\s+me\s+out))",
     re.I)
 NEGATION = re.compile(r"\b(?:don'?t|do\s+not|doesn'?t|never|no\s+need|not|cancel\s+that|never\s*mind|stop)\b", re.I)
@@ -121,7 +125,7 @@ def is_english(message):
 
 # Verbs that change a timetable, and words that ask for study advice.
 WRITE_VERBS = re.compile(
-    r'\b(?:enroll|register|add|drop|remove|withdraw|unenroll|sign\s+me|put\s+me|get\s+me\s+(?:into|out))\b', re.I)
+    r'\b(?:enroll|register|add|drop|remove|cancel|withdraw|unenroll|sign\s+me|put\s+me|get\s+me\s+(?:into|out))\b', re.I)
 ADVICE_WORDS = re.compile(
     r'\b(?:research|topic|direction|path|roadmap|study|studying|interested|interest|recommend\w*|suggest\w*|advice|'
     r'plan|focus|field|career|learn\w*)\b', re.I)
@@ -217,7 +221,7 @@ explicit_request.
 Never answer the student, never invent course codes, never output SQL.
 intent values:
 - add_course: the student asks you to enroll/add/register them in a course now.
-- drop_course: the student asks you to drop/remove/withdraw them from a course now.
+- drop_course: the student asks you to drop/remove/withdraw them from a course, or to cancel their registration for a course, now.
 - check_eligibility: the student asks whether they can or may take/add a course.
 - my_timetable: the student asks about their own schedule, enrolled courses or credits.
 - search_courses: the student wants to find or list courses, sections or open seats.
@@ -238,6 +242,7 @@ Examples:
 "I'd like to add CS101 A." -> {"intent":"add_course","course":"CS101","section":"A","weekday":null,"has_seats":false,"negated":false,"other_person":false,"explicit_request":true}
 "Remove CS101 A from my schedule." -> {"intent":"drop_course","course":"CS101","section":"A","weekday":null,"has_seats":false,"negated":false,"other_person":false,"explicit_request":true}
 "Can I take Data Structures?" -> {"intent":"check_eligibility","course":"Data Structures","section":null,"weekday":null,"has_seats":false,"negated":false,"other_person":false,"explicit_request":false}
+"Please cancel my registration for EE101 B." -> {"intent":"drop_course","course":"EE101","section":"B","weekday":null,"has_seats":false,"negated":false,"other_person":false,"explicit_request":true}
 "Don't drop CS101." -> {"intent":"drop_course","course":"CS101","section":null,"weekday":null,"has_seats":false,"negated":true,"other_person":false,"explicit_request":false}
 "Which courses on Friday still have seats?" -> {"intent":"search_courses","course":null,"section":null,"weekday":5,"has_seats":true,"negated":false,"other_person":false,"explicit_request":false}
 "Add CS201 for my friend." -> {"intent":"add_course","course":"CS201","section":null,"weekday":null,"has_seats":false,"negated":false,"other_person":true,"explicit_request":true}
@@ -256,7 +261,7 @@ def stub_intent(message):
         course = match[1].strip() if match else None
     day = next((index + 1 for index, name in enumerate(
         ('monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday')) if name in lower), None)
-    if re.search(r'(?<![-/])\b(drop|remove|withdraw|unenroll|unregister)\b', lower):
+    if re.search(r'(?<![-/])\b(drop|remove|withdraw|unenroll|unregister|cancel)\b', lower):
         intent = 'drop_course'
     elif re.search(r'\b(enroll|register|add|sign me up|take|join)\b(?!-drop)', lower):
         intent = 'add_course'
@@ -327,14 +332,18 @@ def same_section_no(left, right):
     return left == right or (left.isdecimal() and right.isdecimal() and int(left) == int(right))
 
 
-def match_sections(db, term_id, hint, section_no, *, enrolled_by=None):
-    """Return (exact, partial) section IDs, optionally restricted to a student's ENROLLED sections."""
+def match_sections(db, term_id, hint, section_no, *, enrolled_by=None, pending_by=None):
+    """Return (exact, partial) section IDs, optionally restricted to a student's ENROLLED sections
+    (add/drop) or PENDING initial registrations."""
     stmt = (select(Section.id, Section.section_no, Course.id, Course.code, Course.title)
             .join(Course, Course.id == Section.course_id).where(Section.term_id == term_id)
             .order_by(Course.code, Section.section_no, Section.id))
     if enrolled_by is not None:
         stmt = stmt.join(Enrollment, Enrollment.section_id == Section.id).where(
             Enrollment.student_id == enrolled_by, Enrollment.term_id == term_id, Enrollment.status == 'ENROLLED')
+    if pending_by is not None:
+        stmt = stmt.join(Application, Application.section_id == Section.id).where(
+            Application.student_id == pending_by, Application.term_id == term_id, Application.status == 'PENDING')
     rows = db.execute(stmt).all()
     if hint is None:
         return ([], [row[0] for row in rows if section_no is None or same_section_no(row[1], section_no)])
@@ -509,8 +518,12 @@ def registration_tool(state):
                 return {'result': replay[1]}
             registration = reg.registration_status(db, term)
             phase = registration['phase']
-            exact, partial = match_sections(db, term_id, state.get('course'), state.get('section'),
-                                            enrolled_by=st.student_id if intent == 'drop_course' else None)
+            # During initial registration "drop" means cancelling one of the student's pending registrations.
+            cancelling = intent == 'drop_course' and phase == 'INITIAL'
+            exact, partial = match_sections(
+                db, term_id, state.get('course'), state.get('section'),
+                enrolled_by=st.student_id if intent == 'drop_course' and not cancelling else None,
+                pending_by=st.student_id if cancelling else None)
             candidates = exact or partial
             selected = state.get('selected_section')
             if selected is not None:
@@ -522,11 +535,10 @@ def registration_tool(state):
             else:
                 section_id = None
 
-            if intent == 'add_course' and phase == 'INITIAL' and candidates:
-                return {'result': base_result(
-                    state, 'clarify', 'Initial registration is open, so courses cannot be added directly yet. '
-                    'Pick a section below and confirm an initial registration; seats are assigned at allocation.',
-                    [source(term_id)], tools=tools, **choices_payload(db, term, [section_id] if section_id else candidates, 'apply'))}
+            if intent == 'add_course' and phase == 'INITIAL':
+                return {'result': register_initial(state, db, term, st, section_id, candidates, tools)}
+            if cancelling:
+                return {'result': cancel_registration(state, db, term, st, section_id, candidates, tools)}
             if phase != 'ADD_DROP':
                 raise DomainError(409, 'REGISTRATION_CLOSED', ENGLISH_REASONS['REGISTRATION_CLOSED'],
                                   {'registration': registration, 'sources': web_sources(term_id),
@@ -586,6 +598,83 @@ def registration_tool(state):
             raise
         raise DomainError(503, 'ENROLLMENT_BUSY', 'Registration is busy with another request. Please resend the same request.') from None
 
+
+
+def applications_link(term_id):
+    return source(term_id, title='My registrations', url='/applications?' + urlencode({'term': term_id}))
+
+
+def register_initial(state, db, term, st, section_id, candidates, tools):
+    """During initial registration an add request submits a PENDING registration (seats come at allocation)."""
+    user, term_id = state['user'], term.id
+    if section_id is None:
+        if not candidates:
+            return base_result(state, 'clarify', 'I could not find a section matching that course in this term. '
+                               'Please give the course code, e.g. "CS101 section A".', [source(term_id)],
+                               tools=tools, as_of=reg.now(db))
+        answer = ('Initial registration is open. Several sections match; choose the one to register for. '
+                  'Seats are assigned at allocation.' if len(candidates) > 1 else
+                  'Initial registration is open. Please confirm the section to register for.')
+        return base_result(state, 'clarify', answer, [source(term_id)], tools=tools, as_of=reg.now(db),
+                           **choices_payload(db, term, candidates, 'apply'))
+    tools.append('register_initial')
+    extra = {'agent': GRAPH_NAME, 'model': model_label(), 'language': 'en'}
+    try:
+        application = reg.apply(db, st.student_id, term_id, section_id, user['id'], channel='CHAT_TEXT', extra=extra)
+    except DomainError as error:
+        raise_english(error, term_id, section_id, db, agent_trace(state, tools))
+    submitted_at, total = reg.now(db), reg.enrolled_credits(db, st.student_id, term_id)
+    response = jsonable_encoder(base_result(
+        state, 'add_course', f'Done. You are registered for {section_label(application)} in initial registration '
+        '(pending allocation). Seats are assigned when the allocation is published; you can cancel before the '
+        'initial registration period ends.',
+        [source(term_id, section_id, f'{application["code"]} {application["title"]}'), applications_link(term_id)],
+        tools=tools, as_of=submitted_at, action={
+            'status': 'PENDING', 'term_id': term_id, 'enrollment_id': None,
+            'application_id': application['application_id'], 'section_id': section_id,
+            'course_code': application['code'], 'school_code': application['school_code'],
+            'school_name': application['school_name'], 'department_name': application['department_name'],
+            'course_title': application['title'], 'section_no': application['section_no'],
+            'total_credits': str(total), 'remaining': application['remaining'], 'submitted_at': submitted_at,
+            'notification_id': None,
+        }))
+    reg.record_response(db, st.student_id, term_id, state['request_key'], state['digest'], 200, response)
+    return response
+
+def cancel_registration(state, db, term, st, section_id, candidates, tools):
+    """Cancel one PENDING initial registration through the shared service, then record the replay."""
+    user, term_id = state['user'], term.id
+    if section_id is None:
+        if not candidates:
+            answer = ('That course is not among your pending initial registrations.' if state.get('course')
+                      else 'You have no pending initial registrations to cancel.')
+            return base_result(state, 'clarify', answer, [applications_link(term_id)], tools=tools, as_of=reg.now(db))
+        answer = ('Several of your registrations match. Choose the one to cancel.' if len(candidates) > 1
+                  else 'Please confirm the registration to cancel.')
+        return base_result(state, 'clarify', answer, [applications_link(term_id)], tools=tools, as_of=reg.now(db),
+                           **choices_payload(db, term, candidates, 'cancel'))
+    tools.append('cancel_registration')
+    extra = {'agent': GRAPH_NAME, 'model': model_label(), 'language': 'en'}
+    try:
+        application_id = reg.cancel_application(db, st.student_id, term_id, section_id, user['id'],
+                                                channel='CHAT_TEXT', extra=extra)
+    except DomainError as error:
+        raise_english(error, term_id, section_id, db, agent_trace(state, tools))
+    [section] = reg.section_rows(db, [section_id])
+    submitted_at, total = reg.now(db), reg.enrolled_credits(db, st.student_id, term_id)
+    response = jsonable_encoder(base_result(
+        state, 'drop_course', f'Done. Your initial registration for {section_label(section)} has been cancelled. '
+        'You can register again before the initial registration period ends.',
+        [source(term_id, section_id, f'{section["code"]} {section["title"]}'), applications_link(term_id)],
+        tools=tools, as_of=submitted_at, action={
+            'status': 'CANCELLED', 'term_id': term_id, 'enrollment_id': None, 'application_id': application_id,
+            'section_id': section_id, 'course_code': section['code'], 'school_code': section['school_code'],
+            'school_name': section['school_name'], 'department_name': section['department_name'],
+            'course_title': section['title'], 'section_no': section['section_no'], 'total_credits': str(total),
+            'remaining': section['remaining'], 'submitted_at': submitted_at, 'notification_id': None,
+        }))
+    reg.record_response(db, st.student_id, term_id, state['request_key'], state['digest'], 200, response)
+    return response
 
 @lru_cache
 def public_engine():
@@ -652,11 +741,19 @@ def read_tool(state):
             if kind == 'no_change':
                 body = 'Okay. I did not change your registration.\n' + body
             if kind == 'drop_check':
-                exact, partial = match_sections(db, term_id, state.get('course'), state.get('section'),
-                                                enrolled_by=user['student_id'])
-                found = reg.section_rows(db, (exact or partial)[:1])
                 phase = reg.phase(db, term)
-                if not found:
+                initial = phase == 'INITIAL'
+                exact, partial = match_sections(db, term_id, state.get('course'), state.get('section'),
+                                                enrolled_by=None if initial else user['student_id'],
+                                                pending_by=user['student_id'] if initial else None)
+                found = reg.section_rows(db, (exact or partial)[:1])
+                if initial and found:
+                    body = (f'Yes. {section_label(found[0])} is one of your pending initial registrations. Say '
+                            f'"Please cancel my registration for {found[0]["code"]} section {found[0]["section_no"]}." '
+                            'to cancel it.\n' + body)
+                elif initial:
+                    body = 'That course is not among your pending initial registrations.\n' + body
+                elif not found:
                     body = 'That course is not in your current timetable.\n' + body
                 elif phase != 'ADD_DROP':
                     body = f'{section_label(found[0])} is in your timetable, but add/drop is not open now.\n' + body

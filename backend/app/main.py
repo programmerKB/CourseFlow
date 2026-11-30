@@ -32,7 +32,7 @@ log = logging.getLogger('courses')
 logging.basicConfig(level=logging.INFO, format='%(message)s')
 if settings.chat_stub:
     log.warning('CHAT_STUB=true: the assistants use fixed test rules and do not call the local Llama model.')
-app = FastAPI(title='大學選課與課程推薦系統', version='3.0.2')
+app = FastAPI(title='大學選課與課程推薦系統', version='3.1.0')
 
 
 @app.on_event('startup')
@@ -397,9 +397,11 @@ class ChatSource(StrictModel):
 
 
 class ChatEnrollment(StrictModel):
-    status: Literal['ENROLLED', 'DROPPED']
+    status: Literal['ENROLLED', 'DROPPED', 'PENDING', 'CANCELLED'] = Field(
+        description='ENROLLED 加選、DROPPED 加退選期間退選、PENDING 初選期間登記（待分發）、CANCELLED 初選期間取消登記。')
     term_id: UUIDStr
-    enrollment_id: UUIDStr
+    enrollment_id: UUIDStr | None = Field(default=None, description='加選或退選的修課 ID；取消初選登記時為空。')
+    application_id: UUIDStr | None = Field(default=None, description='初選登記或取消登記的登記 ID。')
     section_id: UUIDStr
     course_code: str | None = None
     school_code: str
@@ -433,7 +435,7 @@ class ChatOutput(StrictModel):
     registration: dict | None = None
     choices: list[dict] | None = None
     choice_total: int | None = None
-    choice_action: Literal['add', 'drop', 'apply'] | None = None
+    choice_action: Literal['add', 'drop', 'apply', 'cancel'] | None = None
     agent: ChatAgent | None = Field(default=None, description='LangGraph 流程（英文加退選或中文查詢）的模型、執行的工具與模型伺服器證據。')
     track_choices: list[dict] | None = None
     transcript: str | None = None
