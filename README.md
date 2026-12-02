@@ -1,14 +1,20 @@
 # CourseFlow 大學選課與課程推薦系統
 
-**版本 3.1.0**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用中英文對話加選、退選與取消初選登記（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail API 寄出確認信。授課教師可查本班名單並登錄成績。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
+**版本 3.2.0**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用中英文對話加選、退選與取消初選登記（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail API 寄出確認信。授課教師可查本班名單並登錄成績。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型；每次 Agent 推論的耗時、速度與 RAM/VRAM 用量會自動統計。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
 
 介面使用繁體中文，時間以臺北時間顯示。示範班別的時間、容量、學分及教師均為虛構資料。系統使用 React、FastAPI、PostgreSQL、LangGraph、Llama 3.2 3B、faster-whisper、Gmail API 與 Docker Compose。 [需求說明書 4.0](Course_Registration_SRS.md)
 
-[快速部署](#docker-compose-啟動) · [教師規格](#教師規格srs-40) · [選課助理指令](#選課助理指令速查) · [Gmail API 寄信設定](#gmail-api-寄信設定) · [部署設定](#部署設定) · [區網與語音](#區網登入與語音) · [本機模型](#本機模型中文查詢與語音) · [選課與課表](#115-1-選課與課表) · [驗證與開發](#自動測試)
+[快速部署](#docker-compose-啟動) · [教師規格](#教師規格srs-40) · [選課助理指令](#選課助理指令速查) · [Gmail API 寄信設定](#gmail-api-寄信設定) · [部署設定](#部署設定) · [區網與語音](#區網登入與語音) · [本機模型](#本機模型中文查詢與語音) · [LLM 推論效能](#llm-推論效能統計) · [選課與課表](#115-1-選課與課表) · [驗證與開發](#自動測試)
 
 ![115-1 待分發課表與寄送課表按鈕](docs/timetable.png)
 
-### v3.1.0 主要變更
+### v3.2.0 主要變更
+
+- **LLM 推論效能統計**：兩個 Agent 每次呼叫 Llama 都記錄 Ollama 回報的載入、提示處理、生成耗時，token 數、快取命中與 tokens/s，以及模型的 GPU VRAM／系統 RAM 用量（migration `0007`，不記錄學生訊息）。管理頁新增「LLM 推論效能」：摘要、長條圖、最近推論與 CSV 下載。
+- **效能報表工具**：`python -m app.llm_perf export` 匯出實際使用紀錄，`benchmark` 以兩個 Agent 的提示詞跑固定題目（預設每次完整處理提示詞），都輸出 CSV、SVG 長條圖與 Markdown 報告。記憶體圖以容量條對照 `LLM_HOST_VRAM_MB`／`LLM_HOST_RAM_MB`，並標出取樣次數與最小、平均、峰值。
+- **實測報表**：[docs/perf/](docs/perf/README.md) 收錄 Windows 主機 Ollama 的實測，每組 100 筆。見 [LLM 推論效能統計](#llm-推論效能統計)。
+
+### v3.1.0 重點（沿用）
 
 - **選課助理直接操作**：對助理說一門課就直接完成，不必再按確認。中文「我要退選 …」在加退選期間直接退選；「幫我取消登記 …」在初選期間取消待分發登記；初選期間「我要加選 …」直接完成初選登記。英文 drop／cancel／enroll 同樣適用。多班符合時按一次「登記此班／加選此班／退選此班／取消此登記」即送出。見[選課助理指令速查](#選課助理指令速查)。
 - **教師規格（SRS 4.0）**：英文自然語言加選、退選（LangGraph + Llama 3.2 3B）；網頁與助理共用衝堂與每學期 18 學分檢查；正式選課後以 Gmail API 寄確認信（課表與分發通知同樣經 Gmail API）；`INSTRUCTOR` 角色可查本班名單並登錄、修改成績。資料庫升級為 migration `0006`。
@@ -36,7 +42,7 @@ sudo docker compose version
 ### 首次部署
 
 ```bash
-git clone --branch v3.1.0 https://github.com/programmerKB/CourseFlow.git
+git clone --branch v3.2.0 https://github.com/programmerKB/CourseFlow.git
 cd CourseFlow
 sudo ./deploy.sh
 ```
@@ -57,16 +63,19 @@ sudo ./deploy.sh
 
 ```bash
 git fetch origin --tags
-git switch --detach v3.1.0
+git switch --detach v3.2.0
 sudo ./deploy.sh --skip-seed
 ```
 
-從 v2.1.0 升級到 v3.1.0 時另需：
+從 v3.1.0 升級：migration `0007` 會自動建立 `llm_inference_metrics`，之後每次 Agent 推論自動記錄。若要在記憶體圖畫出模型主機的容量，在 `.env` 加上 `LLM_HOST_VRAM_MB`、`LLM_HOST_RAM_MB`（見 [LLM 推論效能統計](#llm-推論效能統計)），其餘設定不變。
+
+從 v2.1.0 升級到 v3.2.0 時另需：
 
 1. **編輯 `.env`**（可對照 [.env.example](.env.example)）：刪除 `GEMINI_MODEL`、`GEMINI_AUDIO_MODEL`、`GEMINI_API_KEY`；設定 `LLAMA_BASE_URL`（中文與英文助理都需要，Windows 主機的 Ollama 見[教師規格](#使用-windows-本機的-ollamavm-透過-vmware-nat-連線)）；依 [Gmail API 寄信設定](#gmail-api-寄信設定) 用 `scripts/gmail-oauth.py` 寫入 `GMAIL_*`（舊的 `SMTP_USER`、`SMTP_PASSWORD` 等可刪除）。
 2. **重新建置映像**：不要加 `--no-build`。建置時會下載 Whisper 語音模型（`base` 約 145 MB），之後容器不需連外。
-3. **資料庫**：migration `0006` 自動套用。個人學分上限大於 18 的學期會改為 18 並留稽核紀錄，原有選課保留；`sudo docker compose exec api python -m app.manage credit-overloads` 可列出已選超過 18 學分、需要輔導退選的學生。
+3. **資料庫**：migration `0006`、`0007` 自動套用。個人學分上限大於 18 的學期會改為 18 並留稽核紀錄，原有選課保留；`sudo docker compose exec api python -m app.manage credit-overloads` 可列出已選超過 18 學分、需要輔導退選的學生。
 4. **驗證模型**：`sudo docker compose exec api python -m app.verify_llama` 與 `python -m app.verify_assistant`。
+5. **LLM 效能紀錄**：migration `0007` 建立 `llm_inference_metrics`，之後每次 Agent 推論自動記錄，見 [LLM 推論效能統計](#llm-推論效能統計)。
 
 更新時會暫停應用服務，套用 migration 後重新啟動。種子程式會補齊三校班別，將舊展示學期的班別補入 115-1，並保留原有班別、登記、選課、分發及先修紀錄。已完成初始化、只需套用程式或環境設定時，可用 `--skip-seed`。
 
@@ -81,7 +90,7 @@ sudo ./deploy.sh --skip-seed
 
 ## 教師規格（SRS 4.0）
 
-3.1.0 依教師提供的 `Database.pdf` 第 1–4 節補齊下列功能。Web 與英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
+3.2.0 依教師提供的 `Database.pdf` 第 1–4 節提供下列功能（自 3.1.0 起）。Web 與英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
 
 | 教師項目 | 實作 | 驗收測試 |
 |---|---|---|
@@ -629,6 +638,49 @@ sudo docker compose cp api:/tmp/assistant-verification.json docs/assistant-verif
 | `LLAMA_INVALID_OUTPUT` | 模型回傳的計畫無法解析；換個說法再試，若持續發生請確認模型是 `llama3.2:3b` |
 | `CHAT_FAILED` | 以 request_id 對照 `sudo docker compose logs --tail 100 api` 查閱錯誤類別 |
 
+### LLM 推論效能統計
+
+兩個 Agent 每次呼叫 Llama（英文加退選意圖 `english_intent`、中文查詢計畫 `course_plan`）都會自動記錄一筆效能資料到 `llm_inference_metrics`（migration `0007`），不記錄學生訊息、回覆或身分。資料來源是 Ollama 本身的量測：
+
+| 項目 | 來源 |
+|---|---|
+| 等待時間 | API 送出請求到收到完整回覆（含網路與 JSON 解析），統計平均、p50 與 p95 |
+| 載入 / 提示處理 / 生成時間 | `/api/chat` 回報的 `load_duration`、`prompt_eval_duration`、`eval_duration`；載入超過 500 ms 計為冷啟動，另成一組 |
+| tokens 與快取 | `prompt_eval_count`、`prompt_eval_cached_count`（KV 快取重用的提示 token）、`eval_count` |
+| 速度 | 生成 tok/s = `eval_count ÷ eval_duration`；提示處理 tok/s 只計完整處理提示詞（實際運算 64 個以上 token）的呼叫 |
+| 快取命中率 | 系統提示詞相同時 Ollama 沿用 KV 快取，只處理新的問題文字；命中率 = `prompt_eval_cached_count ÷ prompt_eval_count`。實際使用多半命中，此時速度圖第二張改畫命中率 |
+| 模型記憶體 | 每次呼叫成功後取樣 `/api/ps`：`size` 為模型總佔用，`size_vram` 為 GPU VRAM，兩者相減為系統 RAM；統計取樣次數與最小、平均、峰值 |
+| 最大容量 | Ollama 不回報硬體，模型主機的 GPU VRAM 與系統 RAM 由 `LLM_HOST_VRAM_MB`、`LLM_HOST_RAM_MB`（MB）設定；API 主機 RAM 讀自 `/proc/meminfo` |
+| API 程序記憶體 | API 程序的常駐記憶體（VmRSS），含預先載入的 Whisper |
+
+**管理頁**：以 `admin` 登入 →「教務管理」→ 最下方「LLM 推論效能」，可選最近 1／7／30／90 天，查看各 Agent 摘要、長條圖（耗時拆解、速度、記憶體）與最近 20 次推論，並按「下載 CSV」取得逐次紀錄（UTF-8，Excel 可直接開啟）。
+
+**報表檔（CSV＋長條圖＋Markdown）**：
+
+```bash
+# 匯出學生實際使用時的紀錄（預設最近 30 天）
+sudo docker compose exec api python -m app.llm_perf export --days 30 --out /tmp/llm-perf
+# 固定題目基準測試：以兩個 Agent 的實際提示詞跑 6 題各 100 次，另量 100 次冷啟動
+sudo docker compose exec api python -m app.llm_perf benchmark --runs 100 --cold 100 --out /tmp/llm-perf
+# 複製到工程目錄
+sudo docker compose cp api:/tmp/llm-perf/. docs/perf/
+```
+
+每次執行產生 `*-raw.csv`（逐次）、`*-summary.csv`（每組摘要）、`*-latency.svg`、`*-speed.svg`、`*-memory.svg` 三張長條圖與 `*-report.md`。記憶體圖以「容量條」呈現：淺藍為最大容量、深藍為峰值用量，旁邊標出用量／容量與百分比，下方列出取樣次數與最小、平均、峰值。要畫出模型主機的容量，在 `.env` 加上（例：8 GB 顯示卡、16 GB 記憶體），重新部署即可；報表指令也可用 `--host-vram-mb`、`--host-ram-mb` 指定：
+
+```ini
+LLM_HOST_VRAM_MB=8192
+LLM_HOST_RAM_MB=16384
+```
+
+Windows 主機可在 PowerShell 查詢：`nvidia-smi --query-gpu=name,memory.total --format=csv`（VRAM）與 `(Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1MB`（RAM）。
+
+基準測試預設 `--cache miss`：每次請求開頭加一行唯一編號，Ollama 無法沿用快取，每次都完整處理系統提示詞，所以每一組都量得到提示處理速度（耗時是未用快取的情況）。`--cache reuse` 送出與 Agent 相同的提示詞，量測實際使用時命中快取的耗時。`--cold N` 在 N 次呼叫前各卸載一次模型，100 次約需 8–10 分鐘，期間學生提問也會多等數秒，請在離峰時執行。`LLM_METRICS_ENABLED=false` 可停止記錄。
+
+[docs/perf/](docs/perf/README.md) 是 2026-12-02 對 Windows 主機 Ollama 0.40.18（`llama3.2:3b`，Q4_K_M）的實測，每組 100 筆：實際使用時英文意圖平均 0.56 秒、中文查詢計畫 1.11 秒（提示詞快取命中 99%／89%），生成約 88–102 tok/s；基準測試每次完整處理提示詞，提示處理約 4,400–5,400 tok/s；冷啟動 100 次平均 4.3 秒；模型 2,442 MB 全部在 GPU VRAM（8 GB 的 30%），系統 RAM 0 MB。
+
+![Agent 推論耗時拆解](docs/perf/llm-agent-calls-latency.svg)
+
 ### 語音辨識（faster-whisper）
 
 建置映像時會下載 `WHISPER_MODEL` 並放進映像，執行時設定 `HF_HUB_OFFLINE=1`，容器不需連外。預設 `base`：VM（4 核、2 執行緒）實測 4–13 秒的錄音約 0.7–1.8 秒轉寫完成，API 程序約多用 450 MB 記憶體。`small` 較準確，但約需 1 GB 記憶體、速度慢一倍，記憶體 4 GB 以上再考慮。
@@ -721,6 +773,9 @@ backend/app/admin.py        草稿設定、公開、班別與容量
 backend/app/chat.py         LangGraph、Llama 查詢計畫與欄位核對、公開唯讀 SQL 工具；英文訊息轉交 english_agent
 backend/app/english_agent.py 英文加退選 LangGraph 流程、防護規則與指定工具
 backend/app/llama.py        Llama 3.2 3B 用戶端（Ollama 或 OpenAI 相容端點），兩個助理共用
+backend/app/llm_metrics.py  Agent 推論效能紀錄（耗時、tok/s、RAM/VRAM）與摘要
+backend/app/llm_perf.py     效能報表：benchmark 基準測試、export 匯出，輸出 CSV、SVG 長條圖與 Markdown
+backend/app/perf_charts.py  不依賴繪圖套件的 SVG 長條圖
 backend/app/voice.py        錄音驗證、FFmpeg 轉檔與 faster-whisper 本機轉寫
 backend/app/instructor.py   教師名單、成績與稽核
 backend/app/gmail.py        通知信內容與選用的 Gmail API（OAuth、users.messages.send）
@@ -734,6 +789,6 @@ scripts/                   初始化、本機開發、gmail-oauth.py、check-oll
 compose.yaml               PostgreSQL、migration、API、前端、通知、HTTPS 及選用 Ollama
 ```
 
-[架構、核心 ERD 與交易設計](docs/architecture.md)、[SQL 與 EXPLAIN ANALYZE BUFFERS](docs/explain.txt)、[效能數據](docs/performance.json)、[課程查詢畫面](docs/desktop.png)、[手機畫面](docs/mobile.png)。
+[架構、核心 ERD 與交易設計](docs/architecture.md)、[SQL 與 EXPLAIN ANALYZE BUFFERS](docs/explain.txt)、[效能數據](docs/performance.json)、[LLM 推論效能報表](docs/perf/README.md)、[課程查詢畫面](docs/desktop.png)、[手機畫面](docs/mobile.png)。
 
-本版驗收紀錄見 [v3.1.0 驗證報告](docs/verification-v3.1.0.md)。歷史驗收紀錄可參閱 [v2.0.0 驗證報告](docs/verification-v2.md) 與 [v1.0.0 驗證紀錄](docs/verification.md)。
+本版驗收紀錄見 [v3.2.0 驗證報告](docs/verification-v3.2.0.md)。歷史驗收紀錄可參閱 [v3.1.0 驗證報告](docs/verification-v3.1.0.md)、[v2.0.0 驗證報告](docs/verification-v2.md) 與 [v1.0.0 驗證紀錄](docs/verification.md)。

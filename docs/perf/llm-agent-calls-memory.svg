@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="312" viewBox="0 0 760 312" role="img" aria-labelledby="chart-title chart-desc" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, &#x27;Noto Sans TC&#x27;, &#x27;Microsoft JhengHei&#x27;, &#x27;PingFang TC&#x27;, sans-serif">
+<title id="chart-title">LLM 記憶體用量與容量</title><desc id="chart-desc">模型在 GPU VRAM 與系統 RAM 的峰值用量、API 程序常駐記憶體，各自對照最大容量，並列出取樣次數與最小、平均、峰值。</desc>
+<rect width="760" height="312" fill="#ffffff"/>
+<text x="24.0" y="28.0" font-size="16" fill="#191919" text-anchor="start" font-weight="600">記憶體用量與最大容量（MB）</text>
+<text x="24.0" y="48.0" font-size="12" fill="#666666" text-anchor="start">每次推論成功後取樣 Ollama /api/ps，共 200 次；模型總佔用（權重與 KV 快取）峰值 2,442 MB，100% 在 GPU</text>
+<text x="24.0" y="66.0" font-size="12" fill="#666666" text-anchor="start">最大容量：模型主機 GPU VRAM 8,192 MB、系統 RAM 16,384 MB（設定值）；API 主機 RAM 讀自 /proc/meminfo</text>
+<rect x="24" y="90" width="10" height="10" rx="2" fill="#257de0"/>
+<text x="39.0" y="99.0" font-size="12" fill="#191919" text-anchor="start">使用量（峰值）</text>
+<rect x="143.0" y="90" width="10" height="10" rx="2" fill="#cce3fd"/>
+<text x="158.0" y="99.0" font-size="12" fill="#191919" text-anchor="start">最大容量</text>
+<line x1="272.4" y1="114" x2="272.4" y2="266" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="366.9" y1="114" x2="366.9" y2="266" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="461.4" y1="114" x2="461.4" y2="266" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="556.0" y1="114" x2="556.0" y2="266" stroke="#e7e7e7" stroke-width="1"/>
+<text x="177.8" y="282.0" font-size="11" fill="#666666" text-anchor="middle">0%</text>
+<text x="272.4" y="282.0" font-size="11" fill="#666666" text-anchor="middle">25%</text>
+<text x="366.9" y="282.0" font-size="11" fill="#666666" text-anchor="middle">50%</text>
+<text x="461.4" y="282.0" font-size="11" fill="#666666" text-anchor="middle">75%</text>
+<text x="556.0" y="282.0" font-size="11" fill="#666666" text-anchor="middle">100%</text>
+<text x="165.8" y="130.5" font-size="13" fill="#191919" text-anchor="end">GPU VRAM</text>
+<g><title>GPU VRAM：峰值 2,442 MB / VRAM 容量 8,192 MB（30%）；200 次取樣皆為 2,442 MB</title><g fill="#cce3fd"><path d="M177.8,118.0H552.0A4,4 0 0 1 556.0,122.0V130.0A4,4 0 0 1 552.0,134.0H177.8Z"/></g><g fill="#257de0"><path d="M177.8,118.0H286.6A4,4 0 0 1 290.6,122.0V130.0A4,4 0 0 1 286.6,134.0H177.8Z"/></g></g>
+<text x="566.0" y="130.5" font-size="12" fill="#191919" text-anchor="start">2,442 / 8,192 MB · 30%</text>
+<text x="177.8" y="149.0" font-size="11" fill="#666666" text-anchor="start">200 次取樣皆為 2,442 MB</text>
+<text x="165.8" y="184.5" font-size="13" fill="#191919" text-anchor="end">系統 RAM（模型部分）</text>
+<g><title>系統 RAM（模型部分）：峰值 0 MB / RAM 容量 16,384 MB（0%）；200 次取樣皆為 0 MB</title><g fill="#cce3fd"><path d="M177.8,172.0H552.0A4,4 0 0 1 556.0,176.0V184.0A4,4 0 0 1 552.0,188.0H177.8Z"/></g><g fill="#257de0"></g></g>
+<text x="566.0" y="184.5" font-size="12" fill="#191919" text-anchor="start">0 / 16,384 MB · 0%</text>
+<text x="177.8" y="203.0" font-size="11" fill="#666666" text-anchor="start">200 次取樣皆為 0 MB</text>
+<text x="165.8" y="238.5" font-size="13" fill="#191919" text-anchor="end">API 程序 RSS</text>
+<g><title>API 程序 RSS：峰值 117 MB / API 主機 RAM 3,863 MB（3%）；200 次取樣：最小 113 · 平均 117 · 峰值 117 MB</title><g fill="#cce3fd"><path d="M177.8,226.0H552.0A4,4 0 0 1 556.0,230.0V238.0A4,4 0 0 1 552.0,242.0H177.8Z"/></g><g fill="#257de0"><path d="M177.8,226.0H185.3A4,4 0 0 1 189.3,230.0V238.0A4,4 0 0 1 185.3,242.0H177.8Z"/></g></g>
+<text x="566.0" y="238.5" font-size="12" fill="#191919" text-anchor="start">117 / 3,863 MB · 3%</text>
+<text x="177.8" y="257.0" font-size="11" fill="#666666" text-anchor="start">200 次取樣：最小 113 · 平均 117 · 峰值 117 MB</text>
+<line x1="177.8" y1="114" x2="177.8" y2="266" stroke="#c2c2c2" stroke-width="1"/>
+</svg>

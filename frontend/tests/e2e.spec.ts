@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 async function login(page: Page, name = "student01") {
   await page.getByRole("button", { name: "登入帳號", exact: true }).click();
@@ -124,6 +125,19 @@ test("管理員可瀏覽分發與通知並調整容量", async ({ page }) => {
     .getByRole("button", { name: "儲存班別" })
     .click();
   await expect(page.getByRole("alert")).toContainText("班別已儲存");
+
+  // LLM inference performance: summary, period filter and CSV download (no message text).
+  const perf = page.getByRole("region", { name: "LLM 推論效能" });
+  await expect(perf).toBeVisible();
+  await expect(perf.getByText("API 程序 RSS（峰值）")).toBeVisible();
+  await perf.getByLabel("統計期間").selectOption("30");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    perf.getByRole("link", { name: "下載 CSV" }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe("llm-agent-calls-30d.csv");
+  const csv = readFileSync((await download.path())!, "utf8");
+  expect(csv.replace(/^\ufeff/, "").split("\n")[0]).toContain("occurred_at,purpose,model,api_style,status,client_ms");
 });
 test("手機介面可操作且主頁無水平溢出", async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });

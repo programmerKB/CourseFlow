@@ -118,3 +118,11 @@ Worker 以 SKIP LOCKED 領取、60 秒租約與 UUID claim token 防止舊工作
 成績寫入依 `terms FOR SHARE → sections FOR SHARE（核對授課教師）→ enrollments FOR UPDATE → grades FOR UPDATE` 鎖定，與退選在選課列上互斥。修改前後分數、課號與教師寫入 `audit_events`。重新加選同班沿用原 `enrollment_id`，原成績保留。
 
 Gmail Worker 以 refresh token 換取 `gmail.send` access token，傳送 base64url RFC 2822 訊息。逾時、429 與 5xx 依原規則重試；未設定、授權失敗或權限不足直接記為 `FAILED`。錯誤欄只存固定代碼。
+
+## LLM 推論效能統計（0007 與 3.2.0）
+
+`0007_llm_inference_metrics.py` 建立 `llm_inference_metrics(id, occurred_at, purpose, model, api_style, status, client_ms, total_ms, load_ms, prompt_eval_ms, eval_ms, prompt_tokens, cached_prompt_tokens, output_tokens, prompt_tps, output_tps, model_bytes, vram_bytes, context_length, api_rss_bytes)`，以 `ix_llm_metrics_occurred(occurred_at)` 支援依期間查詢。`purpose` 為 `english_intent` 或 `course_plan`，`status` 為 `OK` 或固定的 `LLAMA_*` 原因碼。檢查約束限制 `purpose` 格式、數值非負及 `vram_bytes ≤ model_bytes`。表中沒有學生訊息、回覆、使用者或請求識別碼。`course_app` 只有 `SELECT, INSERT`，`course_public` 無權限。
+
+`llama.chat_json(..., purpose=...)` 在模型回覆後取出 Ollama 的 `load_duration`、`prompt_eval_duration`、`eval_duration`、`prompt_eval_count`、`prompt_eval_cached_count`、`eval_count`，加上 API 實際等待時間。提示處理速度只以實際運算的 token（扣除 KV 快取）計算。成功時再查一次 `/api/ps`（2 秒逾時）取模型總佔用與 `size_vram`，兩者相減為系統 RAM；連同 API 程序的 VmRSS 以獨立交易寫入。查詢或寫入失敗只記錄錯誤類別，不影響學生的回覆，也不在選課交易內。`LLM_METRICS_ENABLED=false` 停止記錄。
+
+`llm_metrics.summarize` 依 Agent 分組計算平均、p50、p95、各階段耗時、快取命中率與 tokens/s；載入超過 500 ms 的呼叫另成「冷啟動」組。`memory_overview` 統計每項記憶體的取樣次數與最小、平均、峰值，容量取自 `LLM_HOST_VRAM_MB`、`LLM_HOST_RAM_MB`（Ollama 不回報硬體）與 `/proc/meminfo`。管理 API `GET /admin/llm-metrics`、`/admin/llm-metrics/export.csv`、`/admin/llm-metrics/charts/{latency|speed|memory}.svg` 共用這些函式；`perf_charts.py` 不依賴繪圖套件產生 SVG。`python -m app.llm_perf` 以同一套函式輸出 CSV、長條圖與 Markdown 報告。

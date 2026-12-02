@@ -33,6 +33,7 @@ import {
 import RecommendationCard from "./RecommendationCard";
 import ChatVoice from "./ChatVoice";
 import Teaching from "./Teaching";
+import LlmMetrics from "./LlmMetrics";
 
 type View =
   | "courses"
@@ -2232,6 +2233,7 @@ function Admin({
           </section>
         </State>
       )}
+      <LlmMetrics revision={revision} />
       {editing !== undefined && term && options && (
         <SectionEditor
           section={editing}

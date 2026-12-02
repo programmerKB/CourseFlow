@@ -36,6 +36,13 @@ class Settings(BaseSettings):
     llama_model: str = 'llama3.2:3b'
     llama_api_key: SecretStr = SecretStr('')
     llama_timeout_seconds: float = 45.0
+    # Record each agent call's latency, tokens/s and model RAM/VRAM (Ollama /api/ps) for the admin
+    # page and python -m app.llm_perf. Message text is never recorded.
+    llm_metrics_enabled: bool = True
+    # Ollama does not report the hardware, so the model host's capacity is configured for the memory
+    # chart (the Windows host's GPU VRAM and system RAM, in MB; 0 = not set).
+    llm_host_vram_mb: int = 0
+    llm_host_ram_mb: int = 0
     # Voice input (FR-15/16): speech-to-text runs in the API process with faster-whisper.
     whisper_model: str = 'base'
     whisper_model_dir: str = ''
@@ -87,6 +94,13 @@ class Settings(BaseSettings):
     def validate_whisper_threads(cls, value: int) -> int:
         if not 0 <= value <= 64:
             raise ValueError('WHISPER_CPU_THREADS must be between 0 and 64 (0 lets CTranslate2 choose).')
+        return value
+
+    @field_validator('llm_host_vram_mb', 'llm_host_ram_mb')
+    @classmethod
+    def validate_host_capacity(cls, value: int) -> int:
+        if not 0 <= value <= 16 * 1024 * 1024:
+            raise ValueError('LLM_HOST_VRAM_MB and LLM_HOST_RAM_MB are sizes in MB (0 when unknown).')
         return value
 
     @field_validator('llama_timeout_seconds')

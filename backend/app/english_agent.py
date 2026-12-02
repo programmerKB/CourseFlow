@@ -292,7 +292,7 @@ async def parse_intent(message):
         raw, evidence = stub_intent(message), {'stub': True}
     else:
         evidence = {}
-        raw = await llama.chat_json(SYSTEM_PROMPT, message, INTENT_SCHEMA, meta=evidence)
+        raw = await llama.chat_json(SYSTEM_PROMPT, message, INTENT_SCHEMA, meta=evidence, purpose='english_intent')
     try:
         intent = Intent.model_validate(raw)
     except ValidationError:

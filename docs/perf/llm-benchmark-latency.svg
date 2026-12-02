@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="494" viewBox="0 0 760 494" role="img" aria-labelledby="chart-title chart-desc" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, &#x27;Noto Sans TC&#x27;, &#x27;Microsoft JhengHei&#x27;, &#x27;PingFang TC&#x27;, sans-serif">
+<title id="chart-title">LLM 推論平均耗時拆解</title><desc id="chart-desc">每組成功呼叫的平均耗時（毫秒），分成模型載入、提示處理、生成輸出與其他；冷啟動另以獨立比例尺繪製。</desc>
+<rect width="760" height="494" fill="#ffffff"/>
+<text x="24.0" y="28.0" font-size="16" fill="#191919" text-anchor="start" font-weight="600">每次推論平均耗時（ms，模型已在記憶體）</text>
+<text x="24.0" y="48.0" font-size="12" fill="#666666" text-anchor="start">Ollama 回報各階段；其他 = API 實際等待時間減去三個階段</text>
+<rect x="24" y="64" width="10" height="10" rx="2" fill="#257de0"/>
+<text x="39.0" y="73.0" font-size="12" fill="#191919" text-anchor="start">模型載入</text>
+<rect x="107" y="64" width="10" height="10" rx="2" fill="#f47230"/>
+<text x="122.0" y="73.0" font-size="12" fill="#191919" text-anchor="start">提示處理</text>
+<rect x="190" y="64" width="10" height="10" rx="2" fill="#00b894"/>
+<text x="205.0" y="73.0" font-size="12" fill="#191919" text-anchor="start">生成輸出</text>
+<rect x="273" y="64" width="10" height="10" rx="2" fill="#f2a600"/>
+<text x="288.0" y="73.0" font-size="12" fill="#191919" text-anchor="start">其他（網路、排程、JSON）</text>
+<line x1="269.5" y1="86" x2="269.5" y2="306" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="395.0" y1="86" x2="395.0" y2="306" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="520.5" y1="86" x2="520.5" y2="306" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="646.0" y1="86" x2="646.0" y2="306" stroke="#e7e7e7" stroke-width="1"/>
+<text x="144.0" y="322.0" font-size="11" fill="#666666" text-anchor="middle">0</text>
+<text x="269.5" y="322.0" font-size="11" fill="#666666" text-anchor="middle">500</text>
+<text x="395.0" y="322.0" font-size="11" fill="#666666" text-anchor="middle">1,000</text>
+<text x="520.5" y="322.0" font-size="11" fill="#666666" text-anchor="middle">1,500</text>
+<text x="646.0" y="322.0" font-size="11" fill="#666666" text-anchor="middle">2,000 ms</text>
+<g><title>英文 · 加選：模型載入 25 ms · 提示處理 192 ms · 生成輸出 410 ms · 其他（網路、排程、JSON） 129 ms</title><rect x="144" y="90" width="592" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="134.0" y="112.5" font-size="13" fill="#191919" text-anchor="end">英文 · 加選</text>
+<g fill="#257de0"><title>英文 · 加選 · 模型載入：25 ms</title><rect x="144.0" y="98.0" width="4.3" height="20"/></g>
+<g fill="#f47230"><title>英文 · 加選 · 提示處理：192 ms</title><rect x="150.3" y="98.0" width="46.2" height="20"/></g>
+<g fill="#00b894"><title>英文 · 加選 · 生成輸出：410 ms</title><rect x="198.5" y="98.0" width="100.8" height="20"/></g>
+<g fill="#f2a600"><title>英文 · 加選 · 其他（網路、排程、JSON）：129 ms</title><path d="M301.4,98.0H329.8A4,4 0 0 1 333.8,102.0V114.0A4,4 0 0 1 329.8,118.0H301.4Z"/></g>
+<text x="339.8" y="112.5" font-size="12" fill="#191919" text-anchor="start">756 ms</text>
+<g><title>英文 · 退選：模型載入 26 ms · 提示處理 184 ms · 生成輸出 412 ms · 其他（網路、排程、JSON） 137 ms</title><rect x="144" y="126" width="592" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="134.0" y="148.5" font-size="13" fill="#191919" text-anchor="end">英文 · 退選</text>
+<g fill="#257de0"><title>英文 · 退選 · 模型載入：26 ms</title><rect x="144.0" y="134.0" width="4.4" height="20"/></g>
+<g fill="#f47230"><title>英文 · 退選 · 提示處理：184 ms</title><rect x="150.4" y="134.0" width="44.1" height="20"/></g>
+<g fill="#00b894"><title>英文 · 退選 · 生成輸出：412 ms</title><rect x="196.5" y="134.0" width="101.3" height="20"/></g>
+<g fill="#f2a600"><title>英文 · 退選 · 其他（網路、排程、JSON）：137 ms</title><path d="M299.8,134.0H330.2A4,4 0 0 1 334.2,138.0V150.0A4,4 0 0 1 330.2,154.0H299.8Z"/></g>
+<text x="340.2" y="148.5" font-size="12" fill="#191919" text-anchor="start">758 ms</text>
+<g><title>英文 · 查課表：模型載入 28 ms · 提示處理 157 ms · 生成輸出 412 ms · 其他（網路、排程、JSON） 106 ms</title><rect x="144" y="162" width="592" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="134.0" y="184.5" font-size="13" fill="#191919" text-anchor="end">英文 · 查課表</text>
+<g fill="#257de0"><title>英文 · 查課表 · 模型載入：28 ms</title><rect x="144.0" y="170.0" width="5.1" height="20"/></g>
+<g fill="#f47230"><title>英文 · 查課表 · 提示處理：157 ms</title><rect x="151.1" y="170.0" width="37.5" height="20"/></g>
+<g fill="#00b894"><title>英文 · 查課表 · 生成輸出：412 ms</title><rect x="190.6" y="170.0" width="101.4" height="20"/></g>
+<g fill="#f2a600"><title>英文 · 查課表 · 其他（網路、排程、JSON）：106 ms</title><path d="M293.9,170.0H316.6A4,4 0 0 1 320.6,174.0V186.0A4,4 0 0 1 316.6,190.0H293.9Z"/></g>
+<text x="326.6" y="184.5" font-size="12" fill="#191919" text-anchor="start">704 ms</text>
+<g><title>中文 · 查課：模型載入 26 ms · 提示處理 231 ms · 生成輸出 853 ms · 其他（網路、排程、JSON） 114 ms</title><rect x="144" y="198" width="592" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="134.0" y="220.5" font-size="13" fill="#191919" text-anchor="end">中文 · 查課</text>
+<g fill="#257de0"><title>中文 · 查課 · 模型載入：26 ms</title><rect x="144.0" y="206.0" width="4.6" height="20"/></g>
+<g fill="#f47230"><title>中文 · 查課 · 提示處理：231 ms</title><rect x="150.6" y="206.0" width="55.9" height="20"/></g>
+<g fill="#00b894"><title>中文 · 查課 · 生成輸出：853 ms</title><rect x="208.4" y="206.0" width="212.1" height="20"/></g>
+<g fill="#f2a600"><title>中文 · 查課 · 其他（網路、排程、JSON）：114 ms</title><path d="M422.5,206.0H447.1A4,4 0 0 1 451.1,210.0V222.0A4,4 0 0 1 447.1,226.0H422.5Z"/></g>
+<text x="457.1" y="220.5" font-size="12" fill="#191919" text-anchor="start">1,224 ms</text>
+<g><title>中文 · 研究推薦：模型載入 26 ms · 提示處理 230 ms · 生成輸出 1,546 ms · 其他（網路、排程、JSON） 136 ms</title><rect x="144" y="234" width="592" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="134.0" y="256.5" font-size="13" fill="#191919" text-anchor="end">中文 · 研究推薦</text>
+<g fill="#257de0"><title>中文 · 研究推薦 · 模型載入：26 ms</title><rect x="144.0" y="242.0" width="4.4" height="20"/></g>
+<g fill="#f47230"><title>中文 · 研究推薦 · 提示處理：230 ms</title><rect x="150.4" y="242.0" width="55.8" height="20"/></g>
+<g fill="#00b894"><title>中文 · 研究推薦 · 生成輸出：1,546 ms</title><rect x="208.3" y="242.0" width="386.1" height="20"/></g>
+<g fill="#f2a600"><title>中文 · 研究推薦 · 其他（網路、排程、JSON）：136 ms</title><path d="M596.4,242.0H626.5A4,4 0 0 1 630.5,246.0V258.0A4,4 0 0 1 626.5,262.0H596.4Z"/></g>
+<text x="636.5" y="256.5" font-size="12" fill="#191919" text-anchor="start">1,938 ms</text>
+<g><title>中文 · 選課時程：模型載入 26 ms · 提示處理 230 ms · 生成輸出 799 ms · 其他（網路、排程、JSON） 132 ms</title><rect x="144" y="270" width="592" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="134.0" y="292.5" font-size="13" fill="#191919" text-anchor="end">中文 · 選課時程</text>
+<g fill="#257de0"><title>中文 · 選課時程 · 模型載入：26 ms</title><rect x="144.0" y="278.0" width="4.6" height="20"/></g>
+<g fill="#f47230"><title>中文 · 選課時程 · 提示處理：230 ms</title><rect x="150.6" y="278.0" width="55.8" height="20"/></g>
+<g fill="#00b894"><title>中文 · 選課時程 · 生成輸出：799 ms</title><rect x="208.4" y="278.0" width="198.5" height="20"/></g>
+<g fill="#f2a600"><title>中文 · 選課時程 · 其他（網路、排程、JSON）：132 ms</title><path d="M408.9,278.0H438.1A4,4 0 0 1 442.1,282.0V294.0A4,4 0 0 1 438.1,298.0H408.9Z"/></g>
+<text x="448.1" y="292.5" font-size="12" fill="#191919" text-anchor="start">1,188 ms</text>
+<line x1="144" y1="86" x2="144" y2="306" stroke="#c2c2c2" stroke-width="1"/>
+<text x="24.0" y="372.0" font-size="16" fill="#191919" text-anchor="start" font-weight="600">冷啟動耗時（ms，模型從磁碟載入）</text>
+<text x="24.0" y="392.0" font-size="12" fill="#666666" text-anchor="start">比例尺與上圖不同；顏色同上圖圖例</text>
+<line x1="265.2" y1="408" x2="265.2" y2="448" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="360.4" y1="408" x2="360.4" y2="448" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="455.6" y1="408" x2="455.6" y2="448" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="550.8" y1="408" x2="550.8" y2="448" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="646.0" y1="408" x2="646.0" y2="448" stroke="#e7e7e7" stroke-width="1"/>
+<text x="170.0" y="464.0" font-size="11" fill="#666666" text-anchor="middle">0</text>
+<text x="265.2" y="464.0" font-size="11" fill="#666666" text-anchor="middle">1,000</text>
+<text x="360.4" y="464.0" font-size="11" fill="#666666" text-anchor="middle">2,000</text>
+<text x="455.6" y="464.0" font-size="11" fill="#666666" text-anchor="middle">3,000</text>
+<text x="550.8" y="464.0" font-size="11" fill="#666666" text-anchor="middle">4,000</text>
+<text x="646.0" y="464.0" font-size="11" fill="#666666" text-anchor="middle">5,000 ms</text>
+<g><title>冷啟動（含載入模型）：模型載入 3,385 ms · 提示處理 399 ms · 生成輸出 435 ms · 其他（網路、排程、JSON） 42 ms</title><rect x="170" y="412" width="566" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="160.0" y="434.5" font-size="13" fill="#191919" text-anchor="end">冷啟動（含載入模型）</text>
+<g fill="#257de0"><title>冷啟動（含載入模型） · 模型載入：3,385 ms</title><rect x="170.0" y="420.0" width="320.2" height="20"/></g>
+<g fill="#f47230"><title>冷啟動（含載入模型） · 提示處理：399 ms</title><rect x="492.2" y="420.0" width="36.0" height="20"/></g>
+<g fill="#00b894"><title>冷啟動（含載入模型） · 生成輸出：435 ms</title><rect x="530.2" y="420.0" width="39.4" height="20"/></g>
+<g fill="#f2a600"><title>冷啟動（含載入模型） · 其他（網路、排程、JSON）：42 ms</title><path d="M571.6,420.0H571.6A4,4 0 0 1 575.6,424.0V436.0A4,4 0 0 1 571.6,440.0H571.6Z"/></g>
+<text x="581.6" y="434.5" font-size="12" fill="#191919" text-anchor="start">4,261 ms</text>
+<line x1="170" y1="408" x2="170" y2="448" stroke="#c2c2c2" stroke-width="1"/>
+</svg>
