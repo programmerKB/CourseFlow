@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="364" viewBox="0 0 760 364" role="img" aria-labelledby="chart-title chart-desc" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, &#x27;Noto Sans TC&#x27;, &#x27;Microsoft JhengHei&#x27;, &#x27;PingFang TC&#x27;, sans-serif">
+<title id="chart-title">LLM 推論速度</title><desc id="chart-desc">每組成功呼叫的平均生成速度（tokens/s）與提示詞快取命中率（%），分開繪製。</desc>
+<rect width="760" height="364" fill="#ffffff"/>
+<text x="24.0" y="28.0" font-size="16" fill="#191919" text-anchor="start" font-weight="600">生成速度（output tokens/s）</text>
+<text x="24.0" y="48.0" font-size="12" fill="#666666" text-anchor="start">eval_count ÷ eval_duration，越高越快</text>
+<line x1="244.4" y1="64" x2="244.4" y2="140" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="344.8" y1="64" x2="344.8" y2="140" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="445.2" y1="64" x2="445.2" y2="140" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="545.6" y1="64" x2="545.6" y2="140" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="646.0" y1="64" x2="646.0" y2="140" stroke="#e7e7e7" stroke-width="1"/>
+<text x="144.0" y="156.0" font-size="11" fill="#666666" text-anchor="middle">0</text>
+<text x="244.4" y="156.0" font-size="11" fill="#666666" text-anchor="middle">25</text>
+<text x="344.8" y="156.0" font-size="11" fill="#666666" text-anchor="middle">50</text>
+<text x="445.2" y="156.0" font-size="11" fill="#666666" text-anchor="middle">75</text>
+<text x="545.6" y="156.0" font-size="11" fill="#666666" text-anchor="middle">100</text>
+<text x="646.0" y="156.0" font-size="11" fill="#666666" text-anchor="middle">125 tok/s</text>
+<g><title>英文加退選意圖：101.9 tok/s</title><rect x="144" y="68" width="592" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="134.0" y="90.5" font-size="13" fill="#191919" text-anchor="end">英文加退選意圖</text>
+<g fill="#257de0"><title>英文加退選意圖 · 生成速度：101.9 tok/s</title><path d="M144.0,76.0H549.2A4,4 0 0 1 553.2,80.0V92.0A4,4 0 0 1 549.2,96.0H144.0Z"/></g>
+<text x="559.2" y="90.5" font-size="12" fill="#191919" text-anchor="start">101.9 tok/s</text>
+<g><title>中文查詢計畫：87.8 tok/s</title><rect x="144" y="104" width="592" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="134.0" y="126.5" font-size="13" fill="#191919" text-anchor="end">中文查詢計畫</text>
+<g fill="#257de0"><title>中文查詢計畫 · 生成速度：87.8 tok/s</title><path d="M144.0,112.0H492.6A4,4 0 0 1 496.6,116.0V128.0A4,4 0 0 1 492.6,132.0H144.0Z"/></g>
+<text x="502.6" y="126.5" font-size="12" fill="#191919" text-anchor="start">87.8 tok/s</text>
+<line x1="144" y1="64" x2="144" y2="140" stroke="#c2c2c2" stroke-width="1"/>
+<text x="24.0" y="206.0" font-size="16" fill="#191919" text-anchor="start" font-weight="600">提示詞 KV 快取命中率（%）</text>
+<text x="24.0" y="226.0" font-size="12" fill="#666666" text-anchor="start">沿用快取的提示 token ÷ 全部提示 token；命中時只需處理新的問題文字</text>
+<line x1="244.4" y1="242" x2="244.4" y2="318" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="344.8" y1="242" x2="344.8" y2="318" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="445.2" y1="242" x2="445.2" y2="318" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="545.6" y1="242" x2="545.6" y2="318" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="646.0" y1="242" x2="646.0" y2="318" stroke="#e7e7e7" stroke-width="1"/>
+<text x="144.0" y="334.0" font-size="11" fill="#666666" text-anchor="middle">0</text>
+<text x="244.4" y="334.0" font-size="11" fill="#666666" text-anchor="middle">20</text>
+<text x="344.8" y="334.0" font-size="11" fill="#666666" text-anchor="middle">40</text>
+<text x="445.2" y="334.0" font-size="11" fill="#666666" text-anchor="middle">60</text>
+<text x="545.6" y="334.0" font-size="11" fill="#666666" text-anchor="middle">80</text>
+<text x="646.0" y="334.0" font-size="11" fill="#666666" text-anchor="middle">100%</text>
+<g><title>英文加退選意圖：99%</title><rect x="144" y="246" width="592" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="134.0" y="268.5" font-size="13" fill="#191919" text-anchor="end">英文加退選意圖</text>
+<g fill="#257de0"><title>英文加退選意圖 · 快取命中率：99%</title><path d="M144.0,254.0H635.0A4,4 0 0 1 639.0,258.0V270.0A4,4 0 0 1 635.0,274.0H144.0Z"/></g>
+<text x="645.0" y="268.5" font-size="12" fill="#191919" text-anchor="start">99%</text>
+<g><title>中文查詢計畫：89%</title><rect x="144" y="282" width="592" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="134.0" y="304.5" font-size="13" fill="#191919" text-anchor="end">中文查詢計畫</text>
+<g fill="#257de0"><title>中文查詢計畫 · 快取命中率：89%</title><path d="M144.0,290.0H587.8A4,4 0 0 1 591.8,294.0V306.0A4,4 0 0 1 587.8,310.0H144.0Z"/></g>
+<text x="597.8" y="304.5" font-size="12" fill="#191919" text-anchor="start">89%</text>
+<line x1="144" y1="242" x2="144" y2="318" stroke="#c2c2c2" stroke-width="1"/>
+</svg>

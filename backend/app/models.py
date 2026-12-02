@@ -1,6 +1,6 @@
 """PostgreSQL schema: relational constraints remain active for every writer."""
 from uuid import uuid4
-from sqlalchemy import (Column, String, Text, Integer, Boolean, Numeric, Date, DateTime, Time,
+from sqlalchemy import (Column, String, Text, Integer, BigInteger, Boolean, Numeric, Date, DateTime, Time,
                         ForeignKey, ForeignKeyConstraint, UniqueConstraint, CheckConstraint, Index, func, text)
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from .catalog_data import NTUST_ID
@@ -337,3 +337,29 @@ class Grade(Base):
     updated_at = stamp()
     __table_args__ = (CheckConstraint('score BETWEEN 0 AND 100', name='ck_grade_score'),
                       CheckConstraint('created_at <= updated_at', name='ck_grade_times'))
+
+
+class LlmInferenceMetric(Base):
+    """One agent call to the local Llama model: timings, tokens and memory, never the message."""
+    __tablename__ = 'llm_inference_metrics'
+    id = ident()
+    occurred_at = stamp()
+    purpose = Column(String(32), nullable=False)
+    model = Column(String(255), nullable=False)
+    api_style = Column(String(16), nullable=False)
+    status = Column(String(64), nullable=False)
+    client_ms = Column(Integer)
+    total_ms = Column(Integer)
+    load_ms = Column(Integer)
+    prompt_eval_ms = Column(Integer)
+    eval_ms = Column(Integer)
+    prompt_tokens = Column(Integer)
+    cached_prompt_tokens = Column(Integer)
+    output_tokens = Column(Integer)
+    prompt_tps = Column(Numeric(10, 1))
+    output_tps = Column(Numeric(10, 1))
+    model_bytes = Column(BigInteger)
+    vram_bytes = Column(BigInteger)
+    context_length = Column(Integer)
+    api_rss_bytes = Column(BigInteger)
+    __table_args__ = (Index('ix_llm_metrics_occurred', 'occurred_at'),)

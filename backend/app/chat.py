@@ -456,7 +456,8 @@ def planner_prompt(state):
 
 async def request_plan(message, *, system_instruction, meta):
     """Ask the local model for a plan proposal (a JSON object). Tests replace this seam."""
-    return await llama.chat_json(system_instruction, message, PLAN_SCHEMA, meta=meta, max_tokens=320)
+    return await llama.chat_json(system_instruction, message, PLAN_SCHEMA, meta=meta, max_tokens=320,
+                                 purpose='course_plan')
 
 
 async def classify(state):

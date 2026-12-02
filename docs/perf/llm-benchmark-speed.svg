@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="724" viewBox="0 0 760 724" role="img" aria-labelledby="chart-title chart-desc" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, &#x27;Noto Sans TC&#x27;, &#x27;Microsoft JhengHei&#x27;, &#x27;PingFang TC&#x27;, sans-serif">
+<title id="chart-title">LLM 推論速度</title><desc id="chart-desc">每組成功呼叫的平均生成速度與提示處理速度（tokens/s），兩者尺度不同，分開繪製。</desc>
+<rect width="760" height="724" fill="#ffffff"/>
+<text x="24.0" y="28.0" font-size="16" fill="#191919" text-anchor="start" font-weight="600">生成速度（output tokens/s）</text>
+<text x="24.0" y="48.0" font-size="12" fill="#666666" text-anchor="start">eval_count ÷ eval_duration，越高越快</text>
+<line x1="265.2" y1="64" x2="265.2" y2="320" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="360.4" y1="64" x2="360.4" y2="320" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="455.6" y1="64" x2="455.6" y2="320" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="550.8" y1="64" x2="550.8" y2="320" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="646.0" y1="64" x2="646.0" y2="320" stroke="#e7e7e7" stroke-width="1"/>
+<text x="170.0" y="336.0" font-size="11" fill="#666666" text-anchor="middle">0</text>
+<text x="265.2" y="336.0" font-size="11" fill="#666666" text-anchor="middle">25</text>
+<text x="360.4" y="336.0" font-size="11" fill="#666666" text-anchor="middle">50</text>
+<text x="455.6" y="336.0" font-size="11" fill="#666666" text-anchor="middle">75</text>
+<text x="550.8" y="336.0" font-size="11" fill="#666666" text-anchor="middle">100</text>
+<text x="646.0" y="336.0" font-size="11" fill="#666666" text-anchor="middle">125 tok/s</text>
+<g><title>英文 · 加選：100.1 tok/s</title><rect x="170" y="68" width="566" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="160.0" y="90.5" font-size="13" fill="#191919" text-anchor="end">英文 · 加選</text>
+<g fill="#257de0"><title>英文 · 加選 · 生成速度：100.1 tok/s</title><path d="M170.0,76.0H547.2A4,4 0 0 1 551.2,80.0V92.0A4,4 0 0 1 547.2,96.0H170.0Z"/></g>
+<text x="557.2" y="90.5" font-size="12" fill="#191919" text-anchor="start">100.1 tok/s</text>
+<g><title>英文 · 退選：99.7 tok/s</title><rect x="170" y="104" width="566" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="160.0" y="126.5" font-size="13" fill="#191919" text-anchor="end">英文 · 退選</text>
+<g fill="#257de0"><title>英文 · 退選 · 生成速度：99.7 tok/s</title><path d="M170.0,112.0H545.7A4,4 0 0 1 549.7,116.0V128.0A4,4 0 0 1 545.7,132.0H170.0Z"/></g>
+<text x="555.7" y="126.5" font-size="12" fill="#191919" text-anchor="start">99.7 tok/s</text>
+<g><title>英文 · 查課表：99.6 tok/s</title><rect x="170" y="140" width="566" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="160.0" y="162.5" font-size="13" fill="#191919" text-anchor="end">英文 · 查課表</text>
+<g fill="#257de0"><title>英文 · 查課表 · 生成速度：99.6 tok/s</title><path d="M170.0,148.0H545.3A4,4 0 0 1 549.3,152.0V164.0A4,4 0 0 1 545.3,168.0H170.0Z"/></g>
+<text x="555.3" y="162.5" font-size="12" fill="#191919" text-anchor="start">99.6 tok/s</text>
+<g><title>中文 · 查課：85.7 tok/s</title><rect x="170" y="176" width="566" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="160.0" y="198.5" font-size="13" fill="#191919" text-anchor="end">中文 · 查課</text>
+<g fill="#257de0"><title>中文 · 查課 · 生成速度：85.7 tok/s</title><path d="M170.0,184.0H492.3A4,4 0 0 1 496.3,188.0V200.0A4,4 0 0 1 492.3,204.0H170.0Z"/></g>
+<text x="502.3" y="198.5" font-size="12" fill="#191919" text-anchor="start">85.7 tok/s</text>
+<g><title>中文 · 研究推薦：87.6 tok/s</title><rect x="170" y="212" width="566" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="160.0" y="234.5" font-size="13" fill="#191919" text-anchor="end">中文 · 研究推薦</text>
+<g fill="#257de0"><title>中文 · 研究推薦 · 生成速度：87.6 tok/s</title><path d="M170.0,220.0H499.6A4,4 0 0 1 503.6,224.0V236.0A4,4 0 0 1 499.6,240.0H170.0Z"/></g>
+<text x="509.6" y="234.5" font-size="12" fill="#191919" text-anchor="start">87.6 tok/s</text>
+<g><title>中文 · 選課時程：79.0 tok/s</title><rect x="170" y="248" width="566" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="160.0" y="270.5" font-size="13" fill="#191919" text-anchor="end">中文 · 選課時程</text>
+<g fill="#257de0"><title>中文 · 選課時程 · 生成速度：79.0 tok/s</title><path d="M170.0,256.0H466.8A4,4 0 0 1 470.8,260.0V272.0A4,4 0 0 1 466.8,276.0H170.0Z"/></g>
+<text x="476.8" y="270.5" font-size="12" fill="#191919" text-anchor="start">79.0 tok/s</text>
+<g><title>冷啟動（含載入模型）：94.3 tok/s</title><rect x="170" y="284" width="566" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="160.0" y="306.5" font-size="13" fill="#191919" text-anchor="end">冷啟動（含載入模型）</text>
+<g fill="#257de0"><title>冷啟動（含載入模型） · 生成速度：94.3 tok/s</title><path d="M170.0,292.0H525.1A4,4 0 0 1 529.1,296.0V308.0A4,4 0 0 1 525.1,312.0H170.0Z"/></g>
+<text x="535.1" y="306.5" font-size="12" fill="#191919" text-anchor="start">94.3 tok/s</text>
+<line x1="170" y1="64" x2="170" y2="320" stroke="#c2c2c2" stroke-width="1"/>
+<text x="24.0" y="386.0" font-size="16" fill="#191919" text-anchor="start" font-weight="600">提示處理速度（prompt tokens/s）</text>
+<text x="24.0" y="406.0" font-size="12" fill="#666666" text-anchor="start">完整處理提示詞的呼叫：實際運算的提示 token ÷ prompt_eval_duration</text>
+<line x1="328.7" y1="422" x2="328.7" y2="678" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="487.3" y1="422" x2="487.3" y2="678" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="646.0" y1="422" x2="646.0" y2="678" stroke="#e7e7e7" stroke-width="1"/>
+<text x="170.0" y="694.0" font-size="11" fill="#666666" text-anchor="middle">0</text>
+<text x="328.7" y="694.0" font-size="11" fill="#666666" text-anchor="middle">2,000</text>
+<text x="487.3" y="694.0" font-size="11" fill="#666666" text-anchor="middle">4,000</text>
+<text x="646.0" y="694.0" font-size="11" fill="#666666" text-anchor="middle">6,000 tok/s</text>
+<g><title>英文 · 加選：4,427.0 tok/s</title><rect x="170" y="426" width="566" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="160.0" y="448.5" font-size="13" fill="#191919" text-anchor="end">英文 · 加選</text>
+<g fill="#257de0"><title>英文 · 加選 · 提示處理速度：4,427.0 tok/s</title><path d="M170.0,434.0H517.2A4,4 0 0 1 521.2,438.0V450.0A4,4 0 0 1 517.2,454.0H170.0Z"/></g>
+<text x="527.2" y="448.5" font-size="12" fill="#191919" text-anchor="start">4,427.0 tok/s</text>
+<g><title>英文 · 退選：4,641.9 tok/s</title><rect x="170" y="462" width="566" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="160.0" y="484.5" font-size="13" fill="#191919" text-anchor="end">英文 · 退選</text>
+<g fill="#257de0"><title>英文 · 退選 · 提示處理速度：4,641.9 tok/s</title><path d="M170.0,470.0H534.3A4,4 0 0 1 538.3,474.0V486.0A4,4 0 0 1 534.3,490.0H170.0Z"/></g>
+<text x="544.3" y="484.5" font-size="12" fill="#191919" text-anchor="start">4,641.9 tok/s</text>
+<g><title>英文 · 查課表：5,387.8 tok/s</title><rect x="170" y="498" width="566" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="160.0" y="520.5" font-size="13" fill="#191919" text-anchor="end">英文 · 查課表</text>
+<g fill="#257de0"><title>英文 · 查課表 · 提示處理速度：5,387.8 tok/s</title><path d="M170.0,506.0H593.4A4,4 0 0 1 597.4,510.0V522.0A4,4 0 0 1 593.4,526.0H170.0Z"/></g>
+<text x="603.4" y="520.5" font-size="12" fill="#191919" text-anchor="start">5,387.8 tok/s</text>
+<g><title>中文 · 查課：5,213.8 tok/s</title><rect x="170" y="534" width="566" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="160.0" y="556.5" font-size="13" fill="#191919" text-anchor="end">中文 · 查課</text>
+<g fill="#257de0"><title>中文 · 查課 · 提示處理速度：5,213.8 tok/s</title><path d="M170.0,542.0H579.6A4,4 0 0 1 583.6,546.0V558.0A4,4 0 0 1 579.6,562.0H170.0Z"/></g>
+<text x="589.6" y="556.5" font-size="12" fill="#191919" text-anchor="start">5,213.8 tok/s</text>
+<g><title>中文 · 研究推薦：5,223.1 tok/s</title><rect x="170" y="570" width="566" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="160.0" y="592.5" font-size="13" fill="#191919" text-anchor="end">中文 · 研究推薦</text>
+<g fill="#257de0"><title>中文 · 研究推薦 · 提示處理速度：5,223.1 tok/s</title><path d="M170.0,578.0H580.4A4,4 0 0 1 584.4,582.0V594.0A4,4 0 0 1 580.4,598.0H170.0Z"/></g>
+<text x="590.4" y="592.5" font-size="12" fill="#191919" text-anchor="start">5,223.1 tok/s</text>
+<g><title>中文 · 選課時程：5,200.5 tok/s</title><rect x="170" y="606" width="566" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="160.0" y="628.5" font-size="13" fill="#191919" text-anchor="end">中文 · 選課時程</text>
+<g fill="#257de0"><title>中文 · 選課時程 · 提示處理速度：5,200.5 tok/s</title><path d="M170.0,614.0H578.6A4,4 0 0 1 582.6,618.0V630.0A4,4 0 0 1 578.6,634.0H170.0Z"/></g>
+<text x="588.6" y="628.5" font-size="12" fill="#191919" text-anchor="start">5,200.5 tok/s</text>
+<g><title>冷啟動（含載入模型）：2,175.7 tok/s</title><rect x="170" y="642" width="566" height="36" fill="#ffffff" fill-opacity="0"/></g>
+<text x="160.0" y="664.5" font-size="13" fill="#191919" text-anchor="end">冷啟動（含載入模型）</text>
+<g fill="#257de0"><title>冷啟動（含載入模型） · 提示處理速度：2,175.7 tok/s</title><path d="M170.0,650.0H338.6A4,4 0 0 1 342.6,654.0V666.0A4,4 0 0 1 338.6,670.0H170.0Z"/></g>
+<text x="348.6" y="664.5" font-size="12" fill="#191919" text-anchor="start">2,175.7 tok/s</text>
+<line x1="170" y1="422" x2="170" y2="678" stroke="#c2c2c2" stroke-width="1"/>
+</svg>

@@ -25,14 +25,14 @@ from .db import get_db
 from .errors import DomainError
 from .auth import current_user, student_user, admin_user, instructor_user, COOKIE_NAME, login
 from .models import Term, School, Department, Instructor, Course, AuthSession, NotificationOutbox, Topic
-from . import registration as reg, admin, voice, instructor as teaching
+from . import registration as reg, admin, voice, instructor as teaching, llm_metrics, perf_charts
 from .admin import UUIDStr, StrictModel
 
 log = logging.getLogger('courses')
 logging.basicConfig(level=logging.INFO, format='%(message)s')
 if settings.chat_stub:
     log.warning('CHAT_STUB=true: the assistants use fixed test rules and do not call the local Llama model.')
-app = FastAPI(title='大學選課與課程推薦系統', version='3.1.0')
+app = FastAPI(title='大學選課與課程推薦系統', version='3.2.0')
 
 
 @app.on_event('startup')
@@ -381,6 +381,41 @@ def notifications(term_id: UUIDStr, page: int = Query(1, ge=1), page_size: int =
                        'provider_message_id': n.provider_message_id}
                       for n in db.scalars(select(NotificationOutbox).where(NotificationOutbox.term_id == term_id).order_by(NotificationOutbox.next_attempt_at.desc(), NotificationOutbox.id).offset((page - 1) * page_size).limit(page_size))]}
 
+
+
+MetricDays = Annotated[int, Query(ge=1, le=365, description='統計最近幾天的 Agent 推論紀錄。')]
+
+
+@app.get(prefix + '/admin/llm-metrics')
+def llm_metrics_summary(days: MetricDays = 7, user=Depends(admin_user), db=Depends(get_db)):
+    """Agent LLM inference statistics: latency, tokens/s and model RAM/VRAM per agent."""
+    rows = llm_metrics.recent_rows(db, days=days)
+    return {'enabled': settings.llm_metrics_enabled, 'days': days, 'model': settings.llama_model,
+            'cold_load_ms': llm_metrics.COLD_LOAD_MS, 'summary': llm_metrics.summarize(rows),
+            'memory': llm_metrics.memory_overview(rows), 'recent': rows[-20:][::-1]}
+
+
+@app.get(prefix + '/admin/llm-metrics/export.csv')
+def llm_metrics_csv(days: MetricDays = 7, user=Depends(admin_user), db=Depends(get_db)):
+    body = llm_metrics.to_csv(llm_metrics.recent_rows(db, days=days), llm_metrics.RAW_FIELDS)
+    # A byte-order mark lets Excel open the UTF-8 file with the right encoding.
+    return Response('\ufeff' + body, media_type='text/csv; charset=utf-8',
+                    headers={'Content-Disposition': f'attachment; filename="llm-agent-calls-{days}d.csv"',
+                             'Cache-Control': 'no-store'})
+
+
+@app.get(prefix + '/admin/llm-metrics/charts/{name}.svg')
+def llm_metrics_chart(name: Literal['latency', 'speed', 'memory'], days: MetricDays = 7,
+                      user=Depends(admin_user), db=Depends(get_db)):
+    rows = llm_metrics.recent_rows(db, days=days)
+    if name == 'memory':
+        memory = llm_metrics.memory_overview(rows)
+        svg = perf_charts.memory_chart(memory, note=llm_metrics.memory_note(memory))
+    else:
+        summary = llm_metrics.summarize(rows)
+        svg = perf_charts.latency_chart(summary) if name == 'latency' else perf_charts.speed_chart(summary)
+    return Response(svg, media_type='image/svg+xml',
+                    headers={'Cache-Control': 'no-store', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'"})
 
 class ChatInput(StrictModel):
     message: str = Field(min_length=1, max_length=1000)

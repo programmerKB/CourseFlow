@@ -1919,3 +1919,96 @@ fieldset:disabled {
   color: var(--muted);
   font-size: 0.75rem;
 }
+
+/* LLM inference performance (admin) */
+.metric-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.metric-actions select {
+  width: auto;
+  padding: 7px 10px;
+}
+.button-link {
+  display: inline-block;
+  border: 1px solid #d6deea;
+  border-radius: 8px;
+  background: #fff;
+  color: #36475e;
+  text-decoration: none;
+  line-height: 1.5;
+}
+.button-link:hover {
+  background: #f0f0fc;
+  border-color: #a9a5e6;
+}
+.metric-tiles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+  padding: 0 24px 20px;
+  margin: 0;
+}
+.metric-tiles div {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+.metric-tiles dt {
+  color: #63758e;
+  font-size: 0.8rem;
+}
+.metric-tiles dd {
+  margin: 4px 0 0;
+  font-size: 1.15rem;
+  font-weight: 600;
+  color: #191919;
+}
+.metric-tiles dd small {
+  display: block;
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: #666;
+}
+.metric-charts {
+  display: grid;
+  gap: 16px;
+  padding: 20px 24px 4px;
+}
+/* Charts are drawn 760 px wide; shown at that size their 11-13 px labels stay legible. */
+.metric-charts img {
+  width: 100%;
+  max-width: 760px;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+}
+.metric-recent {
+  padding: 12px 24px 0;
+}
+.metric-recent summary {
+  cursor: pointer;
+  color: var(--accent);
+  margin-bottom: 8px;
+}
+.metric-recent td small {
+  display: block;
+  color: #ac3449;
+}
+.metric-note {
+  padding: 12px 24px 20px;
+  color: #738199;
+  font-size: 0.85rem;
+}
+.metric-table td,
+.metric-table th {
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .metric-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

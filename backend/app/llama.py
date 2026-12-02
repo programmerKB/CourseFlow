@@ -14,6 +14,7 @@ reason codes so provider responses never reach logs or students.
 """
 import json
 import re
+import time
 
 import httpx
 
@@ -67,15 +68,33 @@ def auth_headers():
     return headers
 
 
+def per_second(tokens, ns):
+    """Tokens per second from Ollama's nanosecond durations; None when either value is missing."""
+    if not isinstance(tokens, (int, float)) or not isinstance(ns, (int, float)) or ns <= 0 or tokens < 0:
+        return None
+    return round(tokens / (ns / 1e9), 1)
+
+
 def server_evidence(data):
-    """Values only the model server can produce: its model name, token counts and timings."""
+    """Values only the model server can produce: its model name, token counts and timings.
+
+    Ollama reports durations in nanoseconds. ``prompt_eval_cached_count`` (newer Ollama) counts
+    prompt tokens reused from the KV cache; prompt speed is measured on the tokens actually
+    evaluated, otherwise a cached system prompt would report tens of thousands of tokens/s.
+    """
     if not isinstance(data, dict):
         return {}
     if settings.llama_api_style == 'ollama':
         ms = lambda key: round(data[key] / 1e6) if isinstance(data.get(key), (int, float)) else None  # noqa: E731
-        evidence = {'server_model': data.get('model'), 'prompt_tokens': data.get('prompt_eval_count'),
-                    'output_tokens': data.get('eval_count'), 'total_ms': ms('total_duration'),
-                    'load_ms': ms('load_duration'), 'created_at': data.get('created_at')}
+        prompt, cached = data.get('prompt_eval_count'), data.get('prompt_eval_cached_count')
+        evaluated = prompt - cached if isinstance(prompt, int) and isinstance(cached, int) else prompt
+        evidence = {'server_model': data.get('model'), 'prompt_tokens': prompt,
+                    'cached_prompt_tokens': cached, 'output_tokens': data.get('eval_count'),
+                    'total_ms': ms('total_duration'), 'load_ms': ms('load_duration'),
+                    'prompt_eval_ms': ms('prompt_eval_duration'), 'eval_ms': ms('eval_duration'),
+                    'prompt_tps': per_second(evaluated, data.get('prompt_eval_duration')),
+                    'output_tps': per_second(data.get('eval_count'), data.get('eval_duration')),
+                    'created_at': data.get('created_at')}
     else:
         usage = data.get('usage') if isinstance(data.get('usage'), dict) else {}
         evidence = {'server_model': data.get('model'), 'prompt_tokens': usage.get('prompt_tokens'),
@@ -83,11 +102,39 @@ def server_evidence(data):
     return {key: value for key, value in evidence.items() if value is not None}
 
 
-async def chat_json(system, message, schema, *, transport=None, meta=None, max_tokens=160):
+async def chat_json(system, message, schema, *, transport=None, meta=None, max_tokens=160, purpose=None):
     """Return the model's JSON object. Raise LlamaError with a fixed reason code.
 
-    When ``meta`` is a dict it receives the server's own evidence of the inference.
+    When ``meta`` is a dict it receives the server's own evidence of the inference plus
+    ``client_ms``, the wall time this process waited. With ``purpose`` (english_intent,
+    course_plan) the call is also recorded for the performance statistics in llm_metrics,
+    whether it succeeded or failed. The message itself is never recorded.
     """
+    evidence, begin = {}, time.perf_counter()
+    try:
+        value, data = await _chat(system, message, schema, transport, max_tokens)
+    except LlamaError as error:
+        evidence['client_ms'] = round((time.perf_counter() - begin) * 1000)
+        if meta is not None:
+            meta.update(evidence)
+        await _observe(purpose, evidence, error.reason_code, transport)
+        raise
+    evidence.update(server_evidence(data))
+    evidence['client_ms'] = round((time.perf_counter() - begin) * 1000)
+    if meta is not None:
+        meta.update(evidence)
+    await _observe(purpose, evidence, 'OK', transport)
+    return value
+
+
+async def _observe(purpose, evidence, status, transport):
+    if purpose is None:
+        return
+    from . import llm_metrics  # imported here: llm_metrics depends on the database layer
+    await llm_metrics.observe(purpose, evidence, status, transport=transport)
+
+
+async def _chat(system, message, schema, transport, max_tokens):
     url = endpoint()
     body = request_body(system, message, schema, max_tokens)
     try:
@@ -121,9 +168,18 @@ async def chat_json(system, message, schema, *, transport=None, meta=None, max_t
         raise LlamaError('LLAMA_INVALID_OUTPUT') from None
     if not isinstance(value, dict):
         raise LlamaError('LLAMA_INVALID_OUTPUT')
-    if meta is not None:
-        meta.update(server_evidence(data))
-    return value
+    return value, data
+
+
+async def loaded_models(*, transport=None):
+    """Ollama's /api/ps: the models in memory with their total size and the part held in VRAM."""
+    if settings.llama_api_style != 'ollama' or not settings.llama_base_url:
+        return []
+    async with httpx.AsyncClient(timeout=httpx.Timeout(2, connect=1), transport=transport) as client:
+        response = await client.get(settings.llama_base_url + '/api/ps')
+    response.raise_for_status()
+    models = response.json().get('models')
+    return models if isinstance(models, list) else []
 
 
 def version_tuple(value):
