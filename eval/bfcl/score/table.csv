@@ -1,0 +1,6 @@
+tier,label,overall,st_simple,st_multiple,st_parallel,st_parallel_multiple,live_simple,live_multiple,live_parallel,live_parallel_multiple,irrelevance,relevance,mt_base,mt_missing_func,mt_missing_param,mt_long_context,agentic_sql
+prompt,模型・提示模式,80.2,82.0,89.0,87.0,76.0,78.0,80.0,90.0,95.0,27.5,97.1,—,—,—,—,—
+structured,模型・結構化模式,84.5,92.0,92.5,—,—,72.0,77.8,—,—,74.0,98.6,—,—,—,—,—
+agent,Agent 端到端,85.7,95.3,97.0,33.3,100.0,84.0,88.9,36.4,100.0,100.0,98.6,95.0,90.0,100.0,80.0,87.0
+oracle,Agent＋理想模型,90.8,99.3,99.5,31.4,100.0,98.0,98.9,36.4,100.0,100.0,100.0,100.0,100.0,100.0,100.0,98.0
+paper_llama_3_2_3b_prompt,論文 Llama-3.2-3B-Instruct (Prompt),35.6,73.8,92.0,80.5,76.0,64.0,64.9,12.5,45.8,51.7,88.9,8.5,2.5,4.5,5.5,5.0

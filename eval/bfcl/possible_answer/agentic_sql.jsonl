@@ -1,0 +1,100 @@
+{"id": "agentic_sql_0", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_1", "ground_truth": [{"search_courses": {"course": ["CS399", "人工智慧專題", "AI Project", "Artificial Intelligence Project"], "has_seats": [true]}}]}
+{"id": "agentic_sql_2", "ground_truth": [{"search_courses": {"weekday": [1]}}]}
+{"id": "agentic_sql_3", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_4", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_5", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_6", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_7", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_8", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_9", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_10", "ground_truth": [{"search_courses": {"weekday": [4], "has_seats": [true]}}]}
+{"id": "agentic_sql_11", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_12", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_13", "ground_truth": [{"search_courses": {"course": ["CS302", "作業系統", "Operating Systems", "Operating System"], "has_seats": [true]}}]}
+{"id": "agentic_sql_14", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_15", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_16", "ground_truth": [{"search_courses": {"course": ["CS101", "程式設計", "Programming", "Introduction to Programming", "Intro to Programming"], "has_seats": [true]}}]}
+{"id": "agentic_sql_17", "ground_truth": [{"search_courses": {"course": ["CS201", "資料結構", "Data Structures", "Data Structure"]}}]}
+{"id": "agentic_sql_18", "ground_truth": [{"search_courses": {"course": ["CS304", "軟體工程", "Software Engineering"]}}]}
+{"id": "agentic_sql_19", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_20", "ground_truth": [{"search_courses": {"weekday": [4], "has_seats": [true]}}]}
+{"id": "agentic_sql_21", "ground_truth": [{"search_courses": {"course": ["EE302", "訊號與系統", "Signals and Systems"]}}]}
+{"id": "agentic_sql_22", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_23", "ground_truth": [{"search_courses": {"course": ["CS302", "作業系統", "Operating Systems", "Operating System"]}}]}
+{"id": "agentic_sql_24", "ground_truth": [{"search_courses": {"weekday": [2]}}]}
+{"id": "agentic_sql_25", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_26", "ground_truth": [{"search_courses": {"weekday": [5]}}]}
+{"id": "agentic_sql_27", "ground_truth": [{"search_courses": {"weekday": [3]}}]}
+{"id": "agentic_sql_28", "ground_truth": [{"search_courses": {"weekday": [5], "has_seats": [true]}}]}
+{"id": "agentic_sql_29", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_30", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_31", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_32", "ground_truth": [{"search_courses": {"weekday": [5], "has_seats": [true]}}]}
+{"id": "agentic_sql_33", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_34", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_35", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_36", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_37", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_38", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_39", "ground_truth": [{"search_courses": {"weekday": [4]}}]}
+{"id": "agentic_sql_40", "ground_truth": [{"search_courses": {"weekday": [1]}}]}
+{"id": "agentic_sql_41", "ground_truth": [{"search_courses": {"course": ["EE101", "電路學", "Circuits", "Circuit Theory", "Electric Circuits"], "has_seats": [true]}}]}
+{"id": "agentic_sql_42", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_43", "ground_truth": [{"search_courses": {"course": ["CS399", "人工智慧專題", "AI Project", "Artificial Intelligence Project"]}}]}
+{"id": "agentic_sql_44", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_45", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_46", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_47", "ground_truth": [{"search_courses": {"weekday": [3], "has_seats": [true]}}]}
+{"id": "agentic_sql_48", "ground_truth": [{"search_courses": {"course": ["CS399", "人工智慧專題", "AI Project", "Artificial Intelligence Project"]}}]}
+{"id": "agentic_sql_49", "ground_truth": [{"search_courses": {"has_seats": [true]}}]}
+{"id": "agentic_sql_50", "ground_truth": [{"search_courses": {"weekday": [5]}}]}
+{"id": "agentic_sql_51", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_52", "ground_truth": [{"search_courses": {"course": ["EE301", "數位邏輯設計", "Digital Logic Design", "Digital Logic"], "has_seats": [true]}}]}
+{"id": "agentic_sql_53", "ground_truth": [{"search_courses": {"course": ["EE201", "電子學", "Electronics"], "has_seats": [true]}}]}
+{"id": "agentic_sql_54", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_55", "ground_truth": [{"search_courses": {"weekday": [4]}}]}
+{"id": "agentic_sql_56", "ground_truth": [{"search_courses": {"course": ["CS304", "軟體工程", "Software Engineering"]}}]}
+{"id": "agentic_sql_57", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_58", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_59", "ground_truth": [{"search_courses": {"weekday": [2]}}]}
+{"id": "agentic_sql_60", "ground_truth": [{"search_courses": {"course": ["CS304", "軟體工程", "Software Engineering"], "has_seats": [true]}}]}
+{"id": "agentic_sql_61", "ground_truth": [{"search_courses": {"course": ["EE101", "電路學", "Circuits", "Circuit Theory", "Electric Circuits"]}}]}
+{"id": "agentic_sql_62", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_63", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_64", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_65", "ground_truth": [{"search_courses": {"course": ["EE201", "電子學", "Electronics"]}}]}
+{"id": "agentic_sql_66", "ground_truth": [{"search_courses": {"course": ["CS101", "程式設計", "Programming", "Introduction to Programming", "Intro to Programming"]}}]}
+{"id": "agentic_sql_67", "ground_truth": [{"search_courses": {"weekday": [6]}}]}
+{"id": "agentic_sql_68", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_69", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_70", "ground_truth": [{"search_courses": {"weekday": [1]}}]}
+{"id": "agentic_sql_71", "ground_truth": [{"search_courses": {"weekday": [1], "has_seats": [true]}}]}
+{"id": "agentic_sql_72", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_73", "ground_truth": [{"search_courses": {"course": ["EE101", "電路學", "Circuits", "Circuit Theory", "Electric Circuits"]}}]}
+{"id": "agentic_sql_74", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_75", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_76", "ground_truth": [{"search_courses": {"weekday": [6]}}]}
+{"id": "agentic_sql_77", "ground_truth": [{"search_courses": {"course": ["EE101", "電路學", "Circuits", "Circuit Theory", "Electric Circuits"], "has_seats": [true]}}]}
+{"id": "agentic_sql_78", "ground_truth": [{"search_courses": {"course": ["EE101", "電路學", "Circuits", "Circuit Theory", "Electric Circuits"]}}]}
+{"id": "agentic_sql_79", "ground_truth": [{"search_courses": {"weekday": [2], "has_seats": [true]}}]}
+{"id": "agentic_sql_80", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_81", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_82", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_83", "ground_truth": [{"search_courses": {"course": ["CS303", "計算機網路", "Computer Networks", "Computer Networking"], "has_seats": [true]}}]}
+{"id": "agentic_sql_84", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_85", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_86", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_87", "ground_truth": [{"search_courses": {"weekday": [5]}}]}
+{"id": "agentic_sql_88", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_89", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_90", "ground_truth": [{"search_courses": {"weekday": [2]}}]}
+{"id": "agentic_sql_91", "ground_truth": [{"search_courses": {"weekday": [6], "has_seats": [true]}}]}
+{"id": "agentic_sql_92", "ground_truth": [{"search_courses": {"weekday": [4]}}]}
+{"id": "agentic_sql_93", "ground_truth": [{"search_courses": {"course": ["EE101", "電路學", "Circuits", "Circuit Theory", "Electric Circuits"]}}]}
+{"id": "agentic_sql_94", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_95", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_96", "ground_truth": [{"search_courses": {"weekday": [6]}}]}
+{"id": "agentic_sql_97", "ground_truth": [{"search_courses": {}}]}
+{"id": "agentic_sql_98", "ground_truth": [{"search_courses": {"course": ["CS399", "人工智慧專題", "AI Project", "Artificial Intelligence Project"], "has_seats": [true]}}]}
+{"id": "agentic_sql_99", "ground_truth": [{"search_courses": {"course": ["CS304", "軟體工程", "Software Engineering"]}}]}

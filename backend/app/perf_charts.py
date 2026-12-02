@@ -113,6 +113,55 @@ def panel(rows, series, *, title, subtitle, unit, digits=0, y0=0, legend=True, m
     return out, top + height + 30 - y0
 
 
+def grouped_panel(rows, series, *, title, subtitle, unit, digits=0, y0=0, maximum=None, missing='—'):
+    """Grouped horizontal bars: one bar per series in each row, 2 px apart, on one shared axis.
+
+    ``rows`` is [(label, [value or None per series])]; None prints ``missing`` instead of a bar.
+    """
+    out = [text(24, y0 + 28, title, size=16, weight=600), text(24, y0 + 48, subtitle, size=12, fill=INK_2)]
+    top = y0 + 68
+    x = 24
+    for index, name in enumerate(series):
+        out.append(f'<rect x="{x}" y="{top - 4}" width="10" height="10" rx="2" fill="{SERIES[index]}"/>')
+        out.append(text(x + 15, top + 5, name, size=12))
+        x += 15 + text_width(name, 12) + 20
+    top += 22
+    if not rows:
+        out.append(text(24, top + 24, '尚無資料', size=13, fill=INK_2))
+        return out, top + 48 - y0
+    bar, gap, pad = 10, 2, 12
+    row_height = len(series) * (bar + gap) - gap + pad
+    label_width = min(240, max(120, max(text_width(label, 13) for label, _ in rows) + 16))
+    x0, x1 = 24 + label_width, WIDTH - 24 - 70
+    values = [value for _, items in rows for value in items if isinstance(value, (int, float))]
+    ticks = nice_ticks(maximum or (max(values) if values else 1))
+    scale = (x1 - x0) / ticks[-1]
+    height = len(rows) * row_height
+    for tick in ticks[1:]:
+        gx = x0 + tick * scale
+        out.append(f'<line x1="{gx:.1f}" y1="{top - 4}" x2="{gx:.1f}" y2="{top + height}" stroke="{GRID}" stroke-width="1"/>')
+    for tick in ticks:
+        label = number(tick, 0 if tick == int(tick) else 1)
+        out.append(text(x0 + tick * scale, top + height + 16, with_unit(label, unit) if tick == ticks[-1] else label,
+                        size=11, fill=INK_2, anchor='middle'))
+    for index, (label, items) in enumerate(rows):
+        y = top + index * row_height + pad / 2
+        out.append(text(x0 - 10, y + (row_height - pad) / 2 + 4.5, label, size=13, anchor='end'))
+        for position, value in enumerate(items):
+            by = y + position * (bar + gap)
+            name = series[position]
+            if not isinstance(value, (int, float)):
+                out.append(text(x0 + 6, by + bar - 1, missing, size=10, fill=INK_2))
+                continue
+            width = value * scale
+            caption = with_unit(number(value, digits), unit)
+            out.append(f'<g fill="{SERIES[position]}"><title>{escape(f"{label} · {name}：{caption}")}</title>'
+                       f'{bar_path(x0, by, width, bar, True)}</g>')
+            out.append(text(x0 + width + 4, by + bar - 1, caption, size=10, fill=INK_2))
+    out.append(f'<line x1="{x0}" y1="{top - 4}" x2="{x0}" y2="{top + height}" stroke="{BASELINE}" stroke-width="1"/>')
+    return out, top + height + 30 - y0
+
+
 def document(title, description, panels):
     elements, y = [], 0
     for build in panels:

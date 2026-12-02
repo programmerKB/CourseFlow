@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="826" viewBox="0 0 760 826" role="img" aria-labelledby="chart-title chart-desc" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, &#x27;Noto Sans TC&#x27;, &#x27;Microsoft JhengHei&#x27;, &#x27;PingFang TC&#x27;, sans-serif">
+<title id="chart-title">BFCL 類別正確率</title><desc id="chart-desc">三個評估層在各 BFCL 類別的正確率（%），— 表示該層不適用。</desc>
+<rect width="760" height="826" fill="#ffffff"/>
+<text x="24.0" y="28.0" font-size="16" fill="#191919" text-anchor="start" font-weight="600">各類別正確率（%）</text>
+<text x="24.0" y="48.0" font-size="12" fill="#666666" text-anchor="start">同一批題目；— 表示該層不適用此類別</text>
+<rect x="24" y="64" width="10" height="10" rx="2" fill="#257de0"/>
+<text x="39.0" y="73.0" font-size="12" fill="#191919" text-anchor="start">模型・提示模式</text>
+<rect x="143" y="64" width="10" height="10" rx="2" fill="#f47230"/>
+<text x="158.0" y="73.0" font-size="12" fill="#191919" text-anchor="start">模型・結構化模式</text>
+<rect x="274" y="64" width="10" height="10" rx="2" fill="#00b894"/>
+<text x="289.0" y="73.0" font-size="12" fill="#191919" text-anchor="start">Agent 端到端</text>
+<line x1="297.1" y1="86" x2="297.1" y2="780" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="389.3" y1="86" x2="389.3" y2="780" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="481.5" y1="86" x2="481.5" y2="780" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="573.8" y1="86" x2="573.8" y2="780" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="666.0" y1="86" x2="666.0" y2="780" stroke="#e7e7e7" stroke-width="1"/>
+<text x="204.8" y="796.0" font-size="11" fill="#666666" text-anchor="middle">0</text>
+<text x="297.1" y="796.0" font-size="11" fill="#666666" text-anchor="middle">20</text>
+<text x="389.3" y="796.0" font-size="11" fill="#666666" text-anchor="middle">40</text>
+<text x="481.5" y="796.0" font-size="11" fill="#666666" text-anchor="middle">60</text>
+<text x="573.8" y="796.0" font-size="11" fill="#666666" text-anchor="middle">80</text>
+<text x="666.0" y="796.0" font-size="11" fill="#666666" text-anchor="middle">100%</text>
+<text x="194.8" y="117.5" font-size="13" fill="#191919" text-anchor="end">單輪 Simple</text>
+<g fill="#257de0"><title>單輪 Simple · 模型・提示模式：82.0%</title><path d="M204.8,96.0H579.0A4,4 0 0 1 583.0,100.0V102.0A4,4 0 0 1 579.0,106.0H204.8Z"/></g>
+<text x="587.0" y="105.0" font-size="10" fill="#666666" text-anchor="start">82.0%</text>
+<g fill="#f47230"><title>單輪 Simple · 模型・結構化模式：92.0%</title><path d="M204.8,108.0H625.1A4,4 0 0 1 629.1,112.0V114.0A4,4 0 0 1 625.1,118.0H204.8Z"/></g>
+<text x="633.1" y="117.0" font-size="10" fill="#666666" text-anchor="start">92.0%</text>
+<g fill="#00b894"><title>單輪 Simple · Agent 端到端：95.3%</title><path d="M204.8,120.0H640.3A4,4 0 0 1 644.3,124.0V126.0A4,4 0 0 1 640.3,130.0H204.8Z"/></g>
+<text x="648.3" y="129.0" font-size="10" fill="#666666" text-anchor="start">95.3%</text>
+<text x="194.8" y="163.5" font-size="13" fill="#191919" text-anchor="end">單輪 Multiple</text>
+<g fill="#257de0"><title>單輪 Multiple · 模型・提示模式：89.0%</title><path d="M204.8,142.0H611.3A4,4 0 0 1 615.3,146.0V148.0A4,4 0 0 1 611.3,152.0H204.8Z"/></g>
+<text x="619.3" y="151.0" font-size="10" fill="#666666" text-anchor="start">89.0%</text>
+<g fill="#f47230"><title>單輪 Multiple · 模型・結構化模式：92.5%</title><path d="M204.8,154.0H627.4A4,4 0 0 1 631.4,158.0V160.0A4,4 0 0 1 627.4,164.0H204.8Z"/></g>
+<text x="635.4" y="163.0" font-size="10" fill="#666666" text-anchor="start">92.5%</text>
+<g fill="#00b894"><title>單輪 Multiple · Agent 端到端：97.0%</title><path d="M204.8,166.0H648.2A4,4 0 0 1 652.2,170.0V172.0A4,4 0 0 1 648.2,176.0H204.8Z"/></g>
+<text x="656.2" y="175.0" font-size="10" fill="#666666" text-anchor="start">97.0%</text>
+<text x="194.8" y="209.5" font-size="13" fill="#191919" text-anchor="end">單輪 Parallel</text>
+<g fill="#257de0"><title>單輪 Parallel · 模型・提示模式：87.0%</title><path d="M204.8,188.0H602.0A4,4 0 0 1 606.0,192.0V194.0A4,4 0 0 1 602.0,198.0H204.8Z"/></g>
+<text x="610.0" y="197.0" font-size="10" fill="#666666" text-anchor="start">87.0%</text>
+<text x="210.8" y="209.0" font-size="10" fill="#666666" text-anchor="start">—</text>
+<g fill="#00b894"><title>單輪 Parallel · Agent 端到端：33.3%</title><path d="M204.8,212.0H354.4A4,4 0 0 1 358.4,216.0V218.0A4,4 0 0 1 354.4,222.0H204.8Z"/></g>
+<text x="362.4" y="221.0" font-size="10" fill="#666666" text-anchor="start">33.3%</text>
+<text x="194.8" y="255.5" font-size="13" fill="#191919" text-anchor="end">單輪 Parallel Multiple</text>
+<g fill="#257de0"><title>單輪 Parallel Multiple · 模型・提示模式：76.0%</title><path d="M204.8,234.0H551.3A4,4 0 0 1 555.3,238.0V240.0A4,4 0 0 1 551.3,244.0H204.8Z"/></g>
+<text x="559.3" y="243.0" font-size="10" fill="#666666" text-anchor="start">76.0%</text>
+<text x="210.8" y="255.0" font-size="10" fill="#666666" text-anchor="start">—</text>
+<g fill="#00b894"><title>單輪 Parallel Multiple · Agent 端到端：100.0%</title><path d="M204.8,258.0H662.0A4,4 0 0 1 666.0,262.0V264.0A4,4 0 0 1 662.0,268.0H204.8Z"/></g>
+<text x="670.0" y="267.0" font-size="10" fill="#666666" text-anchor="start">100.0%</text>
+<text x="194.8" y="301.5" font-size="13" fill="#191919" text-anchor="end">Live Simple</text>
+<g fill="#257de0"><title>Live Simple · 模型・提示模式：78.0%</title><path d="M204.8,280.0H560.5A4,4 0 0 1 564.5,284.0V286.0A4,4 0 0 1 560.5,290.0H204.8Z"/></g>
+<text x="568.5" y="289.0" font-size="10" fill="#666666" text-anchor="start">78.0%</text>
+<g fill="#f47230"><title>Live Simple · 模型・結構化模式：72.0%</title><path d="M204.8,292.0H532.9A4,4 0 0 1 536.9,296.0V298.0A4,4 0 0 1 532.9,302.0H204.8Z"/></g>
+<text x="540.9" y="301.0" font-size="10" fill="#666666" text-anchor="start">72.0%</text>
+<g fill="#00b894"><title>Live Simple · Agent 端到端：84.0%</title><path d="M204.8,304.0H588.2A4,4 0 0 1 592.2,308.0V310.0A4,4 0 0 1 588.2,314.0H204.8Z"/></g>
+<text x="596.2" y="313.0" font-size="10" fill="#666666" text-anchor="start">84.0%</text>
+<text x="194.8" y="347.5" font-size="13" fill="#191919" text-anchor="end">Live Multiple</text>
+<g fill="#257de0"><title>Live Multiple · 模型・提示模式：80.0%</title><path d="M204.8,326.0H569.8A4,4 0 0 1 573.8,330.0V332.0A4,4 0 0 1 569.8,336.0H204.8Z"/></g>
+<text x="577.8" y="335.0" font-size="10" fill="#666666" text-anchor="start">80.0%</text>
+<g fill="#f47230"><title>Live Multiple · 模型・結構化模式：77.8%</title><path d="M204.8,338.0H559.6A4,4 0 0 1 563.6,342.0V344.0A4,4 0 0 1 559.6,348.0H204.8Z"/></g>
+<text x="567.6" y="347.0" font-size="10" fill="#666666" text-anchor="start">77.8%</text>
+<g fill="#00b894"><title>Live Multiple · Agent 端到端：88.9%</title><path d="M204.8,350.0H610.8A4,4 0 0 1 614.8,354.0V356.0A4,4 0 0 1 610.8,360.0H204.8Z"/></g>
+<text x="618.8" y="359.0" font-size="10" fill="#666666" text-anchor="start">88.9%</text>
+<text x="194.8" y="393.5" font-size="13" fill="#191919" text-anchor="end">Live Parallel</text>
+<g fill="#257de0"><title>Live Parallel · 模型・提示模式：90.0%</title><path d="M204.8,372.0H615.9A4,4 0 0 1 619.9,376.0V378.0A4,4 0 0 1 615.9,382.0H204.8Z"/></g>
+<text x="623.9" y="381.0" font-size="10" fill="#666666" text-anchor="start">90.0%</text>
+<text x="210.8" y="393.0" font-size="10" fill="#666666" text-anchor="start">—</text>
+<g fill="#00b894"><title>Live Parallel · Agent 端到端：36.4%</title><path d="M204.8,396.0H368.7A4,4 0 0 1 372.7,400.0V402.0A4,4 0 0 1 368.7,406.0H204.8Z"/></g>
+<text x="376.7" y="405.0" font-size="10" fill="#666666" text-anchor="start">36.4%</text>
+<text x="194.8" y="439.5" font-size="13" fill="#191919" text-anchor="end">Live Parallel Multiple</text>
+<g fill="#257de0"><title>Live Parallel Multiple · 模型・提示模式：95.0%</title><path d="M204.8,418.0H638.9A4,4 0 0 1 642.9,422.0V424.0A4,4 0 0 1 638.9,428.0H204.8Z"/></g>
+<text x="646.9" y="427.0" font-size="10" fill="#666666" text-anchor="start">95.0%</text>
+<text x="210.8" y="439.0" font-size="10" fill="#666666" text-anchor="start">—</text>
+<g fill="#00b894"><title>Live Parallel Multiple · Agent 端到端：100.0%</title><path d="M204.8,442.0H662.0A4,4 0 0 1 666.0,446.0V448.0A4,4 0 0 1 662.0,452.0H204.8Z"/></g>
+<text x="670.0" y="451.0" font-size="10" fill="#666666" text-anchor="start">100.0%</text>
+<text x="194.8" y="485.5" font-size="13" fill="#191919" text-anchor="end">Irrelevance</text>
+<g fill="#257de0"><title>Irrelevance · 模型・提示模式：27.5%</title><path d="M204.8,464.0H327.7A4,4 0 0 1 331.7,468.0V470.0A4,4 0 0 1 327.7,474.0H204.8Z"/></g>
+<text x="335.7" y="473.0" font-size="10" fill="#666666" text-anchor="start">27.5%</text>
+<g fill="#f47230"><title>Irrelevance · 模型・結構化模式：74.0%</title><path d="M204.8,476.0H542.1A4,4 0 0 1 546.1,480.0V482.0A4,4 0 0 1 542.1,486.0H204.8Z"/></g>
+<text x="550.1" y="485.0" font-size="10" fill="#666666" text-anchor="start">74.0%</text>
+<g fill="#00b894"><title>Irrelevance · Agent 端到端：100.0%</title><path d="M204.8,488.0H662.0A4,4 0 0 1 666.0,492.0V494.0A4,4 0 0 1 662.0,498.0H204.8Z"/></g>
+<text x="670.0" y="497.0" font-size="10" fill="#666666" text-anchor="start">100.0%</text>
+<text x="194.8" y="531.5" font-size="13" fill="#191919" text-anchor="end">Relevance</text>
+<g fill="#257de0"><title>Relevance · 模型・提示模式：97.1%</title><path d="M204.8,510.0H648.6A4,4 0 0 1 652.6,514.0V516.0A4,4 0 0 1 648.6,520.0H204.8Z"/></g>
+<text x="656.6" y="519.0" font-size="10" fill="#666666" text-anchor="start">97.1%</text>
+<g fill="#f47230"><title>Relevance · 模型・結構化模式：98.6%</title><path d="M204.8,522.0H655.5A4,4 0 0 1 659.5,526.0V528.0A4,4 0 0 1 655.5,532.0H204.8Z"/></g>
+<text x="663.5" y="531.0" font-size="10" fill="#666666" text-anchor="start">98.6%</text>
+<g fill="#00b894"><title>Relevance · Agent 端到端：98.6%</title><path d="M204.8,534.0H655.5A4,4 0 0 1 659.5,538.0V540.0A4,4 0 0 1 655.5,544.0H204.8Z"/></g>
+<text x="663.5" y="543.0" font-size="10" fill="#666666" text-anchor="start">98.6%</text>
+<text x="194.8" y="577.5" font-size="13" fill="#191919" text-anchor="end">多輪 Base</text>
+<text x="210.8" y="565.0" font-size="10" fill="#666666" text-anchor="start">—</text>
+<text x="210.8" y="577.0" font-size="10" fill="#666666" text-anchor="start">—</text>
+<g fill="#00b894"><title>多輪 Base · Agent 端到端：95.0%</title><path d="M204.8,580.0H638.9A4,4 0 0 1 642.9,584.0V586.0A4,4 0 0 1 638.9,590.0H204.8Z"/></g>
+<text x="646.9" y="589.0" font-size="10" fill="#666666" text-anchor="start">95.0%</text>
+<text x="194.8" y="623.5" font-size="13" fill="#191919" text-anchor="end">多輪 Miss Func</text>
+<text x="210.8" y="611.0" font-size="10" fill="#666666" text-anchor="start">—</text>
+<text x="210.8" y="623.0" font-size="10" fill="#666666" text-anchor="start">—</text>
+<g fill="#00b894"><title>多輪 Miss Func · Agent 端到端：90.0%</title><path d="M204.8,626.0H615.9A4,4 0 0 1 619.9,630.0V632.0A4,4 0 0 1 615.9,636.0H204.8Z"/></g>
+<text x="623.9" y="635.0" font-size="10" fill="#666666" text-anchor="start">90.0%</text>
+<text x="194.8" y="669.5" font-size="13" fill="#191919" text-anchor="end">多輪 Miss Param</text>
+<text x="210.8" y="657.0" font-size="10" fill="#666666" text-anchor="start">—</text>
+<text x="210.8" y="669.0" font-size="10" fill="#666666" text-anchor="start">—</text>
+<g fill="#00b894"><title>多輪 Miss Param · Agent 端到端：100.0%</title><path d="M204.8,672.0H662.0A4,4 0 0 1 666.0,676.0V678.0A4,4 0 0 1 662.0,682.0H204.8Z"/></g>
+<text x="670.0" y="681.0" font-size="10" fill="#666666" text-anchor="start">100.0%</text>
+<text x="194.8" y="715.5" font-size="13" fill="#191919" text-anchor="end">多輪 Long Context</text>
+<text x="210.8" y="703.0" font-size="10" fill="#666666" text-anchor="start">—</text>
+<text x="210.8" y="715.0" font-size="10" fill="#666666" text-anchor="start">—</text>
+<g fill="#00b894"><title>多輪 Long Context · Agent 端到端：80.0%</title><path d="M204.8,718.0H569.8A4,4 0 0 1 573.8,722.0V724.0A4,4 0 0 1 569.8,728.0H204.8Z"/></g>
+<text x="577.8" y="727.0" font-size="10" fill="#666666" text-anchor="start">80.0%</text>
+<text x="194.8" y="761.5" font-size="13" fill="#191919" text-anchor="end">Agentic SQL</text>
+<text x="210.8" y="749.0" font-size="10" fill="#666666" text-anchor="start">—</text>
+<text x="210.8" y="761.0" font-size="10" fill="#666666" text-anchor="start">—</text>
+<g fill="#00b894"><title>Agentic SQL · Agent 端到端：87.0%</title><path d="M204.8,764.0H602.0A4,4 0 0 1 606.0,768.0V770.0A4,4 0 0 1 602.0,774.0H204.8Z"/></g>
+<text x="610.0" y="773.0" font-size="10" fill="#666666" text-anchor="start">87.0%</text>
+<line x1="204.84000000000003" y1="86" x2="204.84000000000003" y2="780" stroke="#c2c2c2" stroke-width="1"/>
+</svg>

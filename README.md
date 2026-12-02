@@ -681,6 +681,10 @@ Windows 主機可在 PowerShell 查詢：`nvidia-smi --query-gpu=name,memory.tot
 
 ![Agent 推論耗時拆解](docs/perf/llm-agent-calls-latency.svg)
 
+### Agent 函式呼叫評估（BFCL）
+
+依 BFCL 論文（Patil et al., ICML 2025）的類別、資料增強與評分規則，以 1,260 題評估兩個 Agent。分三層：模型・提示模式、模型・結構化模式、Agent 端到端（在隔離資料庫實際執行，並以理想模型對照）。Agent 端到端整體正確率 85.7%；3B 模型在「不該呼叫」類只有 27.5%，防護規則補到 100%。完整設計、結果、錯誤分析與重現方式見 [eval/bfcl/README.md](eval/bfcl/README.md)，程式在 `backend/app/bfcl/`。
+
 ### 語音辨識（faster-whisper）
 
 建置映像時會下載 `WHISPER_MODEL` 並放進映像，執行時設定 `HF_HUB_OFFLINE=1`，容器不需連外。預設 `base`：VM（4 核、2 執行緒）實測 4–13 秒的錄音約 0.7–1.8 秒轉寫完成，API 程序約多用 450 MB 記憶體。`small` 較準確，但約需 1 GB 記憶體、速度慢一倍，記憶體 4 GB 以上再考慮。
@@ -776,6 +780,7 @@ backend/app/llama.py        Llama 3.2 3B 用戶端（Ollama 或 OpenAI 相容端
 backend/app/llm_metrics.py  Agent 推論效能紀錄（耗時、tok/s、RAM/VRAM）與摘要
 backend/app/llm_perf.py     效能報表：benchmark 基準測試、export 匯出，輸出 CSV、SVG 長條圖與 Markdown
 backend/app/perf_charts.py  不依賴繪圖套件的 SVG 長條圖
+backend/app/bfcl/           BFCL 式 Agent 評估：測試集產生、AST 比對、端到端執行與評分（資料與結果在 eval/bfcl/）
 backend/app/voice.py        錄音驗證、FFmpeg 轉檔與 faster-whisper 本機轉寫
 backend/app/instructor.py   教師名單、成績與稽核
 backend/app/gmail.py        通知信內容與選用的 Gmail API（OAuth、users.messages.send）

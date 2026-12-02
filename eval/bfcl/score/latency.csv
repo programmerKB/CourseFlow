@@ -1,0 +1,4 @@
+tier,n,mean_ms,p50_ms,p95_ms,mean_output_tokens
+prompt,1000,213,201,338,13.4
+structured,1301,492,467,687,42.4
+agent,1301,542,520,726,

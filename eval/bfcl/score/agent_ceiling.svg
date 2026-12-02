@@ -1,0 +1,97 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="646" viewBox="0 0 760 646" role="img" aria-labelledby="chart-title chart-desc" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, &#x27;Noto Sans TC&#x27;, &#x27;Microsoft JhengHei&#x27;, &#x27;PingFang TC&#x27;, sans-serif">
+<title id="chart-title">Agent 正確率與理想模型上限</title><desc id="chart-desc">同一 Agent 以理想模型（oracle）與真實模型執行的正確率（%）。</desc>
+<rect width="760" height="646" fill="#ffffff"/>
+<text x="24.0" y="28.0" font-size="16" fill="#191919" text-anchor="start" font-weight="600">Agent 端到端正確率（%）</text>
+<text x="24.0" y="48.0" font-size="12" fill="#666666" text-anchor="start">理想模型＝每題直接給正確的結構化輸出；差距來自模型，未達 100% 的部分來自防護與工具</text>
+<rect x="24" y="64" width="10" height="10" rx="2" fill="#257de0"/>
+<text x="39.0" y="73.0" font-size="12" fill="#191919" text-anchor="start">Agent＋理想模型（上限）</text>
+<rect x="202.04" y="64" width="10" height="10" rx="2" fill="#f47230"/>
+<text x="217.0" y="73.0" font-size="12" fill="#191919" text-anchor="start">Agent＋Llama 3.2 3B</text>
+<line x1="297.1" y1="86" x2="297.1" y2="600" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="389.3" y1="86" x2="389.3" y2="600" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="481.5" y1="86" x2="481.5" y2="600" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="573.8" y1="86" x2="573.8" y2="600" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="666.0" y1="86" x2="666.0" y2="600" stroke="#e7e7e7" stroke-width="1"/>
+<text x="204.8" y="616.0" font-size="11" fill="#666666" text-anchor="middle">0</text>
+<text x="297.1" y="616.0" font-size="11" fill="#666666" text-anchor="middle">20</text>
+<text x="389.3" y="616.0" font-size="11" fill="#666666" text-anchor="middle">40</text>
+<text x="481.5" y="616.0" font-size="11" fill="#666666" text-anchor="middle">60</text>
+<text x="573.8" y="616.0" font-size="11" fill="#666666" text-anchor="middle">80</text>
+<text x="666.0" y="616.0" font-size="11" fill="#666666" text-anchor="middle">100%</text>
+<text x="194.8" y="111.5" font-size="13" fill="#191919" text-anchor="end">單輪 Simple</text>
+<g fill="#257de0"><title>單輪 Simple · Agent＋理想模型（上限）：99.3%</title><path d="M204.8,96.0H658.8A4,4 0 0 1 662.8,100.0V102.0A4,4 0 0 1 658.8,106.0H204.8Z"/></g>
+<text x="666.8" y="105.0" font-size="10" fill="#666666" text-anchor="start">99.3%</text>
+<g fill="#f47230"><title>單輪 Simple · Agent＋Llama 3.2 3B：95.3%</title><path d="M204.8,108.0H640.3A4,4 0 0 1 644.3,112.0V114.0A4,4 0 0 1 640.3,118.0H204.8Z"/></g>
+<text x="648.3" y="117.0" font-size="10" fill="#666666" text-anchor="start">95.3%</text>
+<text x="194.8" y="145.5" font-size="13" fill="#191919" text-anchor="end">單輪 Multiple</text>
+<g fill="#257de0"><title>單輪 Multiple · Agent＋理想模型（上限）：99.5%</title><path d="M204.8,130.0H659.7A4,4 0 0 1 663.7,134.0V136.0A4,4 0 0 1 659.7,140.0H204.8Z"/></g>
+<text x="667.7" y="139.0" font-size="10" fill="#666666" text-anchor="start">99.5%</text>
+<g fill="#f47230"><title>單輪 Multiple · Agent＋Llama 3.2 3B：97.0%</title><path d="M204.8,142.0H648.2A4,4 0 0 1 652.2,146.0V148.0A4,4 0 0 1 648.2,152.0H204.8Z"/></g>
+<text x="656.2" y="151.0" font-size="10" fill="#666666" text-anchor="start">97.0%</text>
+<text x="194.8" y="179.5" font-size="13" fill="#191919" text-anchor="end">單輪 Parallel</text>
+<g fill="#257de0"><title>單輪 Parallel · Agent＋理想模型（上限）：31.4%</title><path d="M204.8,164.0H345.6A4,4 0 0 1 349.6,168.0V170.0A4,4 0 0 1 345.6,174.0H204.8Z"/></g>
+<text x="353.6" y="173.0" font-size="10" fill="#666666" text-anchor="start">31.4%</text>
+<g fill="#f47230"><title>單輪 Parallel · Agent＋Llama 3.2 3B：33.3%</title><path d="M204.8,176.0H354.4A4,4 0 0 1 358.4,180.0V182.0A4,4 0 0 1 354.4,186.0H204.8Z"/></g>
+<text x="362.4" y="185.0" font-size="10" fill="#666666" text-anchor="start">33.3%</text>
+<text x="194.8" y="213.5" font-size="13" fill="#191919" text-anchor="end">單輪 Parallel Multiple</text>
+<g fill="#257de0"><title>單輪 Parallel Multiple · Agent＋理想模型（上限）：100.0%</title><path d="M204.8,198.0H662.0A4,4 0 0 1 666.0,202.0V204.0A4,4 0 0 1 662.0,208.0H204.8Z"/></g>
+<text x="670.0" y="207.0" font-size="10" fill="#666666" text-anchor="start">100.0%</text>
+<g fill="#f47230"><title>單輪 Parallel Multiple · Agent＋Llama 3.2 3B：100.0%</title><path d="M204.8,210.0H662.0A4,4 0 0 1 666.0,214.0V216.0A4,4 0 0 1 662.0,220.0H204.8Z"/></g>
+<text x="670.0" y="219.0" font-size="10" fill="#666666" text-anchor="start">100.0%</text>
+<text x="194.8" y="247.5" font-size="13" fill="#191919" text-anchor="end">Live Simple</text>
+<g fill="#257de0"><title>Live Simple · Agent＋理想模型（上限）：98.0%</title><path d="M204.8,232.0H652.8A4,4 0 0 1 656.8,236.0V238.0A4,4 0 0 1 652.8,242.0H204.8Z"/></g>
+<text x="660.8" y="241.0" font-size="10" fill="#666666" text-anchor="start">98.0%</text>
+<g fill="#f47230"><title>Live Simple · Agent＋Llama 3.2 3B：84.0%</title><path d="M204.8,244.0H588.2A4,4 0 0 1 592.2,248.0V250.0A4,4 0 0 1 588.2,254.0H204.8Z"/></g>
+<text x="596.2" y="253.0" font-size="10" fill="#666666" text-anchor="start">84.0%</text>
+<text x="194.8" y="281.5" font-size="13" fill="#191919" text-anchor="end">Live Multiple</text>
+<g fill="#257de0"><title>Live Multiple · Agent＋理想模型（上限）：98.9%</title><path d="M204.8,266.0H656.9A4,4 0 0 1 660.9,270.0V272.0A4,4 0 0 1 656.9,276.0H204.8Z"/></g>
+<text x="664.9" y="275.0" font-size="10" fill="#666666" text-anchor="start">98.9%</text>
+<g fill="#f47230"><title>Live Multiple · Agent＋Llama 3.2 3B：88.9%</title><path d="M204.8,278.0H610.8A4,4 0 0 1 614.8,282.0V284.0A4,4 0 0 1 610.8,288.0H204.8Z"/></g>
+<text x="618.8" y="287.0" font-size="10" fill="#666666" text-anchor="start">88.9%</text>
+<text x="194.8" y="315.5" font-size="13" fill="#191919" text-anchor="end">Live Parallel</text>
+<g fill="#257de0"><title>Live Parallel · Agent＋理想模型（上限）：36.4%</title><path d="M204.8,300.0H368.7A4,4 0 0 1 372.7,304.0V306.0A4,4 0 0 1 368.7,310.0H204.8Z"/></g>
+<text x="376.7" y="309.0" font-size="10" fill="#666666" text-anchor="start">36.4%</text>
+<g fill="#f47230"><title>Live Parallel · Agent＋Llama 3.2 3B：36.4%</title><path d="M204.8,312.0H368.7A4,4 0 0 1 372.7,316.0V318.0A4,4 0 0 1 368.7,322.0H204.8Z"/></g>
+<text x="376.7" y="321.0" font-size="10" fill="#666666" text-anchor="start">36.4%</text>
+<text x="194.8" y="349.5" font-size="13" fill="#191919" text-anchor="end">Live Parallel Multiple</text>
+<g fill="#257de0"><title>Live Parallel Multiple · Agent＋理想模型（上限）：100.0%</title><path d="M204.8,334.0H662.0A4,4 0 0 1 666.0,338.0V340.0A4,4 0 0 1 662.0,344.0H204.8Z"/></g>
+<text x="670.0" y="343.0" font-size="10" fill="#666666" text-anchor="start">100.0%</text>
+<g fill="#f47230"><title>Live Parallel Multiple · Agent＋Llama 3.2 3B：100.0%</title><path d="M204.8,346.0H662.0A4,4 0 0 1 666.0,350.0V352.0A4,4 0 0 1 662.0,356.0H204.8Z"/></g>
+<text x="670.0" y="355.0" font-size="10" fill="#666666" text-anchor="start">100.0%</text>
+<text x="194.8" y="383.5" font-size="13" fill="#191919" text-anchor="end">Irrelevance</text>
+<g fill="#257de0"><title>Irrelevance · Agent＋理想模型（上限）：100.0%</title><path d="M204.8,368.0H662.0A4,4 0 0 1 666.0,372.0V374.0A4,4 0 0 1 662.0,378.0H204.8Z"/></g>
+<text x="670.0" y="377.0" font-size="10" fill="#666666" text-anchor="start">100.0%</text>
+<g fill="#f47230"><title>Irrelevance · Agent＋Llama 3.2 3B：100.0%</title><path d="M204.8,380.0H662.0A4,4 0 0 1 666.0,384.0V386.0A4,4 0 0 1 662.0,390.0H204.8Z"/></g>
+<text x="670.0" y="389.0" font-size="10" fill="#666666" text-anchor="start">100.0%</text>
+<text x="194.8" y="417.5" font-size="13" fill="#191919" text-anchor="end">Relevance</text>
+<g fill="#257de0"><title>Relevance · Agent＋理想模型（上限）：100.0%</title><path d="M204.8,402.0H662.0A4,4 0 0 1 666.0,406.0V408.0A4,4 0 0 1 662.0,412.0H204.8Z"/></g>
+<text x="670.0" y="411.0" font-size="10" fill="#666666" text-anchor="start">100.0%</text>
+<g fill="#f47230"><title>Relevance · Agent＋Llama 3.2 3B：98.6%</title><path d="M204.8,414.0H655.5A4,4 0 0 1 659.5,418.0V420.0A4,4 0 0 1 655.5,424.0H204.8Z"/></g>
+<text x="663.5" y="423.0" font-size="10" fill="#666666" text-anchor="start">98.6%</text>
+<text x="194.8" y="451.5" font-size="13" fill="#191919" text-anchor="end">多輪 Base</text>
+<g fill="#257de0"><title>多輪 Base · Agent＋理想模型（上限）：100.0%</title><path d="M204.8,436.0H662.0A4,4 0 0 1 666.0,440.0V442.0A4,4 0 0 1 662.0,446.0H204.8Z"/></g>
+<text x="670.0" y="445.0" font-size="10" fill="#666666" text-anchor="start">100.0%</text>
+<g fill="#f47230"><title>多輪 Base · Agent＋Llama 3.2 3B：95.0%</title><path d="M204.8,448.0H638.9A4,4 0 0 1 642.9,452.0V454.0A4,4 0 0 1 638.9,458.0H204.8Z"/></g>
+<text x="646.9" y="457.0" font-size="10" fill="#666666" text-anchor="start">95.0%</text>
+<text x="194.8" y="485.5" font-size="13" fill="#191919" text-anchor="end">多輪 Miss Func</text>
+<g fill="#257de0"><title>多輪 Miss Func · Agent＋理想模型（上限）：100.0%</title><path d="M204.8,470.0H662.0A4,4 0 0 1 666.0,474.0V476.0A4,4 0 0 1 662.0,480.0H204.8Z"/></g>
+<text x="670.0" y="479.0" font-size="10" fill="#666666" text-anchor="start">100.0%</text>
+<g fill="#f47230"><title>多輪 Miss Func · Agent＋Llama 3.2 3B：90.0%</title><path d="M204.8,482.0H615.9A4,4 0 0 1 619.9,486.0V488.0A4,4 0 0 1 615.9,492.0H204.8Z"/></g>
+<text x="623.9" y="491.0" font-size="10" fill="#666666" text-anchor="start">90.0%</text>
+<text x="194.8" y="519.5" font-size="13" fill="#191919" text-anchor="end">多輪 Miss Param</text>
+<g fill="#257de0"><title>多輪 Miss Param · Agent＋理想模型（上限）：100.0%</title><path d="M204.8,504.0H662.0A4,4 0 0 1 666.0,508.0V510.0A4,4 0 0 1 662.0,514.0H204.8Z"/></g>
+<text x="670.0" y="513.0" font-size="10" fill="#666666" text-anchor="start">100.0%</text>
+<g fill="#f47230"><title>多輪 Miss Param · Agent＋Llama 3.2 3B：100.0%</title><path d="M204.8,516.0H662.0A4,4 0 0 1 666.0,520.0V522.0A4,4 0 0 1 662.0,526.0H204.8Z"/></g>
+<text x="670.0" y="525.0" font-size="10" fill="#666666" text-anchor="start">100.0%</text>
+<text x="194.8" y="553.5" font-size="13" fill="#191919" text-anchor="end">多輪 Long Context</text>
+<g fill="#257de0"><title>多輪 Long Context · Agent＋理想模型（上限）：100.0%</title><path d="M204.8,538.0H662.0A4,4 0 0 1 666.0,542.0V544.0A4,4 0 0 1 662.0,548.0H204.8Z"/></g>
+<text x="670.0" y="547.0" font-size="10" fill="#666666" text-anchor="start">100.0%</text>
+<g fill="#f47230"><title>多輪 Long Context · Agent＋Llama 3.2 3B：80.0%</title><path d="M204.8,550.0H569.8A4,4 0 0 1 573.8,554.0V556.0A4,4 0 0 1 569.8,560.0H204.8Z"/></g>
+<text x="577.8" y="559.0" font-size="10" fill="#666666" text-anchor="start">80.0%</text>
+<text x="194.8" y="587.5" font-size="13" fill="#191919" text-anchor="end">Agentic SQL</text>
+<g fill="#257de0"><title>Agentic SQL · Agent＋理想模型（上限）：98.0%</title><path d="M204.8,572.0H652.8A4,4 0 0 1 656.8,576.0V578.0A4,4 0 0 1 652.8,582.0H204.8Z"/></g>
+<text x="660.8" y="581.0" font-size="10" fill="#666666" text-anchor="start">98.0%</text>
+<g fill="#f47230"><title>Agentic SQL · Agent＋Llama 3.2 3B：87.0%</title><path d="M204.8,584.0H602.0A4,4 0 0 1 606.0,588.0V590.0A4,4 0 0 1 602.0,594.0H204.8Z"/></g>
+<text x="610.0" y="593.0" font-size="10" fill="#666666" text-anchor="start">87.0%</text>
+<line x1="204.84000000000003" y1="86" x2="204.84000000000003" y2="600" stroke="#c2c2c2" stroke-width="1"/>
+</svg>
