@@ -1,0 +1,16 @@
+column,label,entries,oracle_accuracy,agent_accuracy,model_caused_failures,system_ceiling_failures
+st_simple,單輪 Simple,150,99.3,95.3,6,1
+st_multiple,單輪 Multiple,200,99.5,97.0,5,1
+st_parallel,單輪 Parallel,51,31.4,33.3,0,35
+st_parallel_multiple,單輪 Parallel Multiple,43,100.0,100.0,0,0
+live_simple,Live Simple,50,98.0,84.0,7,1
+live_multiple,Live Multiple,90,98.9,88.9,9,1
+live_parallel,Live Parallel,11,36.4,36.4,0,7
+live_parallel_multiple,Live Parallel Multiple,6,100.0,100.0,0,0
+irrelevance,Irrelevance,150,100.0,100.0,0,0
+relevance,Relevance,70,100.0,98.6,1,0
+mt_base,多輪 Base,60,100.0,95.0,3,0
+mt_missing_func,多輪 Miss Func,30,100.0,90.0,3,0
+mt_missing_param,多輪 Miss Param,40,100.0,100.0,0,0
+mt_long_context,多輪 Long Context,30,100.0,80.0,6,0
+agentic_sql,Agentic SQL,100,98.0,87.0,11,2

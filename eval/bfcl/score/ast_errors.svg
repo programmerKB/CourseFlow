@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="408" viewBox="0 0 760 408" role="img" aria-labelledby="chart-title chart-desc" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, &#x27;Noto Sans TC&#x27;, &#x27;Microsoft JhengHei&#x27;, &#x27;PingFang TC&#x27;, sans-serif">
+<title id="chart-title">AST 錯誤類型</title><desc id="chart-desc">依 BFCL 圖 9 的檢查順序分類模型輸出錯誤（題數）。</desc>
+<rect width="760" height="408" fill="#ffffff"/>
+<text x="24.0" y="28.0" font-size="16" fill="#191919" text-anchor="start" font-weight="600">AST 錯誤類型（題數）</text>
+<text x="24.0" y="48.0" font-size="12" fill="#666666" text-anchor="start">依 BFCL 圖 9 的檢查順序取第一個錯誤</text>
+<rect x="24" y="64" width="10" height="10" rx="2" fill="#257de0"/>
+<text x="39.0" y="73.0" font-size="12" fill="#191919" text-anchor="start">模型・提示模式</text>
+<rect x="143" y="64" width="10" height="10" rx="2" fill="#f47230"/>
+<text x="158.0" y="73.0" font-size="12" fill="#191919" text-anchor="start">模型・結構化模式</text>
+<line x1="318.0" y1="86" x2="318.0" y2="362" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="492.0" y1="86" x2="492.0" y2="362" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="666.0" y1="86" x2="666.0" y2="362" stroke="#e7e7e7" stroke-width="1"/>
+<text x="144.0" y="378.0" font-size="11" fill="#666666" text-anchor="middle">0</text>
+<text x="318.0" y="378.0" font-size="11" fill="#666666" text-anchor="middle">50</text>
+<text x="492.0" y="378.0" font-size="11" fill="#666666" text-anchor="middle">100</text>
+<text x="666.0" y="378.0" font-size="11" fill="#666666" text-anchor="middle">150 題</text>
+<text x="134.0" y="111.5" font-size="13" fill="#191919" text-anchor="end">輸出無法解析</text>
+<g fill="#257de0"><title>輸出無法解析 · 模型・提示模式：30 題</title><path d="M144.0,96.0H244.4A4,4 0 0 1 248.4,100.0V102.0A4,4 0 0 1 244.4,106.0H144.0Z"/></g>
+<text x="252.4" y="105.0" font-size="10" fill="#666666" text-anchor="start">30 題</text>
+<text x="150.0" y="117.0" font-size="10" fill="#666666" text-anchor="start">—</text>
+<text x="134.0" y="145.5" font-size="13" fill="#191919" text-anchor="end">呼叫數量錯誤</text>
+<g fill="#257de0"><title>呼叫數量錯誤 · 模型・提示模式：19 題</title><path d="M144.0,130.0H206.1A4,4 0 0 1 210.1,134.0V136.0A4,4 0 0 1 206.1,140.0H144.0Z"/></g>
+<text x="214.1" y="139.0" font-size="10" fill="#666666" text-anchor="start">19 題</text>
+<g fill="#f47230"><title>呼叫數量錯誤 · 模型・結構化模式：9 題</title><path d="M144.0,142.0H171.3A4,4 0 0 1 175.3,146.0V148.0A4,4 0 0 1 171.3,152.0H144.0Z"/></g>
+<text x="179.3" y="151.0" font-size="10" fill="#666666" text-anchor="start">9 題</text>
+<text x="134.0" y="179.5" font-size="13" fill="#191919" text-anchor="end">函式選錯</text>
+<g fill="#257de0"><title>函式選錯 · 模型・提示模式：8 題</title><path d="M144.0,164.0H167.8A4,4 0 0 1 171.8,168.0V170.0A4,4 0 0 1 167.8,174.0H144.0Z"/></g>
+<text x="175.8" y="173.0" font-size="10" fill="#666666" text-anchor="start">8 題</text>
+<g fill="#f47230"><title>函式選錯 · 模型・結構化模式：13 題</title><path d="M144.0,176.0H185.2A4,4 0 0 1 189.2,180.0V182.0A4,4 0 0 1 185.2,186.0H144.0Z"/></g>
+<text x="193.2" y="185.0" font-size="10" fill="#666666" text-anchor="start">13 題</text>
+<text x="134.0" y="213.5" font-size="13" fill="#191919" text-anchor="end">缺少參數</text>
+<g fill="#257de0"><title>缺少參數 · 模型・提示模式：3 題</title><path d="M144.0,198.0H150.4A4,4 0 0 1 154.4,202.0V204.0A4,4 0 0 1 150.4,208.0H144.0Z"/></g>
+<text x="158.4" y="207.0" font-size="10" fill="#666666" text-anchor="start">3 題</text>
+<g fill="#f47230"><title>缺少參數 · 模型・結構化模式：16 題</title><path d="M144.0,210.0H195.7A4,4 0 0 1 199.7,214.0V216.0A4,4 0 0 1 195.7,220.0H144.0Z"/></g>
+<text x="203.7" y="219.0" font-size="10" fill="#666666" text-anchor="start">16 題</text>
+<text x="134.0" y="247.5" font-size="13" fill="#191919" text-anchor="end">參數型別錯誤</text>
+<g fill="#257de0"><title>參數型別錯誤 · 模型・提示模式：4 題</title><path d="M144.0,232.0H153.9A4,4 0 0 1 157.9,236.0V238.0A4,4 0 0 1 153.9,242.0H144.0Z"/></g>
+<text x="161.9" y="241.0" font-size="10" fill="#666666" text-anchor="start">4 題</text>
+<text x="150.0" y="253.0" font-size="10" fill="#666666" text-anchor="start">—</text>
+<text x="134.0" y="281.5" font-size="13" fill="#191919" text-anchor="end">參數值錯誤</text>
+<g fill="#257de0"><title>參數值錯誤 · 模型・提示模式：54 題</title><path d="M144.0,266.0H327.9A4,4 0 0 1 331.9,270.0V272.0A4,4 0 0 1 327.9,276.0H144.0Z"/></g>
+<text x="335.9" y="275.0" font-size="10" fill="#666666" text-anchor="start">54 題</text>
+<g fill="#f47230"><title>參數值錯誤 · 模型・結構化模式：23 題</title><path d="M144.0,278.0H220.0A4,4 0 0 1 224.0,282.0V284.0A4,4 0 0 1 220.0,288.0H144.0Z"/></g>
+<text x="228.0" y="287.0" font-size="10" fill="#666666" text-anchor="start">23 題</text>
+<text x="134.0" y="315.5" font-size="13" fill="#191919" text-anchor="end">不該呼叫卻呼叫</text>
+<g fill="#257de0"><title>不該呼叫卻呼叫 · 模型・提示模式：145 題</title><path d="M144.0,300.0H644.6A4,4 0 0 1 648.6,304.0V306.0A4,4 0 0 1 644.6,310.0H144.0Z"/></g>
+<text x="652.6" y="309.0" font-size="10" fill="#666666" text-anchor="start">145 題</text>
+<g fill="#f47230"><title>不該呼叫卻呼叫 · 模型・結構化模式：39 題</title><path d="M144.0,312.0H275.7A4,4 0 0 1 279.7,316.0V318.0A4,4 0 0 1 275.7,322.0H144.0Z"/></g>
+<text x="283.7" y="321.0" font-size="10" fill="#666666" text-anchor="start">39 題</text>
+<text x="134.0" y="349.5" font-size="13" fill="#191919" text-anchor="end">該呼叫卻沒呼叫</text>
+<g fill="#257de0"><title>該呼叫卻沒呼叫 · 模型・提示模式：2 題</title><path d="M144.0,334.0H147.0A4,4 0 0 1 151.0,338.0V340.0A4,4 0 0 1 147.0,344.0H144.0Z"/></g>
+<text x="155.0" y="343.0" font-size="10" fill="#666666" text-anchor="start">2 題</text>
+<g fill="#f47230"><title>該呼叫卻沒呼叫 · 模型・結構化模式：1 題</title><path d="M144.0,346.0H144.0A3.48,3.48 0 0 1 147.5,349.5V352.5A3.48,3.48 0 0 1 144.0,356.0H144.0Z"/></g>
+<text x="151.5" y="355.0" font-size="10" fill="#666666" text-anchor="start">1 題</text>
+<line x1="144" y1="86" x2="144" y2="362" stroke="#c2c2c2" stroke-width="1"/>
+</svg>

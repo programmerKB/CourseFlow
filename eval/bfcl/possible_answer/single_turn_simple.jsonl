@@ -1,0 +1,150 @@
+{"id": "single_turn_simple_0", "ground_truth": [{"add_course": {"course": ["CS101", "程式設計", "Programming", "Introduction to Programming", "Intro to Programming"], "section": ["A"]}}]}
+{"id": "single_turn_simple_1", "ground_truth": [{"drop_course": {"course": ["CS201", "資料結構", "Data Structures", "Data Structure"], "section": [""]}}]}
+{"id": "single_turn_simple_2", "ground_truth": [{"add_course": {"course": ["CS304", "軟體工程", "Software Engineering"], "section": [""]}}]}
+{"id": "single_turn_simple_3", "ground_truth": [{"search_courses": {"weekday": [6], "has_seats": [true], "course": [""], "department": [""]}}]}
+{"id": "single_turn_simple_4", "ground_truth": [{"drop_course": {"course": ["EE301", "數位邏輯設計", "Digital Logic Design", "Digital Logic"], "section": ["A"]}}]}
+{"id": "single_turn_simple_5", "ground_truth": [{"check_eligibility": {"course": ["CS303", "計算機網路", "Computer Networks", "Computer Networking"]}}]}
+{"id": "single_turn_simple_6", "ground_truth": [{"drop_course": {"course": ["CS301", "資料庫設計", "Database Design", "Database Systems"], "section": ["A"]}}]}
+{"id": "single_turn_simple_7", "ground_truth": [{"drop_course": {"course": ["EE101", "電路學", "Circuits", "Circuit Theory", "Electric Circuits"], "section": [""]}}]}
+{"id": "single_turn_simple_8", "ground_truth": [{"drop_course": {"course": ["EE101", "電路學", "Circuits", "Circuit Theory", "Electric Circuits"], "section": ["A"]}}]}
+{"id": "single_turn_simple_9", "ground_truth": [{"check_eligibility": {"course": ["EE101", "電路學", "Circuits", "Circuit Theory", "Electric Circuits"]}}]}
+{"id": "single_turn_simple_10", "ground_truth": [{"check_eligibility": {"course": ["CS201", "資料結構", "Data Structures", "Data Structure"]}}]}
+{"id": "single_turn_simple_11", "ground_truth": [{"check_eligibility": {"course": ["EE201", "電子學", "Electronics"]}}]}
+{"id": "single_turn_simple_12", "ground_truth": [{"get_registration_rules": {}}]}
+{"id": "single_turn_simple_13", "ground_truth": [{"drop_course": {"course": ["EE301", "數位邏輯設計", "Digital Logic Design", "Digital Logic"], "section": ["A"]}}]}
+{"id": "single_turn_simple_14", "ground_truth": [{"search_courses": {"weekday": [2], "course": [""], "department": [""], "has_seats": [false, ""]}}]}
+{"id": "single_turn_simple_15", "ground_truth": [{"check_eligibility": {"course": ["CS399", "人工智慧專題", "AI Project", "Artificial Intelligence Project"]}}]}
+{"id": "single_turn_simple_16", "ground_truth": [{"check_eligibility": {"course": ["CS201", "資料結構", "Data Structures", "Data Structure"]}}]}
+{"id": "single_turn_simple_17", "ground_truth": [{"add_course": {"course": ["CS201", "資料結構", "Data Structures", "Data Structure"], "section": ["A"]}}]}
+{"id": "single_turn_simple_18", "ground_truth": [{"add_course": {"course": ["EE302", "訊號與系統", "Signals and Systems"], "section": ["A"]}}]}
+{"id": "single_turn_simple_19", "ground_truth": [{"drop_course": {"course": ["CS302", "作業系統", "Operating Systems", "Operating System"], "section": [""]}}]}
+{"id": "single_turn_simple_20", "ground_truth": [{"get_registration_status": {}}]}
+{"id": "single_turn_simple_21", "ground_truth": [{"get_my_timetable": {}}]}
+{"id": "single_turn_simple_22", "ground_truth": [{"drop_course": {"course": ["EE301", "數位邏輯設計", "Digital Logic Design", "Digital Logic"], "section": ["A"]}}]}
+{"id": "single_turn_simple_23", "ground_truth": [{"check_eligibility": {"course": ["EE301", "數位邏輯設計", "Digital Logic Design", "Digital Logic"]}}]}
+{"id": "single_turn_simple_24", "ground_truth": [{"get_registration_rules": {}}]}
+{"id": "single_turn_simple_25", "ground_truth": [{"add_course": {"course": ["CS304", "軟體工程", "Software Engineering"], "section": ["A"]}}]}
+{"id": "single_turn_simple_26", "ground_truth": [{"search_courses": {"course": ["EE201", "電子學", "Electronics"], "has_seats": [true], "department": [""], "weekday": [""]}}]}
+{"id": "single_turn_simple_27", "ground_truth": [{"search_courses": {"weekday": [3], "has_seats": [true], "course": [""], "department": [""]}}]}
+{"id": "single_turn_simple_28", "ground_truth": [{"add_course": {"course": ["CS302", "作業系統", "Operating Systems", "Operating System"], "section": [""]}}]}
+{"id": "single_turn_simple_29", "ground_truth": [{"check_eligibility": {"course": ["CS304", "軟體工程", "Software Engineering"]}}]}
+{"id": "single_turn_simple_30", "ground_truth": [{"get_registration_status": {}}]}
+{"id": "single_turn_simple_31", "ground_truth": [{"add_course": {"course": ["EE301", "數位邏輯設計", "Digital Logic Design", "Digital Logic"], "section": ["A"]}}]}
+{"id": "single_turn_simple_32", "ground_truth": [{"search_courses": {"course": ["EE201", "電子學", "Electronics"], "has_seats": [true], "department": [""], "weekday": [""]}}]}
+{"id": "single_turn_simple_33", "ground_truth": [{"add_course": {"course": ["CS304", "軟體工程", "Software Engineering"], "section": ["A"]}}]}
+{"id": "single_turn_simple_34", "ground_truth": [{"get_my_timetable": {}}]}
+{"id": "single_turn_simple_35", "ground_truth": [{"drop_course": {"course": ["EE301", "數位邏輯設計", "Digital Logic Design", "Digital Logic"], "section": [""]}}]}
+{"id": "single_turn_simple_36", "ground_truth": [{"drop_course": {"course": ["CS201", "資料結構", "Data Structures", "Data Structure"], "section": [""]}}]}
+{"id": "single_turn_simple_37", "ground_truth": [{"check_eligibility": {"course": ["CS304", "軟體工程", "Software Engineering"]}}]}
+{"id": "single_turn_simple_38", "ground_truth": [{"check_eligibility": {"course": ["CS302", "作業系統", "Operating Systems", "Operating System"]}}]}
+{"id": "single_turn_simple_39", "ground_truth": [{"get_registration_rules": {}}]}
+{"id": "single_turn_simple_40", "ground_truth": [{"search_courses": {"course": ["CS302", "作業系統", "Operating Systems", "Operating System"], "has_seats": [true], "department": [""], "weekday": [""]}}]}
+{"id": "single_turn_simple_41", "ground_truth": [{"drop_course": {"course": ["CS301", "資料庫設計", "Database Design", "Database Systems"], "section": [""]}}]}
+{"id": "single_turn_simple_42", "ground_truth": [{"check_eligibility": {"course": ["CS303", "計算機網路", "Computer Networks", "Computer Networking"]}}]}
+{"id": "single_turn_simple_43", "ground_truth": [{"drop_course": {"course": ["EE302", "訊號與系統", "Signals and Systems"], "section": [""]}}]}
+{"id": "single_turn_simple_44", "ground_truth": [{"add_course": {"course": ["CS201", "資料結構", "Data Structures", "Data Structure"], "section": ["A"]}}]}
+{"id": "single_turn_simple_45", "ground_truth": [{"add_course": {"course": ["CS304", "軟體工程", "Software Engineering"], "section": [""]}}]}
+{"id": "single_turn_simple_46", "ground_truth": [{"search_courses": {"weekday": [6], "course": [""], "department": [""], "has_seats": [false, ""]}}]}
+{"id": "single_turn_simple_47", "ground_truth": [{"add_course": {"course": ["CS304", "軟體工程", "Software Engineering"], "section": ["A"]}}]}
+{"id": "single_turn_simple_48", "ground_truth": [{"add_course": {"course": ["CS201", "資料結構", "Data Structures", "Data Structure"], "section": [""]}}]}
+{"id": "single_turn_simple_49", "ground_truth": [{"add_course": {"course": ["CS303", "計算機網路", "Computer Networks", "Computer Networking"], "section": ["A"]}}]}
+{"id": "single_turn_simple_50", "ground_truth": [{"add_course": {"course": ["EE302", "訊號與系統", "Signals and Systems"], "section": [""]}}]}
+{"id": "single_turn_simple_51", "ground_truth": [{"drop_course": {"course": ["CS301", "資料庫設計", "Database Design", "Database Systems"], "section": [""]}}]}
+{"id": "single_turn_simple_52", "ground_truth": [{"add_course": {"course": ["CS101", "程式設計", "Programming", "Introduction to Programming", "Intro to Programming"], "section": ["B"]}}]}
+{"id": "single_turn_simple_53", "ground_truth": [{"drop_course": {"course": ["EE101", "電路學", "Circuits", "Circuit Theory", "Electric Circuits"], "section": ["A"]}}]}
+{"id": "single_turn_simple_54", "ground_truth": [{"search_courses": {"weekday": [5], "has_seats": [true], "course": [""], "department": [""]}}]}
+{"id": "single_turn_simple_55", "ground_truth": [{"search_courses": {"course": ["CS303", "計算機網路", "Computer Networks", "Computer Networking"], "department": [""], "weekday": [""], "has_seats": [false, ""]}}]}
+{"id": "single_turn_simple_56", "ground_truth": [{"add_course": {"course": ["EE201", "電子學", "Electronics"], "section": ["A"]}}]}
+{"id": "single_turn_simple_57", "ground_truth": [{"check_eligibility": {"course": ["CS302", "作業系統", "Operating Systems", "Operating System"]}}]}
+{"id": "single_turn_simple_58", "ground_truth": [{"drop_course": {"course": ["CS201", "資料結構", "Data Structures", "Data Structure"], "section": ["A"]}}]}
+{"id": "single_turn_simple_59", "ground_truth": [{"search_courses": {"weekday": [5], "course": [""], "department": [""], "has_seats": [false, ""]}}]}
+{"id": "single_turn_simple_60", "ground_truth": [{"get_registration_status": {}}]}
+{"id": "single_turn_simple_61", "ground_truth": [{"get_registration_status": {}}]}
+{"id": "single_turn_simple_62", "ground_truth": [{"add_course": {"course": ["EE101", "電路學", "Circuits", "Circuit Theory", "Electric Circuits"], "section": ["A"]}}]}
+{"id": "single_turn_simple_63", "ground_truth": [{"drop_course": {"course": ["CS301", "資料庫設計", "Database Design", "Database Systems"], "section": [""]}}]}
+{"id": "single_turn_simple_64", "ground_truth": [{"drop_course": {"course": ["EE101", "電路學", "Circuits", "Circuit Theory", "Electric Circuits"], "section": [""]}}]}
+{"id": "single_turn_simple_65", "ground_truth": [{"check_eligibility": {"course": ["CS302", "作業系統", "Operating Systems", "Operating System"]}}]}
+{"id": "single_turn_simple_66", "ground_truth": [{"check_eligibility": {"course": ["CS304", "軟體工程", "Software Engineering"]}}]}
+{"id": "single_turn_simple_67", "ground_truth": [{"get_my_timetable": {}}]}
+{"id": "single_turn_simple_68", "ground_truth": [{"search_courses": {"course": [""], "department": [""], "weekday": [""], "has_seats": [false, ""]}}]}
+{"id": "single_turn_simple_69", "ground_truth": [{"check_eligibility": {"course": ["EE302", "訊號與系統", "Signals and Systems"]}}]}
+{"id": "single_turn_simple_70", "ground_truth": [{"drop_course": {"course": ["CS301", "資料庫設計", "Database Design", "Database Systems"], "section": [""]}}]}
+{"id": "single_turn_simple_71", "ground_truth": [{"check_eligibility": {"course": ["CS302", "作業系統", "Operating Systems", "Operating System"]}}]}
+{"id": "single_turn_simple_72", "ground_truth": [{"check_eligibility": {"course": ["EE101", "電路學", "Circuits", "Circuit Theory", "Electric Circuits"]}}]}
+{"id": "single_turn_simple_73", "ground_truth": [{"add_course": {"course": ["EE101", "電路學", "Circuits", "Circuit Theory", "Electric Circuits"], "section": ["A"]}}]}
+{"id": "single_turn_simple_74", "ground_truth": [{"check_eligibility": {"course": ["CS302", "作業系統", "Operating Systems", "Operating System"]}}]}
+{"id": "single_turn_simple_75", "ground_truth": [{"get_my_timetable": {}}]}
+{"id": "single_turn_simple_76", "ground_truth": [{"check_eligibility": {"course": ["EE302", "訊號與系統", "Signals and Systems"]}}]}
+{"id": "single_turn_simple_77", "ground_truth": [{"search_courses": {"weekday": [4], "has_seats": [true], "course": [""], "department": [""]}}]}
+{"id": "single_turn_simple_78", "ground_truth": [{"check_eligibility": {"course": ["CS301", "資料庫設計", "Database Design", "Database Systems"]}}]}
+{"id": "single_turn_simple_79", "ground_truth": [{"get_registration_rules": {}}]}
+{"id": "single_turn_simple_80", "ground_truth": [{"add_course": {"course": ["EE201", "電子學", "Electronics"], "section": [""]}}]}
+{"id": "single_turn_simple_81", "ground_truth": [{"drop_course": {"course": ["CS302", "作業系統", "Operating Systems", "Operating System"], "section": ["A"]}}]}
+{"id": "single_turn_simple_82", "ground_truth": [{"drop_course": {"course": ["EE302", "訊號與系統", "Signals and Systems"], "section": ["A"]}}]}
+{"id": "single_turn_simple_83", "ground_truth": [{"add_course": {"course": ["CS101", "程式設計", "Programming", "Introduction to Programming", "Intro to Programming"], "section": ["A"]}}]}
+{"id": "single_turn_simple_84", "ground_truth": [{"drop_course": {"course": ["EE101", "電路學", "Circuits", "Circuit Theory", "Electric Circuits"], "section": [""]}}]}
+{"id": "single_turn_simple_85", "ground_truth": [{"get_registration_status": {}}]}
+{"id": "single_turn_simple_86", "ground_truth": [{"get_registration_status": {}}]}
+{"id": "single_turn_simple_87", "ground_truth": [{"add_course": {"course": ["EE301", "數位邏輯設計", "Digital Logic Design", "Digital Logic"], "section": ["A"]}}]}
+{"id": "single_turn_simple_88", "ground_truth": [{"add_course": {"course": ["EE301", "數位邏輯設計", "Digital Logic Design", "Digital Logic"], "section": [""]}}]}
+{"id": "single_turn_simple_89", "ground_truth": [{"add_course": {"course": ["EE302", "訊號與系統", "Signals and Systems"], "section": [""]}}]}
+{"id": "single_turn_simple_90", "ground_truth": [{"add_course": {"course": ["EE302", "訊號與系統", "Signals and Systems"], "section": ["A"]}}]}
+{"id": "single_turn_simple_91", "ground_truth": [{"drop_course": {"course": ["EE301", "數位邏輯設計", "Digital Logic Design", "Digital Logic"], "section": ["A"]}}]}
+{"id": "single_turn_simple_92", "ground_truth": [{"check_eligibility": {"course": ["CS303", "計算機網路", "Computer Networks", "Computer Networking"]}}]}
+{"id": "single_turn_simple_93", "ground_truth": [{"drop_course": {"course": ["EE302", "訊號與系統", "Signals and Systems"], "section": [""]}}]}
+{"id": "single_turn_simple_94", "ground_truth": [{"drop_course": {"course": ["EE101", "電路學", "Circuits", "Circuit Theory", "Electric Circuits"], "section": ["A"]}}]}
+{"id": "single_turn_simple_95", "ground_truth": [{"search_courses": {"course": ["CS301", "資料庫設計", "Database Design", "Database Systems"], "has_seats": [true], "department": [""], "weekday": [""]}}]}
+{"id": "single_turn_simple_96", "ground_truth": [{"drop_course": {"course": ["CS301", "資料庫設計", "Database Design", "Database Systems"], "section": ["A"]}}]}
+{"id": "single_turn_simple_97", "ground_truth": [{"add_course": {"course": ["CS302", "作業系統", "Operating Systems", "Operating System"], "section": [""]}}]}
+{"id": "single_turn_simple_98", "ground_truth": [{"add_course": {"course": ["CS101", "程式設計", "Programming", "Introduction to Programming", "Intro to Programming"], "section": ["B"]}}]}
+{"id": "single_turn_simple_99", "ground_truth": [{"drop_course": {"course": ["EE101", "電路學", "Circuits", "Circuit Theory", "Electric Circuits"], "section": ["A"]}}]}
+{"id": "single_turn_simple_100", "ground_truth": [{"add_course": {"course": ["CS303", "計算機網路", "Computer Networks", "Computer Networking"], "section": ["A"]}}]}
+{"id": "single_turn_simple_101", "ground_truth": [{"drop_course": {"course": ["CS301", "資料庫設計", "Database Design", "Database Systems"], "section": ["A"]}}]}
+{"id": "single_turn_simple_102", "ground_truth": [{"get_my_timetable": {}}]}
+{"id": "single_turn_simple_103", "ground_truth": [{"search_courses": {"weekday": [2], "course": [""], "department": [""], "has_seats": [false, ""]}}]}
+{"id": "single_turn_simple_104", "ground_truth": [{"drop_course": {"course": ["EE301", "數位邏輯設計", "Digital Logic Design", "Digital Logic"], "section": [""]}}]}
+{"id": "single_turn_simple_105", "ground_truth": [{"search_courses": {"weekday": [1], "course": [""], "department": [""], "has_seats": [false, ""]}}]}
+{"id": "single_turn_simple_106", "ground_truth": [{"add_course": {"course": ["EE101", "電路學", "Circuits", "Circuit Theory", "Electric Circuits"], "section": ["A"]}}]}
+{"id": "single_turn_simple_107", "ground_truth": [{"add_course": {"course": ["EE302", "訊號與系統", "Signals and Systems"], "section": ["A"]}}]}
+{"id": "single_turn_simple_108", "ground_truth": [{"check_eligibility": {"course": ["CS303", "計算機網路", "Computer Networks", "Computer Networking"]}}]}
+{"id": "single_turn_simple_109", "ground_truth": [{"search_courses": {"weekday": [4], "course": [""], "department": [""], "has_seats": [false, ""]}}]}
+{"id": "single_turn_simple_110", "ground_truth": [{"search_courses": {"weekday": [2], "course": [""], "department": [""], "has_seats": [false, ""]}}]}
+{"id": "single_turn_simple_111", "ground_truth": [{"search_courses": {"course": ["CS304", "軟體工程", "Software Engineering"], "has_seats": [true], "department": [""], "weekday": [""]}}]}
+{"id": "single_turn_simple_112", "ground_truth": [{"get_my_timetable": {}}]}
+{"id": "single_turn_simple_113", "ground_truth": [{"search_courses": {"weekday": [1], "course": [""], "department": [""], "has_seats": [false, ""]}}]}
+{"id": "single_turn_simple_114", "ground_truth": [{"check_eligibility": {"course": ["EE301", "數位邏輯設計", "Digital Logic Design", "Digital Logic"]}}]}
+{"id": "single_turn_simple_115", "ground_truth": [{"drop_course": {"course": ["EE101", "電路學", "Circuits", "Circuit Theory", "Electric Circuits"], "section": ["A"]}}]}
+{"id": "single_turn_simple_116", "ground_truth": [{"add_course": {"course": ["CS101", "程式設計", "Programming", "Introduction to Programming", "Intro to Programming"], "section": ["A"]}}]}
+{"id": "single_turn_simple_117", "ground_truth": [{"check_eligibility": {"course": ["EE301", "數位邏輯設計", "Digital Logic Design", "Digital Logic"]}}]}
+{"id": "single_turn_simple_118", "ground_truth": [{"add_course": {"course": ["CS301", "資料庫設計", "Database Design", "Database Systems"], "section": [""]}}]}
+{"id": "single_turn_simple_119", "ground_truth": [{"add_course": {"course": ["CS101", "程式設計", "Programming", "Introduction to Programming", "Intro to Programming"], "section": ["B"]}}]}
+{"id": "single_turn_simple_120", "ground_truth": [{"check_eligibility": {"course": ["CS302", "作業系統", "Operating Systems", "Operating System"]}}]}
+{"id": "single_turn_simple_121", "ground_truth": [{"get_my_timetable": {}}]}
+{"id": "single_turn_simple_122", "ground_truth": [{"check_eligibility": {"course": ["CS304", "軟體工程", "Software Engineering"]}}]}
+{"id": "single_turn_simple_123", "ground_truth": [{"drop_course": {"course": ["EE101", "電路學", "Circuits", "Circuit Theory", "Electric Circuits"], "section": [""]}}]}
+{"id": "single_turn_simple_124", "ground_truth": [{"get_my_timetable": {}}]}
+{"id": "single_turn_simple_125", "ground_truth": [{"add_course": {"course": ["CS302", "作業系統", "Operating Systems", "Operating System"], "section": ["A"]}}]}
+{"id": "single_turn_simple_126", "ground_truth": [{"add_course": {"course": ["EE301", "數位邏輯設計", "Digital Logic Design", "Digital Logic"], "section": ["A"]}}]}
+{"id": "single_turn_simple_127", "ground_truth": [{"check_eligibility": {"course": ["EE302", "訊號與系統", "Signals and Systems"]}}]}
+{"id": "single_turn_simple_128", "ground_truth": [{"add_course": {"course": ["EE302", "訊號與系統", "Signals and Systems"], "section": [""]}}]}
+{"id": "single_turn_simple_129", "ground_truth": [{"check_eligibility": {"course": ["CS302", "作業系統", "Operating Systems", "Operating System"]}}]}
+{"id": "single_turn_simple_130", "ground_truth": [{"drop_course": {"course": ["EE302", "訊號與系統", "Signals and Systems"], "section": ["A"]}}]}
+{"id": "single_turn_simple_131", "ground_truth": [{"drop_course": {"course": ["EE302", "訊號與系統", "Signals and Systems"], "section": [""]}}]}
+{"id": "single_turn_simple_132", "ground_truth": [{"search_courses": {"course": ["CS399", "人工智慧專題", "AI Project", "Artificial Intelligence Project"], "department": [""], "weekday": [""], "has_seats": [false, ""]}}]}
+{"id": "single_turn_simple_133", "ground_truth": [{"check_eligibility": {"course": ["CS101", "程式設計", "Programming", "Introduction to Programming", "Intro to Programming"]}}]}
+{"id": "single_turn_simple_134", "ground_truth": [{"add_course": {"course": ["CS101", "程式設計", "Programming", "Introduction to Programming", "Intro to Programming"], "section": ["A"]}}]}
+{"id": "single_turn_simple_135", "ground_truth": [{"add_course": {"course": ["EE301", "數位邏輯設計", "Digital Logic Design", "Digital Logic"], "section": ["A"]}}]}
+{"id": "single_turn_simple_136", "ground_truth": [{"get_registration_rules": {}}]}
+{"id": "single_turn_simple_137", "ground_truth": [{"check_eligibility": {"course": ["CS304", "軟體工程", "Software Engineering"]}}]}
+{"id": "single_turn_simple_138", "ground_truth": [{"add_course": {"course": ["EE302", "訊號與系統", "Signals and Systems"], "section": [""]}}]}
+{"id": "single_turn_simple_139", "ground_truth": [{"drop_course": {"course": ["EE302", "訊號與系統", "Signals and Systems"], "section": ["A"]}}]}
+{"id": "single_turn_simple_140", "ground_truth": [{"add_course": {"course": ["CS101", "程式設計", "Programming", "Introduction to Programming", "Intro to Programming"], "section": ["B"]}}]}
+{"id": "single_turn_simple_141", "ground_truth": [{"add_course": {"course": ["EE201", "電子學", "Electronics"], "section": [""]}}]}
+{"id": "single_turn_simple_142", "ground_truth": [{"search_courses": {"weekday": [1], "course": [""], "department": [""], "has_seats": [false, ""]}}]}
+{"id": "single_turn_simple_143", "ground_truth": [{"add_course": {"course": ["EE201", "電子學", "Electronics"], "section": ["A"]}}]}
+{"id": "single_turn_simple_144", "ground_truth": [{"drop_course": {"course": ["CS301", "資料庫設計", "Database Design", "Database Systems"], "section": ["A"]}}]}
+{"id": "single_turn_simple_145", "ground_truth": [{"drop_course": {"course": ["CS201", "資料結構", "Data Structures", "Data Structure"], "section": [""]}}]}
+{"id": "single_turn_simple_146", "ground_truth": [{"add_course": {"course": ["CS303", "計算機網路", "Computer Networks", "Computer Networking"], "section": [""]}}]}
+{"id": "single_turn_simple_147", "ground_truth": [{"search_courses": {"course": ["EE301", "數位邏輯設計", "Digital Logic Design", "Digital Logic"], "department": [""], "weekday": [""], "has_seats": [false, ""]}}]}
+{"id": "single_turn_simple_148", "ground_truth": [{"add_course": {"course": ["EE201", "電子學", "Electronics"], "section": [""]}}]}
+{"id": "single_turn_simple_149", "ground_truth": [{"search_courses": {"course": ["EE101", "電路學", "Circuits", "Circuit Theory", "Electric Circuits"], "department": [""], "weekday": [""], "has_seats": [false, ""]}}]}

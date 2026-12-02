@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="310" viewBox="0 0 760 310" role="img" aria-labelledby="chart-title chart-desc" font-family="system-ui, -apple-system, &#x27;Segoe UI&#x27;, &#x27;Noto Sans TC&#x27;, &#x27;Microsoft JhengHei&#x27;, &#x27;PingFang TC&#x27;, sans-serif">
+<title id="chart-title">Agent 錯誤類型</title><desc id="chart-desc">依 BFCL 5.4.1 的確定性分類統計 Agent 端到端失敗（題數）。</desc>
+<rect width="760" height="310" fill="#ffffff"/>
+<text x="24.0" y="28.0" font-size="16" fill="#191919" text-anchor="start" font-weight="600">Agent 端到端錯誤類型（題數）</text>
+<text x="24.0" y="48.0" font-size="12" fill="#666666" text-anchor="start">依 BFCL 5.4.1：取每題第一個失敗的回合</text>
+<rect x="24" y="64" width="10" height="10" rx="2" fill="#257de0"/>
+<text x="39.0" y="73.0" font-size="12" fill="#191919" text-anchor="start">單輪</text>
+<rect x="83" y="64" width="10" height="10" rx="2" fill="#f47230"/>
+<text x="98.0" y="73.0" font-size="12" fill="#191919" text-anchor="start">Live</text>
+<rect x="146.32" y="64" width="10" height="10" rx="2" fill="#00b894"/>
+<text x="161.3" y="73.0" font-size="12" fill="#191919" text-anchor="start">多輪</text>
+<rect x="205.32" y="64" width="10" height="10" rx="2" fill="#f2a600"/>
+<text x="220.3" y="73.0" font-size="12" fill="#191919" text-anchor="start">Agentic SQL</text>
+<line x1="318.0" y1="86" x2="318.0" y2="264" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="492.0" y1="86" x2="492.0" y2="264" stroke="#e7e7e7" stroke-width="1"/>
+<line x1="666.0" y1="86" x2="666.0" y2="264" stroke="#e7e7e7" stroke-width="1"/>
+<text x="144.0" y="280.0" font-size="11" fill="#666666" text-anchor="middle">0</text>
+<text x="318.0" y="280.0" font-size="11" fill="#666666" text-anchor="middle">10</text>
+<text x="492.0" y="280.0" font-size="11" fill="#666666" text-anchor="middle">20</text>
+<text x="666.0" y="280.0" font-size="11" fill="#666666" text-anchor="middle">30 題</text>
+<text x="134.0" y="123.5" font-size="13" fill="#191919" text-anchor="end">該呼叫工具卻沒有</text>
+<g fill="#257de0"><title>該呼叫工具卻沒有 · 單輪：11 題</title><path d="M144.0,96.0H331.4A4,4 0 0 1 335.4,100.0V102.0A4,4 0 0 1 331.4,106.0H144.0Z"/></g>
+<text x="339.4" y="105.0" font-size="10" fill="#666666" text-anchor="start">11 題</text>
+<g fill="#f47230"><title>該呼叫工具卻沒有 · Live：6 題</title><path d="M144.0,108.0H244.4A4,4 0 0 1 248.4,112.0V114.0A4,4 0 0 1 244.4,118.0H144.0Z"/></g>
+<text x="252.4" y="117.0" font-size="10" fill="#666666" text-anchor="start">6 題</text>
+<g fill="#00b894"><title>該呼叫工具卻沒有 · 多輪：8 題</title><path d="M144.0,120.0H279.2A4,4 0 0 1 283.2,124.0V126.0A4,4 0 0 1 279.2,130.0H144.0Z"/></g>
+<text x="287.2" y="129.0" font-size="10" fill="#666666" text-anchor="start">8 題</text>
+<g fill="#f2a600"><title>該呼叫工具卻沒有 · Agentic SQL：3 題</title><path d="M144.0,132.0H192.2A4,4 0 0 1 196.2,136.0V138.0A4,4 0 0 1 192.2,142.0H144.0Z"/></g>
+<text x="200.2" y="141.0" font-size="10" fill="#666666" text-anchor="start">3 題</text>
+<text x="134.0" y="181.5" font-size="13" fill="#191919" text-anchor="end">課表狀態不符</text>
+<g fill="#257de0"><title>課表狀態不符 · 單輪：28 題</title><path d="M144.0,154.0H627.2A4,4 0 0 1 631.2,158.0V160.0A4,4 0 0 1 627.2,164.0H144.0Z"/></g>
+<text x="635.2" y="163.0" font-size="10" fill="#666666" text-anchor="start">28 題</text>
+<g fill="#f47230"><title>課表狀態不符 · Live：5 題</title><path d="M144.0,166.0H227.0A4,4 0 0 1 231.0,170.0V172.0A4,4 0 0 1 227.0,176.0H144.0Z"/></g>
+<text x="235.0" y="175.0" font-size="10" fill="#666666" text-anchor="start">5 題</text>
+<text x="150.0" y="187.0" font-size="10" fill="#666666" text-anchor="start">—</text>
+<text x="150.0" y="199.0" font-size="10" fill="#666666" text-anchor="start">—</text>
+<text x="134.0" y="239.5" font-size="13" fill="#191919" text-anchor="end">回應或結果不符</text>
+<g fill="#257de0"><title>回應或結果不符 · 單輪：8 題</title><path d="M144.0,212.0H279.2A4,4 0 0 1 283.2,216.0V218.0A4,4 0 0 1 279.2,222.0H144.0Z"/></g>
+<text x="287.2" y="221.0" font-size="10" fill="#666666" text-anchor="start">8 題</text>
+<g fill="#f47230"><title>回應或結果不符 · Live：15 題</title><path d="M144.0,224.0H401.0A4,4 0 0 1 405.0,228.0V230.0A4,4 0 0 1 401.0,234.0H144.0Z"/></g>
+<text x="409.0" y="233.0" font-size="10" fill="#666666" text-anchor="start">15 題</text>
+<g fill="#00b894"><title>回應或結果不符 · 多輪：4 題</title><path d="M144.0,236.0H209.6A4,4 0 0 1 213.6,240.0V242.0A4,4 0 0 1 209.6,246.0H144.0Z"/></g>
+<text x="217.6" y="245.0" font-size="10" fill="#666666" text-anchor="start">4 題</text>
+<g fill="#f2a600"><title>回應或結果不符 · Agentic SQL：10 題</title><path d="M144.0,248.0H314.0A4,4 0 0 1 318.0,252.0V254.0A4,4 0 0 1 314.0,258.0H144.0Z"/></g>
+<text x="322.0" y="257.0" font-size="10" fill="#666666" text-anchor="start">10 題</text>
+<line x1="144" y1="86" x2="144" y2="264" stroke="#c2c2c2" stroke-width="1"/>
+</svg>

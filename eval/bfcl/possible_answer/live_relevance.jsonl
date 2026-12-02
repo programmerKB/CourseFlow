@@ -1,0 +1,20 @@
+{"id": "live_relevance_0", "ground_truth": [{"add_course": {"course": [""], "section": [""]}}]}
+{"id": "live_relevance_1", "ground_truth": [{"drop_course": {"course": [""], "section": [""]}}]}
+{"id": "live_relevance_2", "ground_truth": [{"drop_course": {"course": [""], "section": [""]}}]}
+{"id": "live_relevance_3", "ground_truth": [{"add_course": {"course": [""], "section": [""]}}]}
+{"id": "live_relevance_4", "ground_truth": [{"get_registration_status": {}}]}
+{"id": "live_relevance_5", "ground_truth": [{"get_my_timetable": {}}]}
+{"id": "live_relevance_6", "ground_truth": [{"drop_course": {"course": [""], "section": [""]}}]}
+{"id": "live_relevance_7", "ground_truth": [{"search_courses": {"course": [""], "department": [""], "weekday": [""], "has_seats": [false, ""]}}]}
+{"id": "live_relevance_8", "ground_truth": [{"get_registration_status": {}}]}
+{"id": "live_relevance_9", "ground_truth": [{"drop_course": {"course": [""], "section": [""]}}]}
+{"id": "live_relevance_10", "ground_truth": [{"get_my_timetable": {}}]}
+{"id": "live_relevance_11", "ground_truth": [{"check_eligibility": {"course": [""]}}]}
+{"id": "live_relevance_12", "ground_truth": [{"drop_course": {"course": [""], "section": [""]}}]}
+{"id": "live_relevance_13", "ground_truth": [{"add_course": {"course": [""], "section": [""]}}]}
+{"id": "live_relevance_14", "ground_truth": [{"add_course": {"course": [""], "section": [""]}}]}
+{"id": "live_relevance_15", "ground_truth": [{"add_course": {"course": [""], "section": [""]}}]}
+{"id": "live_relevance_16", "ground_truth": [{"get_my_timetable": {}}]}
+{"id": "live_relevance_17", "ground_truth": [{"search_courses": {"course": [""], "department": [""], "weekday": [""], "has_seats": [false, ""]}}]}
+{"id": "live_relevance_18", "ground_truth": [{"search_courses": {"course": [""], "department": [""], "weekday": [""], "has_seats": [false, ""]}}]}
+{"id": "live_relevance_19", "ground_truth": [{"check_eligibility": {"course": [""]}}]}
