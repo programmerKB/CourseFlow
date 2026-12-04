@@ -6,7 +6,7 @@ tool the agents really call: add_course / drop_course (registration_tool), check
 get_my_timetable, search_courses (query_public_courses), get_registration_status, the rules reply
 and the Chinese assistant's recommendation.
 """
-from ..catalog_data import ENGLISH_ALIASES
+from ..data.catalog_data import ENGLISH_ALIASES
 
 FUNCTIONS = {
     'add_course': {

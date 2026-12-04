@@ -12,8 +12,8 @@ from datetime import datetime, time as localtime
 from zoneinfo import ZoneInfo
 from sqlalchemy import select, func, text
 import httpx
-from app.db import SessionLocal
-from app.models import Section, SectionMeeting, Course
+from app.core.db import SessionLocal
+from app.core.models import Section, SectionMeeting, Course
 from app.seed import seed, uid
 
 if not os.environ['DATABASE_URL'].rsplit('/',1)[-1].endswith('_test'):

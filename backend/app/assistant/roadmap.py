@@ -5,11 +5,11 @@ from unicodedata import normalize
 
 from sqlalchemy import select
 
-from . import registration as reg
-from .catalog_data import COURSE_GROUPS, DEPARTMENTS, SCHOOLS, normalize_name
+from ..services import registration as reg
+from ..data.catalog_data import COURSE_GROUPS, DEPARTMENTS, SCHOOLS, normalize_name
 from .chat_sources import source
-from .models import Course, CourseCompletion, Department, School, Section, Term
-from .roadmap_data import REFERENCES, ROADMAP_VERSION, TRACKS
+from ..core.models import Course, CourseCompletion, Department, School, Section, Term
+from ..data.roadmap_data import REFERENCES, ROADMAP_VERSION, TRACKS
 
 
 PLAN_REQUEST = re.compile(r'試排|排課表|代選|自動(?:選課|排課)|(?:幫我|替我)(?:自動)?(?:挑|選|安排)')

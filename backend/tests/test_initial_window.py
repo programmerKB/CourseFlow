@@ -4,10 +4,10 @@ import pytest
 from pydantic import ValidationError
 from sqlalchemy import select
 
-from app.config import Settings, settings
+from app.core.config import Settings, settings
 from app.configure_initial import configure_initial_window
-from app.db import SessionLocal
-from app.models import AllocationRun, Application, AuditEvent, RegistrationPeriod
+from app.core.db import SessionLocal
+from app.core.models import AllocationRun, Application, AuditEvent, RegistrationPeriod
 from app.seed import uid
 from conftest import FIXED, signin
 

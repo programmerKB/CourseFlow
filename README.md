@@ -1,6 +1,6 @@
 # CourseFlow 大學選課與課程推薦系統
 
-**版本 3.2.0**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用中英文對話加選、退選與取消初選登記（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail API 寄出確認信。授課教師可查本班名單並登錄成績。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型；每次 Agent 推論的耗時、速度與 RAM/VRAM 用量會自動統計。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
+**版本 3.3.0**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用中英文對話加選、退選與取消初選登記（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail API 寄出確認信。授課教師可查本班名單並登錄成績。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型；每次 Agent 推論的耗時、速度與 RAM/VRAM 用量會自動統計。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
 
 介面使用繁體中文，時間以臺北時間顯示。示範班別的時間、容量、學分及教師均為虛構資料。系統使用 React、FastAPI、PostgreSQL、LangGraph、Llama 3.2 3B、faster-whisper、Gmail API 與 Docker Compose。 [需求說明書 4.0](Course_Registration_SRS.md)
 
@@ -8,7 +8,12 @@
 
 ![115-1 待分發課表與寄送課表按鈕](docs/timetable.png)
 
-### v3.2.0 主要變更
+### v3.3.0 主要變更
+
+- **程式結構重整，功能不變**：後端 `backend/app/` 依功能分為 `api/`（HTTP 路由）、`core/`（設定、資料庫、模型、登入）、`services/`（選課業務邏輯）、`assistant/`（選課助理）、`llm/`（本機模型）與 `data/`（固定資料），根目錄只留可直接執行的入口程式；原本 547 行的 `main.py` 拆成各領域的路由檔。前端把 2,549 行的 `App.tsx` 拆成 `components/`（側邊欄、頂端列、對話框與共用元件）和 `pages/`（每頁一個檔案）。各檔用途見 [API 與專案結構](#api-與專案結構)。
+- **完全相容**：API 路徑與 OpenAPI 文件、資料庫 schema（仍為 migration `0007`）、`.env` 設定，以及 `uvicorn app.main:app`、`python -m app.seed`、`app.manage`、`app.verify_llama` 等指令都不變。驗收方式與結果見 [v3.3.0 驗證報告](docs/verification-v3.3.0.md)。
+
+### v3.2.0 重點（沿用）
 
 - **LLM 推論效能統計**：兩個 Agent 每次呼叫 Llama 都記錄 Ollama 回報的載入、提示處理、生成耗時，token 數、快取命中與 tokens/s，以及模型的 GPU VRAM／系統 RAM 用量（migration `0007`，不記錄學生訊息）。管理頁新增「LLM 推論效能」：摘要、長條圖、最近推論與 CSV 下載。
 - **效能報表工具**：`python -m app.llm_perf export` 匯出實際使用紀錄，`benchmark` 以兩個 Agent 的提示詞跑固定題目（預設每次完整處理提示詞），都輸出 CSV、SVG 長條圖與 Markdown 報告。記憶體圖以容量條對照 `LLM_HOST_VRAM_MB`／`LLM_HOST_RAM_MB`，並標出取樣次數與最小、平均、峰值。
@@ -42,7 +47,7 @@ sudo docker compose version
 ### 首次部署
 
 ```bash
-git clone --branch v3.2.0 https://github.com/programmerKB/CourseFlow.git
+git clone --branch v3.3.0 https://github.com/programmerKB/CourseFlow.git
 cd CourseFlow
 sudo ./deploy.sh
 ```
@@ -63,13 +68,15 @@ sudo ./deploy.sh
 
 ```bash
 git fetch origin --tags
-git switch --detach v3.2.0
+git switch --detach v3.3.0
 sudo ./deploy.sh --skip-seed
 ```
 
+從 v3.2.0 升級：沒有 migration 或 `.env` 變更，重新建置映像即可（不要加 `--no-build`）。原本加 `--https` 部署的，更新時同樣加上。
+
 從 v3.1.0 升級：migration `0007` 會自動建立 `llm_inference_metrics`，之後每次 Agent 推論自動記錄。若要在記憶體圖畫出模型主機的容量，在 `.env` 加上 `LLM_HOST_VRAM_MB`、`LLM_HOST_RAM_MB`（見 [LLM 推論效能統計](#llm-推論效能統計)），其餘設定不變。
 
-從 v2.1.0 升級到 v3.2.0 時另需：
+從 v2.1.0 升級到 v3.3.0 時另需：
 
 1. **編輯 `.env`**（可對照 [.env.example](.env.example)）：刪除 `GEMINI_MODEL`、`GEMINI_AUDIO_MODEL`、`GEMINI_API_KEY`；設定 `LLAMA_BASE_URL`（中文與英文助理都需要，Windows 主機的 Ollama 見[教師規格](#使用-windows-本機的-ollamavm-透過-vmware-nat-連線)）；依 [Gmail API 寄信設定](#gmail-api-寄信設定) 用 `scripts/gmail-oauth.py` 寫入 `GMAIL_*`（舊的 `SMTP_USER`、`SMTP_PASSWORD` 等可刪除）。
 2. **重新建置映像**：不要加 `--no-build`。建置時會下載 Whisper 語音模型（`base` 約 145 MB），之後容器不需連外。
@@ -90,7 +97,7 @@ sudo ./deploy.sh --skip-seed
 
 ## 教師規格（SRS 4.0）
 
-3.2.0 依教師提供的 `Database.pdf` 第 1–4 節提供下列功能（自 3.1.0 起）。Web 與英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
+3.3.0 依教師提供的 `Database.pdf` 第 1–4 節提供下列功能（自 3.1.0 起）。Web 與英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
 
 | 教師項目 | 實作 | 驗收測試 |
 |---|---|---|
@@ -767,33 +774,84 @@ E2E_BASE_URL=http://localhost:5173 npm run test:e2e
 | `POST /api/v1/me/terms/{term_id}/selection-plans/{plan_id}/confirm` | 只接受本人草案中的 1–5 班。`section_ids` 是確定送出的班別集合。任一班失敗時整批回滾，回應以 `details.section_id` 指出班別。 |
 | `POST /api/v1/me/terms/{term_id}/timetable/email` | 將當下課表排入本人信箱的寄送佇列。`201` 回傳 `notification_id`。 |
 
+`backend/app/` 根目錄只放可直接執行的入口程式，其餘程式碼依功能分在子資料夾；`frontend/src/` 依「共用元件」與「頁面」分開。
+
 ```text
-frontend/src/              React 介面、型別與 API client（Teaching.tsx 為教師名單與成績）
-frontend/tests/            Playwright 端到端測試
-backend/app/models.py      資料模型與關聯約束
-backend/app/registration.py 共用規則、鎖定、分發、冪等性
-backend/app/auth.py         Argon2id、隨機 Session、撤銷
-backend/app/admin.py        草稿設定、公開、班別與容量
-backend/app/chat.py         LangGraph、Llama 查詢計畫與欄位核對、公開唯讀 SQL 工具；英文訊息轉交 english_agent
-backend/app/english_agent.py 英文加退選 LangGraph 流程、防護規則與指定工具
-backend/app/llama.py        Llama 3.2 3B 用戶端（Ollama 或 OpenAI 相容端點），兩個助理共用
-backend/app/llm_metrics.py  Agent 推論效能紀錄（耗時、tok/s、RAM/VRAM）與摘要
-backend/app/llm_perf.py     效能報表：benchmark 基準測試、export 匯出，輸出 CSV、SVG 長條圖與 Markdown
-backend/app/perf_charts.py  不依賴繪圖套件的 SVG 長條圖
-backend/app/bfcl/           BFCL 式 Agent 評估：測試集產生、AST 比對、端到端執行與評分（資料與結果在 eval/bfcl/）
-backend/app/voice.py        錄音驗證、FFmpeg 轉檔與 faster-whisper 本機轉寫
-backend/app/instructor.py   教師名單、成績與稽核
-backend/app/gmail.py        通知信內容與選用的 Gmail API（OAuth、users.messages.send）
-backend/app/manage.py       verify-email、set-email、retry-failed、credit-overloads 維運指令
-backend/app/recommendation.py 主題排行、資格試排、草案與來源證據
-backend/app/worker.py       Outbox Worker：通知信經 Gmail API（預設）或 Gmail SMTP 寄出
-backend/app/seed.py         固定 ID 的可重複種子資料
+backend/app/
+├── main.py                 API 入口（uvicorn app.main:app）：建立 FastAPI 並掛上 api/ 的路由
+├── worker.py               Outbox Worker：通知信經 Gmail API（預設）或 Gmail SMTP 寄出
+├── seed.py                 固定 ID 的可重複種子資料
+├── configure_initial.py    依部署設定套用 115-1 初選時段
+├── manage.py               verify-email、set-email、retry-failed、credit-overloads 維運指令
+├── verify_llama.py         檢查兩個助理使用的 Llama 端點
+├── verify_assistant.py     以實際模型驗證中文查課與研究推薦
+├── llm_perf.py             效能報表：benchmark 基準測試、export 匯出，輸出 CSV、SVG 長條圖與 Markdown
+├── api/                    HTTP 路由，一個領域一個檔案（只收參數、呼叫服務、回傳結果）
+│   ├── health.py           存活與資料庫就緒檢查
+│   ├── auth.py             登入、目前使用者、登出
+│   ├── catalog.py          公開查課：學期、學校、系所、主題、班別
+│   ├── student.py          /me：初選登記、加退選、草案確認、課表與寄送
+│   ├── admin.py            /admin：學期、班別、公開、分發、通知、LLM 推論效能
+│   ├── chat.py             /chat、/chat/voice 選課助理
+│   ├── instructor.py       /instructor：授課班別、名單與成績
+│   ├── middleware.py       Request ID、同源檢查、安全標頭與錯誤回應格式
+│   └── common.py           API 前綴與 Idempotency-Key 標頭型別
+├── core/                   各功能共用的基礎
+│   ├── config.py           環境設定
+│   ├── db.py               資料庫連線與 Session
+│   ├── models.py           資料模型與關聯約束
+│   ├── auth.py             Argon2id、隨機 Session、撤銷與角色檢查
+│   ├── errors.py           DomainError（業務錯誤）
+│   └── schemas.py          共用輸入型別（UUIDStr、StrictModel）
+├── services/               選課業務邏輯（網頁與助理共用）
+│   ├── registration.py     共用規則、鎖定、分發、冪等性
+│   ├── admin.py            草稿設定、公開、班別與容量
+│   ├── instructor.py       教師名單、成績與稽核
+│   └── gmail.py            通知信內容與 Gmail API（OAuth、users.messages.send）
+├── assistant/              選課助理
+│   ├── chat.py             LangGraph、Llama 查詢計畫與欄位核對、公開唯讀 SQL 工具；英文訊息轉交 english_agent
+│   ├── english_agent.py    英文加退選 LangGraph 流程、防護規則與指定工具
+│   ├── chat_enrollment.py  中文明確加退選指令的解析與提交
+│   ├── chat_sources.py     回覆附帶的來源連結
+│   ├── voice.py            錄音驗證、FFmpeg 轉檔與 faster-whisper 本機轉寫
+│   ├── recommendation.py   主題排行、資格試排、草案與來源證據
+│   └── roadmap.py          研究路徑與本人修課進度
+├── llm/                    本機語言模型
+│   ├── llama.py            Llama 3.2 3B 用戶端（Ollama 或 OpenAI 相容端點），兩個助理共用
+│   ├── llm_metrics.py      Agent 推論效能紀錄（耗時、tok/s、RAM/VRAM）與摘要
+│   └── perf_charts.py      不依賴繪圖套件的 SVG 長條圖
+├── data/                   固定資料：catalog_data.py（三校課庫）、roadmap_data.py（16 種研究路徑）
+└── bfcl/                   BFCL 式 Agent 評估：測試集產生、AST 比對、端到端執行與評分（資料與結果在 eval/bfcl/）
 backend/alembic/            migration、固定初版 DDL 與公開 View
-backend/tests/             PostgreSQL 整合、併發、Gmail 寄信與效能測試
-scripts/                   初始化、本機開發、gmail-oauth.py、check-ollama.sh 及 windows/setup-ollama.ps1
-compose.yaml               PostgreSQL、migration、API、前端、通知、HTTPS 及選用 Ollama
+backend/tests/              PostgreSQL 整合、併發、Gmail 寄信與效能測試
+
+frontend/src/
+├── main.tsx                進入點
+├── App.tsx                 外殼：共用狀態、資料載入、選課動作，組合版面、頁面與對話框
+├── api.ts                  API client、回應型別與日期格式
+├── shared.ts               前端共用型別、導覽項目與小工具
+├── style.css               全站樣式
+├── components/             共用元件
+│   ├── common.tsx          Badge、State（載入／錯誤／空白）、Modal、Meetings
+│   ├── Sidebar.tsx         左側導覽
+│   ├── Topbar.tsx          頂端列：學期選擇、登入與登出
+│   ├── LoginDialog.tsx     登入對話框
+│   ├── SectionDialog.tsx   班別詳情與資格檢查
+│   └── ConfirmDialog.tsx   登記、取消、加選、退選前的確認
+└── pages/                  每個頁面一個檔案
+    ├── CoursesPage.tsx     課程查詢
+    ├── ApplicationsPage.tsx 我的選課（初選登記與分發結果）
+    ├── TimetablePage.tsx   我的課表與寄送課表
+    ├── RulesPage.tsx       選課規則
+    ├── TeachingPage.tsx    我的授課：教師名單與成績
+    ├── chat/               選課助理：ChatPage、ChatVoice（錄音）、RecommendationCard（推薦與試排）
+    └── admin/              教務管理：AdminPage、SectionEditor（班別編輯）、LlmMetrics（LLM 推論效能）
+frontend/tests/             Playwright 端到端測試
+
+scripts/                    初始化、本機開發、gmail-oauth.py、check-ollama.sh 及 windows/setup-ollama.ps1
+compose.yaml                PostgreSQL、migration、API、前端、通知、HTTPS 及選用 Ollama
 ```
 
 [架構、核心 ERD 與交易設計](docs/architecture.md)、[SQL 與 EXPLAIN ANALYZE BUFFERS](docs/explain.txt)、[效能數據](docs/performance.json)、[LLM 推論效能報表](docs/perf/README.md)、[課程查詢畫面](docs/desktop.png)、[手機畫面](docs/mobile.png)。
 
-本版驗收紀錄見 [v3.2.0 驗證報告](docs/verification-v3.2.0.md)。歷史驗收紀錄可參閱 [v3.1.0 驗證報告](docs/verification-v3.1.0.md)、[v2.0.0 驗證報告](docs/verification-v2.md) 與 [v1.0.0 驗證紀錄](docs/verification.md)。
+本版驗收紀錄見 [v3.3.0 驗證報告](docs/verification-v3.3.0.md)。歷史驗收紀錄可參閱 [v3.2.0 驗證報告](docs/verification-v3.2.0.md)、[v3.1.0 驗證報告](docs/verification-v3.1.0.md)、[v2.0.0 驗證報告](docs/verification-v2.md) 與 [v1.0.0 驗證紀錄](docs/verification.md)。

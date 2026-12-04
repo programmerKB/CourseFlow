@@ -4,16 +4,16 @@ from datetime import datetime, date, time, timedelta, timezone
 from uuid import uuid5, NAMESPACE_URL
 from decimal import Decimal
 from sqlalchemy import or_, select, text
-from .catalog_data import (ADDITIONAL_TOPICS, COURSE_ALIASES, COURSE_GROUPS, DEPARTMENTS, ENGLISH_ALIASES, SCHOOLS,
+from .data.catalog_data import (ADDITIONAL_TOPICS, COURSE_ALIASES, COURSE_GROUPS, DEPARTMENTS, ENGLISH_ALIASES, SCHOOLS,
                            normalize_name)
-from .config import settings
-from .db import SessionLocal
-from .models import (User, Department, Student, Instructor, Term, RegistrationPeriod, StudentTerm, Course,
+from .core.config import settings
+from .core.db import SessionLocal
+from .core.models import (User, Department, Student, Instructor, Term, RegistrationPeriod, StudentTerm, Course,
                      Section, SectionMeeting, SectionPrerequisite, CourseCompletion, Application,
                      Enrollment, AllocationRun, AuditEvent, NotificationOutbox, Topic, CourseTopic, School, CourseAlias)
-from .roadmap_data import TRACKS
-from .auth import hash_password
-from .registration import audit
+from .data.roadmap_data import TRACKS
+from .core.auth import hash_password
+from .services.registration import audit
 
 
 def uid(name):

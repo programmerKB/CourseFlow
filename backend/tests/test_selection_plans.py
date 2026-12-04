@@ -9,11 +9,12 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import ProgrammingError
 
-from app import chat, registration as reg
-from app.config import settings
-from app.db import SessionLocal
+from app.assistant import chat
+from app.services import registration as reg
+from app.core.config import settings
+from app.core.db import SessionLocal
 from app.main import app
-from app.models import (AllocationRun, Application, AuditEvent, Enrollment, IdempotencyKey,
+from app.core.models import (AllocationRun, Application, AuditEvent, Enrollment, IdempotencyKey,
                         NotificationOutbox, Section, SectionMeeting, SelectionPlan, SelectionPlanItem, StudentTerm)
 from app.seed import seed_recommendation, uid
 from conftest import FIXED, signin

@@ -19,8 +19,8 @@ from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import UploadFile
 from starlette.formparsers import MultiPartException, MultiPartParser
 
-from .config import settings
-from .errors import DomainError
+from ..core.config import settings
+from ..core.errors import DomainError
 
 
 MAX_AUDIO_BYTES = 5 * 1024 * 1024

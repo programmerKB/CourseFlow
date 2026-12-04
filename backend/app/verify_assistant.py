@@ -19,13 +19,13 @@ from uuid import uuid4
 
 from sqlalchemy import select, text
 
-from . import llama
-from .auth import user_dict
-from .chat import failure_reason, handle_chat
-from .config import settings
-from .db import SessionLocal
-from .errors import DomainError
-from .models import Student, Term, User
+from .llm import llama
+from .core.auth import user_dict
+from .assistant.chat import failure_reason, handle_chat
+from .core.config import settings
+from .core.db import SessionLocal
+from .core.errors import DomainError
+from .core.models import Student, Term, User
 from .seed import uid
 
 COURSE_QUESTION = '電子系本學期有哪些在星期二上課、而且還有空位的班別？'

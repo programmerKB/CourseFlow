@@ -25,8 +25,9 @@ import httpx
 from sqlalchemy import select
 from sqlalchemy.engine import make_url
 
-from .. import chat, llama
-from ..config import settings
+from ..assistant import chat
+from ..llm import llama
+from ..core.config import settings
 from . import checker
 from .dataset import load
 from .functions import CATALOG, intent_call, plan_call
@@ -127,8 +128,8 @@ def section_id(code, section):
 
 def reset(actor, baseline):
     """Set the student's 115-1 enrolled sections to exactly ``baseline``."""
-    from ..db import SessionLocal
-    from ..models import Enrollment
+    from ..core.db import SessionLocal
+    from ..core.models import Enrollment
     from ..seed import uid
     student, term = uid('student/' + actor), uid('term/main')
     wanted = {section_id(code, section): code for code, section in baseline}
@@ -148,8 +149,8 @@ def reset(actor, baseline):
 
 
 def timetable(actor):
-    from ..db import SessionLocal
-    from ..models import Course, Enrollment, Section
+    from ..core.db import SessionLocal
+    from ..core.models import Course, Enrollment, Section
     from ..seed import uid
     with SessionLocal() as db:
         rows = db.execute(select(Course.code, Section.section_no).join(Section, Section.course_id == Course.id)
@@ -365,8 +366,8 @@ def run_agent(out, limit=None, progress=print, groups=None):
 
 def check_catalog():
     """The generator's catalog must match the seeded database."""
-    from ..db import SessionLocal
-    from ..models import Course, Section
+    from ..core.db import SessionLocal
+    from ..core.models import Course, Section
     from ..seed import uid
     with SessionLocal() as db:
         rows = db.execute(select(Course.code, Section.section_no).join(Section, Section.course_id == Course.id)

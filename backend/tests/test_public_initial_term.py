@@ -1,10 +1,10 @@
 from datetime import timedelta
 
 from conftest import FIXED, signin
-from app import chat, voice
-from app.config import settings
-from app.db import SessionLocal
-from app.models import Application, RegistrationPeriod
+from app.assistant import chat, voice
+from app.core.config import settings
+from app.core.db import SessionLocal
+from app.core.models import Application, RegistrationPeriod
 from app.seed import uid
 
 

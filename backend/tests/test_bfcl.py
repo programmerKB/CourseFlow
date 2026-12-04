@@ -179,7 +179,7 @@ def test_report_rescoring_and_files(tmp_path):
 
 def test_runs_check_settings_per_tier_and_record_unreadable_replies(monkeypatch, tmp_path):
     from app.bfcl import runner
-    from app.config import settings
+    from app.core.config import settings
     out = tmp_path / 'bfcl'
     dataset.write(out)
     monkeypatch.setattr(settings, 'llama_base_url', '')

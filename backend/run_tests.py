@@ -10,7 +10,7 @@ from sqlalchemy.engine import make_url
 os.chdir(Path(__file__).resolve().parent)
 if not os.environ.get('DATABASE_URL'):
     raise RuntimeError('Set DATABASE_URL to the migration-role connection')
-from app.config import settings
+from app.core.config import settings
 
 base = make_url(settings.database_url)
 test_url = make_url(os.environ.get('TEST_DATABASE_URL') or base.set(database='courses_test').render_as_string(hide_password=False))

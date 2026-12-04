@@ -17,8 +17,9 @@ import json
 import sys
 import time
 
-from . import english_agent, llama
-from .config import settings
+from .assistant import english_agent
+from .llm import llama
+from .core.config import settings
 
 PROBES = (
     'Please enroll me in CS101, section A.',

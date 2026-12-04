@@ -3,10 +3,11 @@ from uuid import uuid4
 from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError, InternalError
 import pytest
-from app import worker, chat
-from app.config import settings
-from app.db import SessionLocal
-from app.models import NotificationOutbox
+from app import worker
+from app.assistant import chat
+from app.core.config import settings
+from app.core.db import SessionLocal
+from app.core.models import NotificationOutbox
 from app.seed import uid
 from conftest import signin, FIXED
 MAIN = uid('term/main')

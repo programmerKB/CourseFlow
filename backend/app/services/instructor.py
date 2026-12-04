@@ -9,8 +9,8 @@ from decimal import Decimal
 
 from sqlalchemy import select, func
 
-from .errors import DomainError
-from .models import Course, Enrollment, Grade, Section, SectionMeeting, Student, Department, School
+from ..core.errors import DomainError
+from ..core.models import Course, Enrollment, Grade, Section, SectionMeeting, Student, Department, School
 from .registration import audit, get_term, now
 
 SCORE_STEP = Decimal('0.01')

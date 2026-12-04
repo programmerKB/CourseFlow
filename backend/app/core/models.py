@@ -3,7 +3,7 @@ from uuid import uuid4
 from sqlalchemy import (Column, String, Text, Integer, BigInteger, Boolean, Numeric, Date, DateTime, Time,
                         ForeignKey, ForeignKeyConstraint, UniqueConstraint, CheckConstraint, Index, func, text)
 from sqlalchemy.dialects.postgresql import UUID, JSONB
-from .catalog_data import NTUST_ID
+from ..data.catalog_data import NTUST_ID
 from .db import Base
 
 

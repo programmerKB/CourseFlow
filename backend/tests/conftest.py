@@ -17,11 +17,11 @@ os.environ['CHAT_STUB'] = 'true'
 # Compose passes the live term scope, date overrides and cookie settings to its test job.
 os.environ.update(PUBLIC_INITIAL_TERM_ID='', INITIAL_START_AT='', INITIAL_END_AT='', COOKIE_SECURE='false')
 
-from app.db import engine, SessionLocal
+from app.core.db import engine, SessionLocal
 from app.main import app
 from app.seed import seed, uid
-from app.models import RegistrationPeriod
-from app import registration
+from app.core.models import RegistrationPeriod
+from app.services import registration
 from fastapi.testclient import TestClient
 
 FIXED = datetime(2026, 11, 21, 12, 0, tzinfo=timezone.utc)

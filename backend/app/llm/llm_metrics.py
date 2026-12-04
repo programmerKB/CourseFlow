@@ -28,9 +28,9 @@ from pathlib import Path
 from sqlalchemy import select
 
 from . import llama
-from .config import settings
-from .db import SessionLocal
-from .models import LlmInferenceMetric
+from ..core.config import settings
+from ..core.db import SessionLocal
+from ..core.models import LlmInferenceMetric
 
 log = logging.getLogger('courses.llm_metrics')
 

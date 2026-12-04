@@ -6,9 +6,9 @@ from datetime import datetime, timezone, timedelta
 from uuid import uuid4
 import httpx
 from app import worker
-from app.config import settings
-from app.db import SessionLocal
-from app.models import NotificationOutbox
+from app.core.config import settings
+from app.core.db import SessionLocal
+from app.core.models import NotificationOutbox
 from app.seed import uid
 
 settings.gmail_transport='smtp'

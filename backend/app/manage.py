@@ -22,11 +22,12 @@ from email.utils import make_msgid
 import httpx
 from sqlalchemy import select, text, update
 
-from . import gmail, worker
-from .config import settings
-from .db import SessionLocal
-from .models import NotificationOutbox, User
-from .registration import now
+from .services import gmail
+from . import worker
+from .core.config import settings
+from .core.db import SessionLocal
+from .core.models import NotificationOutbox, User
+from .services.registration import now
 
 ADDRESS = re.compile(r'[^@\s<>"]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+')
 

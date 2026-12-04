@@ -20,16 +20,18 @@ from langgraph.graph import StateGraph, START, END
 from pydantic import BaseModel, Field
 from sqlalchemy import create_engine, select, text
 from starlette.concurrency import run_in_threadpool
-from .catalog_data import SCHOOLS, DEPARTMENTS, department_names, normalize_name, school_code, school_prefix
+from ..data.catalog_data import SCHOOLS, DEPARTMENTS, department_names, normalize_name, school_code, school_prefix
 from .chat_enrollment import existing_response, fingerprint, handle_command, parse_command
 from .chat_sources import source
-from .config import settings
-from .db import SessionLocal
-from .errors import DomainError
-from .models import Department, Student, User
-from .roadmap_data import TRACKS
-from . import english_agent, llama, recommendation, roadmap
-from . import registration as reg
+from ..core.config import settings
+from ..core.db import SessionLocal
+from ..core.errors import DomainError
+from ..core.models import Department, Student, User
+from ..data.roadmap_data import TRACKS
+from . import english_agent
+from ..llm import llama
+from . import recommendation, roadmap
+from ..services import registration as reg
 
 log = logging.getLogger('courses.agent')
 GRAPH_NAME = 'course_assistant'

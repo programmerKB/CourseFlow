@@ -10,12 +10,12 @@ from fastapi.encoders import jsonable_encoder
 from sqlalchemy import select, text
 from sqlalchemy.exc import DBAPIError
 
-from . import registration as reg
-from .catalog_data import department_names, normalize_name, school_prefix
+from ..services import registration as reg
+from ..data.catalog_data import department_names, normalize_name, school_prefix
 from .chat_sources import source
-from .db import SessionLocal
-from .errors import DomainError
-from .models import Application, Course, CourseAlias, Department, Enrollment, School, Section
+from ..core.db import SessionLocal
+from ..core.errors import DomainError
+from ..core.models import Application, Course, CourseAlias, Department, Enrollment, School, Section
 
 
 COMMAND = re.compile(

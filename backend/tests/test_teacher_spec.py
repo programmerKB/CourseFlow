@@ -21,12 +21,15 @@ import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 
-from app import english_agent, gmail, llama, worker
-from app import registration as reg
-from app.auth import hash_password
-from app.config import settings
-from app.db import SessionLocal, engine
-from app.models import (Application, AuditEvent, Enrollment, Grade, IdempotencyKey, Instructor, NotificationOutbox,
+from app.assistant import english_agent
+from app.services import gmail
+from app.llm import llama
+from app import worker
+from app.services import registration as reg
+from app.core.auth import hash_password
+from app.core.config import settings
+from app.core.db import SessionLocal, engine
+from app.core.models import (Application, AuditEvent, Enrollment, Grade, IdempotencyKey, Instructor, NotificationOutbox,
                         StudentTerm, User)
 from app.seed import FIFTEEN_CREDIT_DEMO, seed, uid
 from conftest import FIXED, signin

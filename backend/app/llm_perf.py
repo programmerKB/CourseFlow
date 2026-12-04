@@ -41,8 +41,8 @@ from uuid import uuid4
 
 import httpx
 
-from . import llama, llm_metrics, perf_charts
-from .config import settings
+from .llm import llama, llm_metrics, perf_charts
+from .core.config import settings
 
 BENCHMARK_PREFIX, EXPORT_PREFIX = 'llm-benchmark', 'llm-agent-calls'
 # Public sample questions; no student data. The Chinese planner receives the same masked form.
@@ -59,7 +59,7 @@ BENCHMARK_FIELDS = ('run', 'scenario', 'label', 'cache_mode', *llm_metrics.RAW_F
 
 
 def prompts(purpose):
-    from . import chat, english_agent  # imported lazily: they load LangGraph
+    from .assistant import chat, english_agent  # imported lazily: they load LangGraph
     if purpose == 'english_intent':
         return english_agent.SYSTEM_PROMPT, english_agent.INTENT_SCHEMA, 160
     return chat.planner_prompt({}), chat.PLAN_SCHEMA, 320
@@ -252,7 +252,7 @@ def run_benchmark(args):
 
 
 def run_export(args):
-    from .db import SessionLocal
+    from .core.db import SessionLocal
     with SessionLocal() as db:
         rows = llm_metrics.recent_rows(db, days=args.days)
     if not rows:
