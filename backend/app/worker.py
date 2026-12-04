@@ -21,11 +21,11 @@ from email.utils import make_msgid
 from urllib.parse import urlencode
 from uuid import uuid4
 from sqlalchemy import select, update, or_, and_
-from .db import SessionLocal
-from .config import settings
-from .gmail import GMAIL_HINTS, GmailError, build_confirmation, sender, send_message
-from .models import NotificationOutbox, User
-from .registration import CONFIRMATION_TYPE, now
+from .core.db import SessionLocal
+from .core.config import settings
+from .services.gmail import GMAIL_HINTS, GmailError, build_confirmation, sender, send_message
+from .core.models import NotificationOutbox, User
+from .services.registration import CONFIRMATION_TYPE, now
 
 log = logging.getLogger('courses.worker')
 

@@ -4,10 +4,10 @@ from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, text
 
-from .config import settings
-from .db import SessionLocal
-from .models import AllocationRun, RegistrationPeriod, Term
-from .registration import audit
+from .core.config import settings
+from .core.db import SessionLocal
+from .core.models import AllocationRun, RegistrationPeriod, Term
+from .services.registration import audit
 from .seed import uid
 
 

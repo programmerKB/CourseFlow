@@ -18,7 +18,7 @@ import time
 
 import httpx
 
-from .config import settings
+from ..core.config import settings
 
 # Ollama's tag for Llama 3.2 3B Instruct is llama3.2:3b; hosted names look like
 # meta-llama/Llama-3.2-3B-Instruct. Both satisfy the course specification.

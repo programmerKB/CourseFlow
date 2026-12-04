@@ -8,10 +8,10 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select, func, text
 from sqlalchemy.exc import IntegrityError
 from app.main import app
-from app.db import SessionLocal
-from app.models import (Application, Enrollment, AuditEvent, NotificationOutbox, IdempotencyKey,
+from app.core.db import SessionLocal
+from app.core.models import (Application, Enrollment, AuditEvent, NotificationOutbox, IdempotencyKey,
                         AllocationRun, RegistrationPeriod, Section, StudentTerm, Term)
-from app import registration as reg
+from app.services import registration as reg
 from app.seed import uid, seed
 from conftest import signin, FIXED
 

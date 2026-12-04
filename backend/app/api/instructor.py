@@ -1,0 +1,34 @@
+"""Instructor routes (/instructor): own sections, class roster and grades."""
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends
+from pydantic import Field
+
+from ..core.auth import instructor_user
+from ..core.db import get_db
+from ..core.schemas import StrictModel, UUIDStr
+from ..services import instructor as teaching
+from .common import prefix
+
+router = APIRouter()
+
+
+class GradeInput(StrictModel):
+    score: Decimal = Field(ge=0, le=100, max_digits=5, decimal_places=2, description='0–100，最多兩位小數。')
+
+
+@router.get(prefix + '/instructor/terms/{term_id}/sections')
+def instructor_sections(term_id: UUIDStr, user=Depends(instructor_user), db=Depends(get_db)):
+    return teaching.teaching_sections(db, user['instructor_id'], term_id)
+
+
+@router.get(prefix + '/instructor/terms/{term_id}/sections/{section_id}/roster')
+def instructor_roster(term_id: UUIDStr, section_id: UUIDStr, user=Depends(instructor_user), db=Depends(get_db)):
+    return teaching.roster(db, user['instructor_id'], term_id, section_id)
+
+
+@router.put(prefix + '/instructor/terms/{term_id}/sections/{section_id}/roster/{enrollment_id}/grade')
+def instructor_grade(term_id: UUIDStr, section_id: UUIDStr, enrollment_id: UUIDStr, body: GradeInput,
+                     user=Depends(instructor_user), db=Depends(get_db)):
+    with db.begin():
+        return teaching.set_grade(db, user, term_id, section_id, enrollment_id, body.score)

@@ -8,7 +8,7 @@ import {
   type GradeResult,
   type Roster,
   type TeachingSection,
-} from "./api";
+} from "../api";
 
 const SCORE = /^(?:100(?:\.0{1,2})?|\d{1,2}(?:\.\d{1,2})?)$/;
 
@@ -25,7 +25,7 @@ function meetingText(section: TeachingSection) {
     : "上課時間待公告";
 }
 
-export default function Teaching({
+export default function TeachingPage({
   termId,
   termCode,
   onToast,

@@ -9,10 +9,13 @@ import httpx
 import pytest
 from sqlalchemy import func, select, text
 
-from app import chat as chat_module, english_agent, llama, llm_metrics, llm_perf, perf_charts
-from app.config import settings
-from app.db import SessionLocal, engine
-from app.models import LlmInferenceMetric
+from app.assistant import chat as chat_module, english_agent
+from app.llm import llama, llm_metrics
+from app import llm_perf
+from app.llm import perf_charts
+from app.core.config import settings
+from app.core.db import SessionLocal, engine
+from app.core.models import LlmInferenceMetric
 from app.seed import uid
 from conftest import signin
 

@@ -15,10 +15,10 @@ from uuid import uuid4
 from fastapi.encoders import jsonable_encoder
 from sqlalchemy import select, func, or_, exists
 
-from .catalog_data import normalize_name
-from .config import settings
-from .errors import DomainError
-from .models import (Term, RegistrationPeriod, StudentTerm, Section, Course, CourseAlias, CourseTopic, Topic, School,
+from ..data.catalog_data import normalize_name
+from ..core.config import settings
+from ..core.errors import DomainError
+from ..core.models import (Term, RegistrationPeriod, StudentTerm, Section, Course, CourseAlias, CourseTopic, Topic, School,
                      Instructor, Department, SectionMeeting, SectionPrerequisite,
                      CourseCompletion, Enrollment, Application, AllocationRun,
                      AuditEvent, IdempotencyKey, NotificationOutbox, Student,

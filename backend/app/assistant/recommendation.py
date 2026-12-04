@@ -7,13 +7,13 @@ from uuid import UUID
 from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import exists, select, text
 
-from . import registration as reg
+from ..services import registration as reg
 from . import roadmap
-from .catalog_data import department_names, normalize_name, school_prefix
-from .db import SessionLocal
-from .errors import DomainError
-from .models import Course, Department, RegistrationPeriod, School, Section, SelectionPlan, SelectionPlanItem
-from .roadmap_data import REFERENCES, TRACKS
+from ..data.catalog_data import department_names, normalize_name, school_prefix
+from ..core.db import SessionLocal
+from ..core.errors import DomainError
+from ..core.models import Course, Department, RegistrationPeriod, School, Section, SelectionPlan, SelectionPlanItem
+from ..data.roadmap_data import REFERENCES, TRACKS
 
 
 # Changes to this mapping change how the same research question is ranked.

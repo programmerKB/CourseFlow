@@ -3,10 +3,11 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sqlalchemy import select, text
 
-from app import chat, registration as reg
-from app.config import settings
-from app.db import SessionLocal
-from app.models import (AllocationRun, Application, AuditEvent, Course, CourseCompletion, Enrollment,
+from app.assistant import chat
+from app.services import registration as reg
+from app.core.config import settings
+from app.core.db import SessionLocal
+from app.core.models import (AllocationRun, Application, AuditEvent, Course, CourseCompletion, Enrollment,
                         RegistrationPeriod, Section, StudentTerm, Term)
 from app.seed import seed, uid
 from conftest import FIXED, signin
@@ -68,7 +69,7 @@ def test_fresh_seed_publishes_full_catalog_only_in_main(client, monkeypatch, pub
 
 
 def test_archived_terms_are_unavailable_to_active_views_and_routes(client):
-    from app.chat import public_engine
+    from app.assistant.chat import public_engine
 
     archived = uid('term/initial')
     with SessionLocal.begin() as db:

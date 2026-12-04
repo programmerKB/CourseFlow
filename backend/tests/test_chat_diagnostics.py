@@ -5,8 +5,8 @@ import logging
 import httpx
 import pytest
 
-from app import chat
-from app.config import settings
+from app.assistant import chat
+from app.core.config import settings
 from app.seed import seed, uid
 from conftest import signin
 

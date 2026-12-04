@@ -16,7 +16,7 @@ import statistics
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from .. import perf_charts
+from ..llm import perf_charts
 from .dataset import load
 from .runner import compare_results, meets, score_prompt, structured_score
 

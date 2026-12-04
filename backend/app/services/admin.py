@@ -1,19 +1,13 @@
+"""Administrator services: term drafts, registration periods, sections and catalog publishing."""
 from datetime import date, datetime, time
 from decimal import Decimal
-from typing import Annotated
-from uuid import UUID
-from pydantic import BaseModel, Field, AfterValidator, model_validator, ConfigDict
+from pydantic import Field, model_validator
 from sqlalchemy import select, delete, func
-from .models import (Term, RegistrationPeriod, Section, SectionMeeting, SectionPrerequisite, Course,
-                     Instructor, Enrollment)
-from .errors import DomainError
+from ..core.models import (Term, RegistrationPeriod, Section, SectionMeeting, SectionPrerequisite, Course,
+                           Instructor, Enrollment)
+from ..core.errors import DomainError
+from ..core.schemas import UUIDStr, StrictModel
 from .registration import get_term, get_section, now, audit, section_dict
-
-UUIDStr = Annotated[str, AfterValidator(lambda v: str(UUID(v)))]
-
-
-class StrictModel(BaseModel):
-    model_config = ConfigDict(extra='forbid')
 
 
 class TermInput(StrictModel):

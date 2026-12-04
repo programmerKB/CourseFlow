@@ -9,8 +9,9 @@ import smtplib
 
 import pytest
 
-from app import gmail, worker
-from app.config import settings
+from app.services import gmail
+from app import worker
+from app.core.config import settings
 
 
 class FakeSMTP:

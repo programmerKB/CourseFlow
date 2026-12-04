@@ -30,14 +30,14 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_valida
 from sqlalchemy import create_engine, select, text
 from sqlalchemy.exc import DBAPIError
 
-from . import llama
-from . import registration as reg
-from .catalog_data import normalize_name
+from ..llm import llama
+from ..services import registration as reg
+from ..data.catalog_data import normalize_name
 from .chat_sources import source
-from .config import settings
-from .db import SessionLocal
-from .errors import DomainError
-from .models import Application, Course, CourseAlias, Enrollment, Section
+from ..core.config import settings
+from ..core.db import SessionLocal
+from ..core.errors import DomainError
+from ..core.models import Application, Course, CourseAlias, Enrollment, Section
 
 log = logging.getLogger('courses.agent.english')
 GRAPH_NAME = 'english_registration'

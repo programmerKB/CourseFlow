@@ -15,12 +15,13 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
-from app import registration, voice
-from app.config import settings
-from app.db import SessionLocal
+from app.services import registration
+from app.assistant import voice
+from app.core.config import settings
+from app.core.db import SessionLocal
 from app.main import app
-from app.models import Application, AuditEvent, Enrollment, NotificationOutbox, SectionMeeting, SelectionPlan, StudentTerm, Term
-from app.roadmap_data import TRACKS
+from app.core.models import Application, AuditEvent, Enrollment, NotificationOutbox, SectionMeeting, SelectionPlan, StudentTerm, Term
+from app.data.roadmap_data import TRACKS
 from app.seed import seed_university_catalog, uid
 from conftest import FIXED, signin
 
@@ -367,7 +368,7 @@ def test_local_whisper_transcription_status_and_traditional_text(monkeypatch):
 
 
 def test_speech_punctuation_parses_like_typed_commands():
-    from app.chat_enrollment import parse_command
+    from app.assistant.chat_enrollment import parse_command
     typed = parse_command('我想要加選，CS101 A班。')
     assert parse_command('我想要加選、CS101 A 班。') == typed and (typed.target, typed.section_no) == ('cs101', 'a')
     assert parse_command('我要加選 CS101 01 班').section_no == '01'
@@ -399,7 +400,7 @@ def test_whisper_receives_recording_and_low_confidence_cannot_write(client, monk
 
 
 def test_model_timeout_after_speech_keeps_the_transcript(client, monkeypatch, audio):
-    from app import chat
+    from app.assistant import chat
 
     async def transcribe(_wav):
         return voice.Transcript(status='CLEAR', transcript='我想做晶片設計，該修什麼課？')
@@ -523,7 +524,7 @@ def test_at36_roadmap_consultation_then_preview_and_confirm(client):
 
 
 def test_drop_and_cancel_phrases_parse_as_drop_commands():
-    from app.chat_enrollment import parse_command
+    from app.assistant.chat_enrollment import parse_command
     for text in ('我要退選 CS101 A班', '幫我退選CS101 A 班。', '請取消登記 CS101 A班', '我想取消CS101 A班的登記',
                  '麻煩幫我退掉 CS101 A 班', '我要退選、CS101 A 班', '我要取消初選登記 CS101 A班'):
         command = parse_command(text)

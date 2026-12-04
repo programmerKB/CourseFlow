@@ -16,7 +16,7 @@ import {
   type Registration,
   type Roadmap,
   type Section,
-} from "./api";
+} from "../../api";
 
 const REASONS: Record<string, string> = {
   ALREADY_ENROLLED: "已選上同課程",

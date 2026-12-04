@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, dateTime } from "./api";
+import { api, dateTime } from "../../api";
 
 type Summary = {
   group: string;

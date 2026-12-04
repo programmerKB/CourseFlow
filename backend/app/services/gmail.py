@@ -19,7 +19,7 @@ from urllib.parse import urlencode
 
 import httpx
 
-from .config import settings
+from ..core.config import settings
 
 TOKEN_URL = 'https://oauth2.googleapis.com/token'
 SEND_URL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send'

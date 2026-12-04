@@ -3,7 +3,7 @@ from urllib.parse import urlsplit
 import pytest
 from pydantic import ValidationError
 
-from app.config import Settings, settings
+from app.core.config import Settings, settings
 
 
 LAN_ORIGIN = 'http://192.168.0.150:8080'
