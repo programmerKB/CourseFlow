@@ -34,24 +34,29 @@ export default function TeachingPage({
   termCode?: string;
   onToast: (message: string) => void;
 }) {
-  const [sections, setSections] = useState<TeachingSection[] | null>(null);
+  // The section list is kept with the term it belongs to, so after a term switch the previous term's
+  // list (and its selected section) is never combined with the new term in a request.
+  const [loaded, setLoaded] = useState<{ termId: string; items: TeachingSection[] } | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [roster, setRoster] = useState<Roster | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
   const [loadError, setLoadError] = useState("");
+  const [rosterError, setRosterError] = useState("");
   const [revision, setRevision] = useState(0);
+  const sections = loaded?.termId === termId ? loaded.items : null;
+  // Only a section from the current term's list is requested.
+  const rosterSection = sections?.some((s) => s.section_id === selected) ? selected : null;
 
   useEffect(() => {
     if (!termId) return;
     let active = true;
-    setSections(null);
     setLoadError("");
     api<{ items: TeachingSection[] }>(`/instructor/terms/${termId}/sections`)
       .then((data) => {
         if (!active) return;
-        setSections(data.items);
+        setLoaded({ termId, items: data.items });
         setSelected((current) =>
           data.items.some((s) => s.section_id === current) ? current : data.items[0]?.section_id ?? null,
         );
@@ -63,28 +68,26 @@ export default function TeachingPage({
   }, [termId, revision]);
 
   useEffect(() => {
-    if (!termId || !selected) {
-      setRoster(null);
-      return;
-    }
-    let active = true;
     setRoster(null);
     setErrors({});
-    api<Roster>(`/instructor/terms/${termId}/sections/${selected}/roster`)
+    setRosterError("");
+    if (!termId || !rosterSection) return;
+    let active = true;
+    api<Roster>(`/instructor/terms/${termId}/sections/${rosterSection}/roster`)
       .then((data) => {
         if (!active) return;
         setRoster(data);
         setDrafts(Object.fromEntries(data.items.map((row) => [row.enrollment_id, row.score ?? ""])));
       })
-      .catch((e) => active && setLoadError(e instanceof Error ? e.message : "無法載入修課名單。"));
+      .catch((e) => active && setRosterError(e instanceof Error ? e.message : "無法載入修課名單。"));
     return () => {
       active = false;
     };
-  }, [termId, selected, revision]);
+  }, [termId, rosterSection, revision]);
 
   async function save(event: FormEvent, enrollmentId: string) {
     event.preventDefault();
-    if (!selected || saving) return;
+    if (!rosterSection || saving) return;
     const value = drafts[enrollmentId] ?? "";
     const problem = scoreError(value);
     setErrors((current) => ({ ...current, [enrollmentId]: problem }));
@@ -92,7 +95,7 @@ export default function TeachingPage({
     setSaving(enrollmentId);
     try {
       const result = await api<GradeResult>(
-        `/instructor/terms/${termId}/sections/${selected}/roster/${enrollmentId}/grade`,
+        `/instructor/terms/${termId}/sections/${rosterSection}/roster/${enrollmentId}/grade`,
         { method: "PUT", body: JSON.stringify({ score: value.trim() }) },
       );
       // The server's stored value is authoritative.
@@ -186,7 +189,13 @@ export default function TeachingPage({
           </div>
           {roster && <small>查詢時間 {dateTime(roster.as_of)}</small>}
         </div>
-        {!roster ? (
+        {rosterError ? (
+          <div className="state error" role="alert">
+            <strong>無法載入修課名單</strong>
+            <p>{rosterError}</p>
+            <button onClick={() => setRevision((x) => x + 1)}>重試</button>
+          </div>
+        ) : !roster ? (
           <div className="state" role="status">
             <span className="spinner" />
             載入名單中…

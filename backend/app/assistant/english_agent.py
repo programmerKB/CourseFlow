@@ -51,7 +51,7 @@ ENGLISH_REASONS = {
     'SECTION_UNAVAILABLE': 'This section is not open for registration.',
     'ALREADY_ENROLLED': 'You are already enrolled in this course (a different section of the same course counts).',
     'PREREQUISITE_MISSING': 'You have not passed every prerequisite course in an earlier term.',
-    'TIME_CONFLICT': 'This section overlaps with a class that is already in your timetable.',
+    'TIME_CONFLICT': 'This section overlaps with a class in your timetable or another pending registration.',
     'CREDIT_LIMIT_EXCEEDED': 'Adding it would exceed your credit limit for this term (at most 18 credits).',
     'SECTION_FULL': 'This section has no seats left.',
     'REGISTRATION_CLOSED': 'Add/drop is not open for this term right now.',
@@ -776,11 +776,15 @@ def read_tool(state):
                                               **choices_payload(db, term, candidates, None))}
             check = reg.eligibility(db, user['student_id'], term_id, candidates[0])
             [section] = reg.section_rows(db, candidates)
-            if check['eligible']:
+            if check['eligible'] and check['phase'] == 'INITIAL':
+                answer = (f'Yes. You can register for {section_label(section)} in initial registration now; seats are '
+                          'assigned when the allocation is published. Submitting re-checks every rule; say '
+                          f'"Please enroll me in {section["code"]} section {section["section_no"]}." to register.')
+            elif check['eligible']:
                 answer = (f'Yes. You can add {section_label(section)} right now. Submitting re-checks every rule; '
                           f'say "Please enroll me in {section["code"]} section {section["section_no"]}." to add it.')
             elif check['reason_code'] == 'REGISTRATION_CLOSED':
-                answer = f'Not right now: add/drop is not open (current phase: {check["phase"]}).'
+                answer = f'Not right now: neither initial registration nor add/drop is open (current phase: {check["phase"]}).'
             else:
                 answer = f'Not right now: {english_error(check["reason_code"], term_id, None, check["details"], db)["message"]}'
             return {'result': base_result(state, 'student_query', answer, [source(term_id, section['id'], section['code'])],

@@ -38,18 +38,26 @@ def test_scoped_term_is_the_only_public_term_and_defaults_chat(client, monkeypat
     assert client.get(f'/api/v1/admin/terms/{OTHER}/sections/{OTHER_SECTION}').status_code == 200
 
 
-def test_scoped_term_accepts_initial_applications_and_disables_add_drop(client, monkeypatch):
+def test_scoped_term_runs_initial_registration_and_formal_add_drop(client, monkeypatch):
     monkeypatch.setattr(settings, 'public_initial_term_id', MAIN)
     signin(client)
     registration = f'/api/v1/terms/{MAIN}/registration'
-    # The fixture has a published result and would be in ADD_DROP without the scope.
+    # Teacher specification: the public term reaches formal add/drop after its allocation.
     status = client.get(registration).json()
-    assert status['phase'] == 'RESULTS'
-    assert [period['kind'] for period in status['periods']] == ['INITIAL']
+    assert status['phase'] == 'ADD_DROP'
+    assert [period['kind'] for period in status['periods']] == ['INITIAL', 'ADD_DROP']
     add = client.post(f'/api/v1/me/terms/{MAIN}/enrollments',
-                      json={'section_id': MAIN_SECTION}, headers={'Idempotency-Key': 'scope-no-add-drop'})
-    assert add.status_code == 409
-    assert add.json()['code'] == 'REGISTRATION_CLOSED'
+                      json={'section_id': MAIN_SECTION}, headers={'Idempotency-Key': 'scope-add-drop'})
+    assert add.status_code == 201, add.text
+    drop = client.delete(f'/api/v1/me/terms/{MAIN}/enrollments/{MAIN_SECTION}',
+                         headers={'Idempotency-Key': 'scope-drop'})
+    assert drop.status_code == 204, drop.text
+    with SessionLocal.begin() as db:
+        add_drop = db.get(RegistrationPeriod, (MAIN, 'ADD_DROP'))
+        add_drop.starts_at = FIXED + timedelta(days=3)
+    assert client.get(registration).json()['phase'] == 'RESULTS'  # published, add/drop not open yet
+    with SessionLocal.begin() as db:
+        db.get(RegistrationPeriod, (MAIN, 'ADD_DROP')).starts_at = FIXED + timedelta(days=2)
 
     with SessionLocal.begin() as db:
         period = db.get(RegistrationPeriod, (MAIN, 'INITIAL'))

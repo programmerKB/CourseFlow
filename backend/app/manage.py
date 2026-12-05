@@ -9,6 +9,10 @@
       List student terms whose active enrollments exceed the effective limit (min(limit, 18)).
   python -m app.manage retry-failed [--error GMAIL_NOT_CONFIGURED]
       Queue FAILED emails again, e.g. after Gmail credentials were added or replaced.
+  python -m app.manage open-add-drop [--days 30]
+      Move the 115-1 term to formal add/drop now: end initial registration if it is still open,
+      publish the allocation (accepted registrations become enrollments and confirmation emails),
+      and open add/drop for the given number of days.
 """
 import argparse
 import json
@@ -26,7 +30,8 @@ from .services import gmail
 from . import worker
 from .core.config import settings
 from .core.db import SessionLocal
-from .core.models import NotificationOutbox, User
+from .core.models import NotificationOutbox, RegistrationPeriod, User
+from .services import registration as reg
 from .services.registration import now
 
 ADDRESS = re.compile(r'[^@\s<>"]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+')
@@ -168,6 +173,44 @@ def retry_failed(error=None):
     print(json.dumps({'requeued': count, 'error_filter': error}))
 
 
+def open_add_drop(days=30):
+    """Take the public 115-1 term from initial registration to formal add/drop in one transaction."""
+    from datetime import timedelta
+    from zoneinfo import ZoneInfo
+    from .seed import uid
+    term_id = settings.public_initial_term_id or uid('term/main')
+    steps = []
+    with SessionLocal.begin() as db:
+        term = reg.get_term(db, term_id, 'update', public=False)
+        initial = db.get(RegistrationPeriod, (term_id, 'INITIAL'))
+        add_drop = db.get(RegistrationPeriod, (term_id, 'ADD_DROP'))
+        if initial is None or add_drop is None:
+            raise SystemExit('找不到 115-1 的初選或加退選時段，請先初始化此學期。')
+        admin = db.scalar(select(User.id).where(User.role == 'ADMIN').order_by(User.login))
+        at = reg.now(db)
+        if at < initial.ends_at:
+            previous = {'starts_at': initial.starts_at, 'ends_at': initial.ends_at}
+            initial.starts_at, initial.ends_at = min(initial.starts_at, at - timedelta(minutes=1)), at
+            reg.audit(db, admin, term_id, 'INITIAL_PERIOD_CONFIGURED', 'term', term_id,
+                      {'previous': previous, 'starts_at': initial.starts_at, 'ends_at': at, 'reason': 'open_add_drop'})
+            db.flush()
+            steps.append('初選登記已截止')
+        run = reg.allocate(db, term_id, admin)
+        steps.append(f'分發已公布：錄取 {run["accepted_count"]} 筆、未錄取 {run["rejected_count"]} 筆')
+        start = max(reg.now(db), initial.ends_at)
+        previous = {'starts_at': add_drop.starts_at, 'ends_at': add_drop.ends_at}
+        add_drop.starts_at, add_drop.ends_at = start, start + timedelta(days=days)
+        reg.audit(db, admin, term_id, 'ADD_DROP_PERIOD_CONFIGURED', 'term', term_id,
+                  {'previous': previous, 'starts_at': start, 'ends_at': add_drop.ends_at, 'reason': 'open_add_drop'})
+        db.flush()
+        phase = reg.phase(db, term)
+        steps.append(f'加退選開放至 {add_drop.ends_at.astimezone(ZoneInfo("Asia/Taipei")):%Y/%m/%d %H:%M}（臺北時間）')
+    print(json.dumps({'term': term.code, 'phase': phase, 'steps': steps}, ensure_ascii=False, indent=2))
+    if settings.initial_start_at or settings.add_drop_start_at:
+        print('.env 仍設定 INITIAL_* 或 ADD_DROP_*：下次部署時 INITIAL_* 會被略過、ADD_DROP_* 會覆寫加退選時段，'
+              '不再需要時請從 .env 移除。', file=sys.stderr)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest='command', required=True)
@@ -179,6 +222,9 @@ def main():
     commands.add_parser('credit-overloads')
     retry_command = commands.add_parser('retry-failed')
     retry_command.add_argument('--error', help='Only requeue rows with this last_error code.')
+    open_command = commands.add_parser('open-add-drop')
+    open_command.add_argument('--days', type=int, default=30, choices=range(1, 181), metavar='1-180',
+                              help='How long add/drop stays open (default 30 days).')
     args = parser.parse_args()
     if args.command == 'set-email':
         set_email(args.login, args.email)
@@ -186,6 +232,8 @@ def main():
         verify_email(args.send_to)
     elif args.command == 'retry-failed':
         retry_failed(args.error)
+    elif args.command == 'open-add-drop':
+        open_add_drop(args.days)
     else:
         credit_overloads()
 

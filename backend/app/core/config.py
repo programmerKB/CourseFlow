@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     public_initial_term_id: str = ''
     initial_start_at: AwareDatetime | None = None
     initial_end_at: AwareDatetime | None = None
+    # Optional add/drop window for the 115-1 term (set both). Without it, a configured initial period
+    # that would overlap add/drop moves add/drop to start when initial registration ends.
+    add_drop_start_at: AwareDatetime | None = None
+    add_drop_end_at: AwareDatetime | None = None
     session_hours: int = 24
     chat_stub: bool = False
     # Both assistants use the local Llama 3.2 3B behind an Ollama or OpenAI-compatible endpoint:
@@ -135,7 +139,7 @@ class Settings(BaseSettings):
         value = value.strip()
         return str(UUID(value)) if value else ''
 
-    @field_validator('initial_start_at', 'initial_end_at', mode='before')
+    @field_validator('initial_start_at', 'initial_end_at', 'add_drop_start_at', 'add_drop_end_at', mode='before')
     @classmethod
     def optional_initial_date(cls, value):
         if isinstance(value, str):
@@ -148,6 +152,12 @@ class Settings(BaseSettings):
             raise ValueError('INITIAL_START_AT 與 INITIAL_END_AT 須同時設定。')
         if self.initial_start_at is not None and self.initial_start_at >= self.initial_end_at:
             raise ValueError('INITIAL_START_AT 須早於 INITIAL_END_AT。')
+        if (self.add_drop_start_at is None) != (self.add_drop_end_at is None):
+            raise ValueError('ADD_DROP_START_AT 與 ADD_DROP_END_AT 須同時設定。')
+        if self.add_drop_start_at is not None and self.add_drop_start_at >= self.add_drop_end_at:
+            raise ValueError('ADD_DROP_START_AT 須早於 ADD_DROP_END_AT。')
+        # Whether add/drop starts after initial registration is checked by app.configure_initial against
+        # the period actually in effect (INITIAL_* is skipped once an allocation is published).
         return self
 
     @model_validator(mode='after')

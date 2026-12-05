@@ -1,6 +1,6 @@
 # CourseFlow 大學選課與課程推薦系統
 
-**版本 3.3.0**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用中英文對話加選、退選與取消初選登記（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail API 寄出確認信。授課教師可查本班名單並登錄成績。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型；每次 Agent 推論的耗時、速度與 RAM/VRAM 用量會自動統計。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
+**版本 3.3.1**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用中英文對話加選、退選與取消初選登記（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail API 寄出確認信。授課教師可查本班名單並登錄成績。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型；每次 Agent 推論的耗時、速度與 RAM/VRAM 用量會自動統計。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
 
 介面使用繁體中文，時間以臺北時間顯示。示範班別的時間、容量、學分及教師均為虛構資料。系統使用 React、FastAPI、PostgreSQL、LangGraph、Llama 3.2 3B、faster-whisper、Gmail API 與 Docker Compose。 [需求說明書 4.0](Course_Registration_SRS.md)
 
@@ -8,7 +8,20 @@
 
 ![115-1 待分發課表與寄送課表按鈕](docs/timetable.png)
 
-### v3.3.0 主要變更
+### v3.3.1 主要變更
+
+依老師 `Database.pdf` 審查修正：
+
+- **預設部署即可正式加退選**：`sudo ./deploy.sh` 預設為加退選情境，學生直接在網頁或英文助理加選、退選，加選成功即排入 Gmail 確認信。公開的 115-1 依序經過初選、分發、加退選，不再停在「結果已公布」。初選模式的部署用 `python -m app.manage open-add-drop` 一步進入加退選；`.env` 新增 `ADD_DROP_START_AT`／`ADD_DROP_END_AT`。見[進入正式加退選](#進入正式加退選)。
+- **初選登記即檢查衝堂、18 學分與先修**：待分發的登記與已選課一起計算，網頁、英文與中文助理、語音都在提交當下擋下；課程詳情的「檢查目前選課條件」與助理的資格查詢在初選期間也採同一規則。
+- **所有可選班別都有授課教師帳號**：補齊三校課庫 9 位示範教師的登入帳號（`teacher-ntu-ee` 等），教師可查名單並登分。
+- **教師頁切換學期不再卡在錯誤頁**：只以新學期的班別查名單；名單錯誤只顯示在名單區，可單獨重試。
+- **Gmail 確認信驗收步驟**：README 新增「[驗收：正式選課後收到 Gmail 確認信](#驗收正式選課後收到-gmail-確認信)」。
+
+不需要 migration；審查問題、需求對照與實測結果見 [v3.3.1 驗證報告](docs/verification-v3.3.1.md)。
+
+### v3.3.0 重點（沿用）
+
 
 - **程式結構重整，功能不變**：後端 `backend/app/` 依功能分為 `api/`（HTTP 路由）、`core/`（設定、資料庫、模型、登入）、`services/`（選課業務邏輯）、`assistant/`（選課助理）、`llm/`（本機模型）與 `data/`（固定資料），根目錄只留可直接執行的入口程式；原本 547 行的 `main.py` 拆成各領域的路由檔。前端把 2,549 行的 `App.tsx` 拆成 `components/`（側邊欄、頂端列、對話框與共用元件）和 `pages/`（每頁一個檔案）。各檔用途見 [API 與專案結構](#api-與專案結構)。
 - **完全相容**：API 路徑與 OpenAPI 文件、資料庫 schema（仍為 migration `0007`）、`.env` 設定，以及 `uvicorn app.main:app`、`python -m app.seed`、`app.manage`、`app.verify_llama` 等指令都不變。驗收方式與結果見 [v3.3.0 驗證報告](docs/verification-v3.3.0.md)。
@@ -47,12 +60,12 @@ sudo docker compose version
 ### 首次部署
 
 ```bash
-git clone --branch v3.3.0 https://github.com/programmerKB/CourseFlow.git
+git clone --branch v3.3.1 https://github.com/programmerKB/CourseFlow.git
 cd CourseFlow
 sudo ./deploy.sh
 ```
 
-[deploy.sh](deploy.sh) 會從範本建立缺少的 `.env`、建置映像檔、套用資料庫 migration、初始化示範資料，再啟動 API、前端及通知 Worker。健康檢查通過後會列出入口。預設公開 **115-1**，初選開放至初始化後第 7 天。
+[deploy.sh](deploy.sh) 會從範本建立缺少的 `.env`、建置映像檔、套用資料庫 migration、初始化示範資料，再啟動 API、前端及通知 Worker。健康檢查通過後會列出入口。預設公開 **115-1**，且**正式加退選已開放**：學生可直接在網頁或英文助理加選、退選，加選成功即排入 Gmail 確認信，教師可查名單與登分。要展示初選登記改用 `--scenario initial`（見[初始化情境](#初始化情境與展示流程)）。
 
 | 服務 | 預設入口 |
 |---|---|
@@ -68,15 +81,20 @@ sudo ./deploy.sh
 
 ```bash
 git fetch origin --tags
-git switch --detach v3.3.0
+git switch --detach v3.3.1
 sudo ./deploy.sh --skip-seed
 ```
+
+從 v3.3.0 升級到 v3.3.1（依老師 `Database.pdf` 的審查修正）：
+- 執行 `sudo ./deploy.sh`（**不加** `--skip-seed`），種子會補建三校課庫 9 位示範教師的帳號（`teacher-ntu-ee` 等，見[測試帳號](#測試帳號與資料)），既有資料都保留。
+- 115-1 不再停在初選：分發公布後，到了加退選時段就能正式加退選。原本以 `INITIAL_START_AT`／`INITIAL_END_AT` 延長初選的部署，加退選會自動移到初選截止之後；要**立刻**進入加退選，執行 `sudo docker compose exec api python -m app.manage open-add-drop`（見[進入正式加退選](#進入正式加退選)）。
+- 初選登記時就會檢查衝堂、18 學分與先修，不再等到分發才擋下。
 
 從 v3.2.0 升級：沒有 migration 或 `.env` 變更，重新建置映像即可（不要加 `--no-build`）。原本加 `--https` 部署的，更新時同樣加上。
 
 從 v3.1.0 升級：migration `0007` 會自動建立 `llm_inference_metrics`，之後每次 Agent 推論自動記錄。若要在記憶體圖畫出模型主機的容量，在 `.env` 加上 `LLM_HOST_VRAM_MB`、`LLM_HOST_RAM_MB`（見 [LLM 推論效能統計](#llm-推論效能統計)），其餘設定不變。
 
-從 v2.1.0 升級到 v3.3.0 時另需：
+從 v2.1.0 升級到 v3.3.1 時另需：
 
 1. **編輯 `.env`**（可對照 [.env.example](.env.example)）：刪除 `GEMINI_MODEL`、`GEMINI_AUDIO_MODEL`、`GEMINI_API_KEY`；設定 `LLAMA_BASE_URL`（中文與英文助理都需要，Windows 主機的 Ollama 見[教師規格](#使用-windows-本機的-ollamavm-透過-vmware-nat-連線)）；依 [Gmail API 寄信設定](#gmail-api-寄信設定) 用 `scripts/gmail-oauth.py` 寫入 `GMAIL_*`（舊的 `SMTP_USER`、`SMTP_PASSWORD` 等可刪除）。
 2. **重新建置映像**：不要加 `--no-build`。建置時會下載 Whisper 語音模型（`base` 約 145 MB），之後容器不需連外。
@@ -91,13 +109,13 @@ sudo ./deploy.sh --skip-seed
 | `--skip-seed` | 套用程式、migration 與環境設定 |
 | `--https` | 啟用區網 HTTPS，先驗證憑證與代理設定 |
 | `--no-build` | 沿用已建置的映像檔 |
-| `--scenario initial\|awaiting\|add-drop\|short` | 首次初始化的選課情境 |
+| `--scenario add-drop\|initial\|awaiting\|short` | 首次初始化的選課情境，預設 `add-drop` |
 | `--env-file 路徑` | 指定環境檔，相對路徑以執行指令的目錄為準 |
 | `--timeout 秒數` | 每個服務與 HTTP 檢查的等待上限，預設 180 秒 |
 
 ## 教師規格（SRS 4.0）
 
-3.3.0 依教師提供的 `Database.pdf` 第 1–4 節提供下列功能（自 3.1.0 起）。Web 與英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
+3.3.1 依教師提供的 `Database.pdf` 第 1–4 節提供下列功能（自 3.1.0 起，3.3.1 依審查補強）。Web 與英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
 
 | 教師項目 | 實作 | 驗收測試 |
 |---|---|---|
@@ -332,6 +350,16 @@ sudo docker compose exec api python -m app.manage set-email --login student01 --
    - 訊息 ID 是 Gmail 的編號（例如 `18f3a2b4c5d6e7f8`）。以 `smtp:` 開頭的是舊的 SMTP 寄送方式。
 3. 寄件匣與收件匣都會看到這封信，寄件者就是 `GMAIL_SENDER`。
 
+#### 驗收：正式選課後收到 Gmail 確認信
+
+老師規格要求「完成選課後經 Gmail 收到確認信」。依下列步驟留下收件證據（預設部署即在加退選期間；初選模式先執行 [`open-add-drop`](#進入正式加退選)）：
+
+1. 把展示學生改成你收得到的信箱：`sudo docker compose exec api python -m app.manage set-email --login student05 --email 你的收件信箱`。
+2. 以 `student05` 登入，在「課程查詢」加選 CS101 A，或在選課助理輸入 `Please enroll me in CS101, section A.`。回覆會顯示確認信已排入寄送。
+3. 以 `admin` 登入「教務管理 → Email 通知狀態」，最新一筆「選課確認信」應為 `SENT`，並有 Gmail 訊息 ID。
+4. 收件匣會收到主旨「115-1 示範學期 選課確認 Course registration confirmed」的信，內容列出 CS101、第 A 班、學分、目前總學分與課表連結。
+5. 截圖保存第 3、4 步。同一封信在 `notification_outbox.provider_message_id` 與 Gmail 寄件匣的訊息 ID 相同。
+
 要注意，**初選期間不會寄選課確認信**：初選只是「登記待分發」，依規格不寄確認信，這段期間只有「寄送課表」會寄信。確認信在加退選期間即時加選成功、確認試排加選，或初選分發錄取時寄出。
 
 #### 寄信失敗後重寄
@@ -417,7 +445,7 @@ SMTP 的錯誤代碼有：
 
 ### 授課教師名單與成績
 
-教師帳號 `teacher01`～`teacher04`（密碼 `Demo123!`）連結既有教師主檔。登入後只看到「課程查詢」、「我的授課」與「選課規則」。
+教師帳號 `teacher01`～`teacher04` 與三校課庫的 9 個示範教師帳號（`teacher-ntu-ee` 等，密碼都是 `Demo123!`）各自連結教師主檔，所有開放選課的班別都有可登入的授課教師。登入後只看到「課程查詢」、「我的授課」與「選課規則」。
 
 1. 「我的授課」列出本人在所選學期的授課班別與正式選課人數。
 2. 點選班別後顯示 `ENROLLED` 學生（依學號排序），已退選與待分發學生不列入。
@@ -427,7 +455,7 @@ SMTP 的錯誤代碼有：
 
 ### 課堂 Demo（SRS §10.2）
 
-使用隔離環境：`.env` 設 `PUBLIC_INITIAL_TERM_ID=`，首次部署 `sudo ./deploy.sh --scenario add-drop --llm`。種子讓 `student05` 在 115-1 已有 15 學分（CS201、CS301、EE101、EE301、EE302）。
+首次部署 `sudo ./deploy.sh --llm`（預設即為 `add-drop` 情境）。種子讓 `student05` 在 115-1 已有 15 學分（CS201、CS301、EE101、EE301、EE302）。已在初選模式的部署先執行 `python -m app.manage open-add-drop`。
 
 1. `student05` 登入，在網頁或英文助理查看 15 學分課表。
 2. 英文助理輸入 `Please enroll me in CS101, section A.`。CS101 A 與 CS201 A 首尾相接，加選後為 18 學分，回覆顯示確認信已排入 Gmail 寄送。
@@ -436,20 +464,44 @@ SMTP 的錯誤代碼有：
 5. 以 `teacher01` 登入「我的授課」，開啟 CS301 A，為 `B11500005` 登錄 82 分再改成 90 分。改用學生帳號呼叫同一個 API 會得到 `403`。
 6. 對照 `enrollments`、`grades`、`notification_outbox`（`provider_message_id`）與 `audit_events` 的紀錄。
 
-從 2.1.0 升級的資料庫可用 `python -m app.manage credit-overloads` 列出既有選課已超過 18 學分的學生學期，再由學生退選處理。
+從 2.1.0 升級的資料庫可用 `python -m app.manage credit-overloads` 列出既有選課已超過 18 學分的學生學期，再由學生退選處理。系統不會自動退掉學生已選上的課；超修的學生在退到 18 學分以內之前，任何加選都會回 `CREDIT_LIMIT_EXCEEDED`。
 
 ## 部署設定
 
 首次部署可先從 [.env.example](.env.example) 建立 `.env`；已部署的主機可直接編輯原環境檔。變更後執行 `sudo ./deploy.sh --skip-seed`。
 
-### 調整 115-1 初選日期
+### 調整 115-1 選課時段
+
+115-1 依序經過「初選 → 等待分發 → 分發公布 → 加退選 → 截止」。可在 `.env` 指定時段（ISO 8601，附時區，每組兩項同時設定）：
 
 ```dotenv
 INITIAL_START_AT=2026-11-24T09:00:00+08:00
 INITIAL_END_AT=2026-11-30T23:59:00+08:00
+ADD_DROP_START_AT=2026-12-01T09:00:00+08:00
+ADD_DROP_END_AT=2026-12-31T23:59:00+08:00
 ```
 
-兩項要同時設定，並附上時區。部署時會先檢查再更新資料庫，保留原來的登記並留下稽核紀錄。兩項留空會採用資料庫時段。公布分發結果後，該次初選時段即鎖定。
+- **檢查與保留**：部署時先檢查再更新資料庫，保留原來的登記並留下稽核紀錄。留空則採用資料庫時段。
+- **加退選不會早於初選截止**：
+  - 沒設 `ADD_DROP_*` 時，若加退選會與初選重疊，會自動移到初選截止時開始（至少兩週）。
+  - 設定的 `ADD_DROP_START_AT` 早於初選截止時，部署會停下並說明原因。
+- **分發公布後，初選時段鎖定**：`.env` 的 `INITIAL_*` 會被略過並顯示提醒，不會中斷部署；加退選時段仍可用 `ADD_DROP_*` 調整。
+
+### 進入正式加退選
+
+初選模式的部署（`--scenario initial`，或以 `INITIAL_*` 延長初選）要立刻開放加退選時，執行：
+
+```bash
+sudo docker compose exec api python -m app.manage open-add-drop            # 加退選開放 30 天
+sudo docker compose exec api python -m app.manage open-add-drop --days 14
+```
+
+這個指令在同一筆交易中依序完成：
+1. 若初選尚未截止，將初選截止時間設為現在。
+2. 公布分發：錄取的登記成為正式選課，並排入確認信。
+3. 從現在起開放加退選。
+
+每一步都會留下稽核紀錄，重複執行不會重複分發。完成後請把 `.env` 的 `INITIAL_*` 刪除，否則每次部署都會顯示略過提醒。
 
 ### 連接埠與資料庫
 
@@ -517,6 +569,7 @@ PostgreSQL 使用 `course_db` volume，`docker compose down` 後資料仍會保�
 | `student01`～`student10` | `Demo123!` | 資工系學生，已於歷史學期通過程式設計、資料結構 |
 | `student11`～`student20` | `Demo123!` | 電子系學生，包含先修未通過案例 |
 | `teacher01`～`teacher04` | `Demo123!` | 授課教師；teacher01 教 CS101 A、CS301 A、CS303 A、CS399 A，teacher02 教 CS101 B、CS201 A、CS302 A、CS304 A |
+| `teacher-ntu-ee`、`teacher-ntu-et`、`teacher-ntu-cs`、`teacher-ntu-te`、`teacher-ntnu-ee`、`teacher-ntnu-cs`、`teacher-ntust-ee`、`teacher-ntust-et`、`teacher-ntust-cs` | `Demo123!` | 三校課庫各系所的示範教師，可查本系所班別的名單並登分（例如 `teacher-ntust-et` 教 NTUST-ET-001 等） |
 
 在 115-1，`student20` 學分上限為 3.0，其他示範學生為 18.0（系統上限）。`student19` 已選上容量 1 的軟體工程。`add-drop` 情境首次建立時，`student05` 另有 15 學分供教師規格展示。
 
@@ -537,7 +590,7 @@ Seed 使用固定 UUID5。重跑會補上缺少的班別並保留現有班別、
 
 ## 初始化情境與展示流程
 
-下列情境都使用 115-1。若要展示即時加退選，先在示範環境的 `.env` 設定 `PUBLIC_INITIAL_TERM_ID=`，再選擇首次部署的啟動方式。
+下列情境都使用 115-1，`sudo ./deploy.sh` 不指定時為 `add-drop`。
 
 ```bash
 sudo ./deploy.sh --scenario initial
@@ -546,7 +599,9 @@ sudo ./deploy.sh --scenario add-drop
 sudo ./deploy.sh --scenario short
 ```
 
-四個指令是不同選項，只需選一個。`initial` 開放初選。`awaiting` 為初選已截止、等待分發，預先登記兩人競爭最後一席。`add-drop` 開放即時加退選。`short` 在初始化後約 3 分鐘截止初選，接著由管理員公布分發，再開放加退選。
+四個指令是不同選項，只需選一個。`initial` 開放初選，之後可用 `open-add-drop` 進入加退選。`awaiting` 為初選已截止、等待分發，預先登記兩人競爭最後一席。`add-drop`（預設）開放即時加退選。`short` 在初始化後約 3 分鐘截止初選，接著由管理員公布分發，再開放加退選。
+
+初選登記和正式加選套用同一套檢查：同一學生的待分發登記與已選課程**不得衝堂、合計不得超過 18 學分**（或個人更低上限），先修未通過也會在登記時擋下。分發時仍會再檢查一次。
 
 建議展示：
 
@@ -782,7 +837,7 @@ backend/app/
 ├── worker.py               Outbox Worker：通知信經 Gmail API（預設）或 Gmail SMTP 寄出
 ├── seed.py                 固定 ID 的可重複種子資料
 ├── configure_initial.py    依部署設定套用 115-1 初選時段
-├── manage.py               verify-email、set-email、retry-failed、credit-overloads 維運指令
+├── manage.py               verify-email、set-email、retry-failed、credit-overloads、open-add-drop 維運指令
 ├── verify_llama.py         檢查兩個助理使用的 Llama 端點
 ├── verify_assistant.py     以實際模型驗證中文查課與研究推薦
 ├── llm_perf.py             效能報表：benchmark 基準測試、export 匯出，輸出 CSV、SVG 長條圖與 Markdown
@@ -854,4 +909,4 @@ compose.yaml                PostgreSQL、migration、API、前端、通知、HTT
 
 [架構、核心 ERD 與交易設計](docs/architecture.md)、[SQL 與 EXPLAIN ANALYZE BUFFERS](docs/explain.txt)、[效能數據](docs/performance.json)、[LLM 推論效能報表](docs/perf/README.md)、[課程查詢畫面](docs/desktop.png)、[手機畫面](docs/mobile.png)。
 
-本版驗收紀錄見 [v3.3.0 驗證報告](docs/verification-v3.3.0.md)。歷史驗收紀錄可參閱 [v3.2.0 驗證報告](docs/verification-v3.2.0.md)、[v3.1.0 驗證報告](docs/verification-v3.1.0.md)、[v2.0.0 驗證報告](docs/verification-v2.md) 與 [v1.0.0 驗證紀錄](docs/verification.md)。
+本版驗收紀錄見 [v3.3.1 驗證報告](docs/verification-v3.3.1.md)。歷史驗收紀錄可參閱 [v3.3.0 驗證報告](docs/verification-v3.3.0.md)、[v3.2.0 驗證報告](docs/verification-v3.2.0.md)、[v3.1.0 驗證報告](docs/verification-v3.1.0.md)、[v2.0.0 驗證報告](docs/verification-v2.md) 與 [v1.0.0 驗證紀錄](docs/verification.md)。

@@ -5,7 +5,7 @@ set -Eeuo pipefail
 project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 caller_dir="$PWD"
 env_file="$project_dir/.env"
-scenario='initial'
+scenario='add-drop'
 seed_enabled=true
 build_enabled=true
 https_enabled=false
@@ -23,8 +23,9 @@ usage() {
 需要 Bash、Docker 與 Docker Compose plugin，以及 Docker daemon 使用權限。
 
 選項：
-  --scenario NAME   建立主學期的情境：initial / awaiting / add-drop / short
-                    預設 initial。單學期模式可將舊的 115-1 示範時段轉為初選。
+  --scenario NAME   建立主學期的情境：add-drop / initial / awaiting / short
+                    預設 add-drop：正式加退選已開放，可直接網頁與英文助理加退選。
+                    initial 展示初選登記；之後以 python -m app.manage open-add-drop 進入加退選。
   --skip-seed       略過示範帳號與課程初始化，適合已有資料的部署。
   --no-build        使用既有映像檔，略過建置。
   --https           加開 HTTPS。讀取專案 .tls/server.crt 及 .tls/server.key。
@@ -35,7 +36,7 @@ usage() {
 
 範例：
   ./deploy.sh
-  ./deploy.sh --scenario awaiting
+  ./deploy.sh --scenario initial
   ./deploy.sh --skip-seed --env-file .env.production
 
 缺少環境檔時會從 .env.example 建立，不會覆寫既有檔案。
@@ -213,9 +214,9 @@ if [[ "$llm_enabled" == true ]]; then
   "${compose[@]}" exec -T ollama sh -c 'ollama pull "$LLAMA_MODEL"'
 fi
 
-stage='確認初選時段'
+stage='確認選課時段'
 initial_period_command=(sh -c '
-if [ -n "${INITIAL_START_AT:-}${INITIAL_END_AT:-}" ]; then
+if [ -n "${INITIAL_START_AT:-}${INITIAL_END_AT:-}${ADD_DROP_START_AT:-}${ADD_DROP_END_AT:-}" ]; then
   exec python -m app.configure_initial "$@"
 fi
 ' initial-period)
@@ -243,7 +244,7 @@ if [[ "$seed_enabled" == true ]]; then
   "${compose[@]}" exec -T api python -m app.seed --scenario "$scenario"
 fi
 
-stage='套用初選時段'
+stage='套用選課時段'
 "${compose[@]}" exec -T api "${initial_period_command[@]}"
 
 stage='啟動前端與通知 Worker'
