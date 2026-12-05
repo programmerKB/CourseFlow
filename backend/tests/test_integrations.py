@@ -1,14 +1,16 @@
+# 【測試內容】整合測試：助理的來源與隱私、唯讀資料庫帳號、模型逾時、Outbox 寄信重試與租用機制、個資遮蔽。
+
 from datetime import timedelta
 from uuid import uuid4
 from sqlalchemy import text
 from sqlalchemy.exc import ProgrammingError, InternalError
 import pytest
 from app import worker
-from app.assistant import chat
+from app.agent import chat
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.core.models import NotificationOutbox
-from app.seed import uid
+from app.cli.seed import uid
 from conftest import signin, FIXED
 MAIN = uid('term/main')
 
@@ -120,8 +122,12 @@ def test_pii_redacted_before_model(client,monkeypatch):
         return {'tool': 'rules'}
 
     monkeypatch.setattr(chat, 'request_plan', capture)
-    r=client.post('/api/v1/chat',json={'message':'我是 student01 student01@example.test，學號 B11500001，密碼=demo-secret Bearer token-secret，請問初選規則','term_id':MAIN})
+    # A message naming a login account is answered by the local privacy guard and never reaches the model.
+    r=client.post('/api/v1/chat',json={'message':'我是 student01 student01@example.test，請問初選規則','term_id':MAIN})
+    assert r.status_code == 200 and r.json()['agent']['intent'] == 'privacy' and captured == []
+    # Other personal data is removed before the message is sent to the model.
+    r=client.post('/api/v1/chat',json={'message':'我的信箱 me@mail.example.com，學號 B11500001，密碼=demo-secret Bearer token-secret，請問初選規則','term_id':MAIN})
     assert r.status_code == 200 and captured
     content=' '.join(captured)
-    for secret in ['student01','student01@example.test','B11500001','demo-secret','token-secret']:
+    for secret in ['me@mail.example.com','B11500001','demo-secret','token-secret']:
         assert secret not in content

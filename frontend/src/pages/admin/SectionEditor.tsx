@@ -1,9 +1,11 @@
+// 【檔案用途】新增 / 編輯班別的對話框；課程目錄公開後只能修改名額。
 /** Dialog for creating or editing a section; once the catalog is published only the capacity can change. */
 import { useState, type FormEvent } from "react";
 import { DAYS, short, type Meeting, type Section, type Term } from "../../api";
 import { Modal } from "../../components/common";
 import { message, type CatalogOptions, type Mutation } from "../../shared";
 
+// 班別表單：課程、教師、班別序號、名額、上課時段、先修。
 export default function SectionEditor({
   section,
   term,
@@ -41,6 +43,7 @@ export default function SectionEditor({
     })) || [{ weekday: 1, start_time: "09:00", end_time: "12:00", room: "" }],
   );
   const frozen = !!term.catalog_published_at;
+  // 儲存班別（新增 POST / 修改 PATCH）。
   async function save(e: FormEvent) {
     e.preventDefault();
     try {
@@ -57,6 +60,7 @@ export default function SectionEditor({
       onError(message(e));
     }
   }
+  // 修改某一個上課時段的欄位。
   function change(i: number, key: keyof Meeting, value: string | number) {
     setMeetings((m) => m.map((v, j) => (i === j ? { ...v, [key]: value } : v)));
   }

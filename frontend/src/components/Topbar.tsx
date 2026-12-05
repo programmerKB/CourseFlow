@@ -1,14 +1,15 @@
+// 【檔案用途】頂端列：目前位置、學期選擇、登入者（登入 / 登出）。
 /** Top bar: breadcrumb, term selector and the signed-in user (login / logout). */
 import type { Dispatch, SetStateAction } from "react";
 import type { Term, User } from "../api";
 import { Badge } from "./common";
 
+// 切換學期時，整個網站改顯示該學期的資料。
 export default function Topbar({
   viewLabel,
   terms,
   termId,
-  setTermId,
-  setSelectedId,
+  onSelectTerm,
   term,
   boot,
   user,
@@ -21,8 +22,7 @@ export default function Topbar({
   viewLabel?: string;
   terms: Term[];
   termId: string;
-  setTermId: Dispatch<SetStateAction<string>>;
-  setSelectedId: Dispatch<SetStateAction<string | null>>;
+  onSelectTerm: (id: string) => void;
   term?: Term;
   boot: boolean;
   user: User | null;
@@ -44,10 +44,7 @@ export default function Topbar({
             <select
               aria-label="選擇學期"
               value={termId}
-              onChange={(e) => {
-                setTermId(e.target.value);
-                setSelectedId(null);
-              }}
+              onChange={(e) => onSelectTerm(e.target.value)}
             >
               {terms.map((t) => (
                 <option value={t.id} key={t.id}>

@@ -1,4 +1,6 @@
 """Provision a separate PostgreSQL test database using the migration role."""
+# 【檔案用途】執行後端測試：建立獨立的 *_test 資料庫、跑 migration，再執行 pytest（不會動到正式資料庫）。
+
 import os
 import re
 import subprocess

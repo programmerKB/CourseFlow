@@ -1,44 +1,34 @@
 # CourseFlow 大學選課與課程推薦系統
 
-**版本 3.3.1**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用中英文對話加選、退選與取消初選登記（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail API 寄出確認信。授課教師可查本班名單並登錄成績。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型；每次 Agent 推論的耗時、速度與 RAM/VRAM 用量會自動統計。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
+**版本 3.4.0**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用中英文對話加選、退選與取消初選登記（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail API 寄出確認信。授課教師可查本班名單並登錄成績。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型；每次 Agent 推論的耗時、速度與 RAM/VRAM 用量會自動統計。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
 
-介面使用繁體中文，時間以臺北時間顯示。示範班別的時間、容量、學分及教師均為虛構資料。系統使用 React、FastAPI、PostgreSQL、LangGraph、Llama 3.2 3B、faster-whisper、Gmail API 與 Docker Compose。 [需求說明書 4.0](Course_Registration_SRS.md)
+介面使用繁體中文，時間以臺北時間顯示。示範班別的時間、容量、學分及教師均為虛構資料。系統使用 React、FastAPI、PostgreSQL、LangGraph、Llama 3.2 3B、faster-whisper、Gmail API 與 Docker Compose。 [需求說明書](Course_Registration_SRS.md)
 
-[快速部署](#docker-compose-啟動) · [教師規格](#教師規格srs-40) · [選課助理指令](#選課助理指令速查) · [Gmail API 寄信設定](#gmail-api-寄信設定) · [部署設定](#部署設定) · [區網與語音](#區網登入與語音) · [本機模型](#本機模型中文查詢與語音) · [LLM 推論效能](#llm-推論效能統計) · [選課與課表](#115-1-選課與課表) · [驗證與開發](#自動測試)
+[首次部署](#首次部署) · [程式導讀](#程式導讀) · [教師規格](#教師規格srs-40) · [自動測試](#自動測試) · [本機開發](#本機開發linux不依賴-docker-daemon)
 
-![115-1 待分發課表與寄送課表按鈕](docs/timetable.png)
+[選課助理指令](#選課助理指令速查) · [Gmail API 寄信設定](#gmail-api-寄信設定) · [部署設定](#部署設定) · [區網與語音](#區網登入與語音) · [本機模型](#本機模型中文查詢與語音) · [LLM 推論效能](#llm-推論效能統計) · [選課與課表](#115-1-選課與課表)
 
-### v3.3.1 主要變更
+![115-1 待分發課表與寄送課表按鈕](docs/images/timetable.png)
 
-依老師 `Database.pdf` 審查修正：
+### v3.4.0 主要變更
 
-- **預設部署即可正式加退選**：`sudo ./deploy.sh` 預設為加退選情境，學生直接在網頁或英文助理加選、退選，加選成功即排入 Gmail 確認信。公開的 115-1 依序經過初選、分發、加退選，不再停在「結果已公布」。初選模式的部署用 `python -m app.manage open-add-drop` 一步進入加退選；`.env` 新增 `ADD_DROP_START_AT`／`ADD_DROP_END_AT`。見[進入正式加退選](#進入正式加退選)。
-- **初選登記即檢查衝堂、18 學分與先修**：待分發的登記與已選課一起計算，網頁、英文與中文助理、語音都在提交當下擋下；課程詳情的「檢查目前選課條件」與助理的資格查詢在初選期間也採同一規則。
-- **所有可選班別都有授課教師帳號**：補齊三校課庫 9 位示範教師的登入帳號（`teacher-ntu-ee` 等），教師可查名單並登分。
-- **教師頁切換學期不再卡在錯誤頁**：只以新學期的班別查名單；名單錯誤只顯示在名單區，可單獨重試。
-- **Gmail 確認信驗收步驟**：README 新增「[驗收：正式選課後收到 Gmail 確認信](#驗收正式選課後收到-gmail-確認信)」。
+依老師 `Database.pdf` 的需求整理程式碼，並補齊中英文助理的一致性。資料庫仍使用 migration `0007`，既有部署可以沿用原本的 `.env`。
 
-不需要 migration；審查問題、需求對照與實測結果見 [v3.3.1 驗證報告](docs/verification-v3.3.1.md)。
+- **目錄更精簡**：`backend/app/` 根目錄只留兩個程式入口：`main.py`（API）與 `worker.py`（寄信）。命令列工具集中到 `cli/`，選課助理資料夾改名為 `agent/`。原本的 `data/` 併入使用它的資料夾：三校課庫移到 `core/`，研究路徑移到 `agent/`。`docs/` 分成 `images/`、`results/`、`history/`。見[API 與專案結構](#api-與專案結構)。
+- **核心流程的中文註解**說明選課資格、LangGraph 分流與防護、初選分發及前端狀態更新。 [程式導讀](#程式導讀)
+- **老師需求對照程式**：[教師規格](#教師規格srs-40)表格新增「程式位置」欄。
+- **指令路徑改變**：命令列工具改為 `python -m app.cli.<名稱>`，例如 `app.cli.seed`、`app.cli.manage`、`app.cli.verify_llama`、`app.cli.llm_perf`、`app.cli.bfcl`。`deploy.sh`、`Makefile` 與本文件都已更新；`uvicorn app.main:app` 與 `python -m app.worker` 不變。
+- **審查後修正**（行為修正，資料庫與 API 路徑不變）：
+  - 教務管理的時程、班別、通知各自載入：班別翻頁不會清掉未儲存的時程與分發種子，通知載入失敗只影響通知面板。
+  - 頁面、學期與開啟的班別統一由網址記錄（`frontend/src/useCourseLocation.ts`）：關閉班別或切換學期都會更新網址，重新整理與上一頁／下一頁可還原畫面。
+  - 中英文助理退選規則一致：只有唯一完全符合的班別才直接送出；課名只部分符合或有多筆候選時，兩種語言都先列出班別讓學生選定。
+  - 英文查詢、推薦與語音回覆使用英文；語音自動辨識中文或英文（辨識成其他語言時改以中文重新轉寫）。只有縮寫或課號（例如 `RF`、`CS101`）的訊息仍以中文回答。
+  - 部署文件改為從本版目錄首次部署；升級指令依來源版本區分（v3.3.0 或更早需執行種子程式補建教師帳號）。
+- **程式再拆分**：選課資格規則移到 `services/admission.py`、學期與班別查詢移到 `services/catalog.py`，`registration.py` 只留交易；前端對話狀態移到 `pages/chat/useConversation.ts`，`ChatPage` 的屬性由 22 個減為 12 個。
 
-### v3.3.0 重點（沿用）
+驗收方式與結果見 [v3.4.0 驗證報告](docs/verification-v3.4.0.md)。
 
-
-- **程式結構重整，功能不變**：後端 `backend/app/` 依功能分為 `api/`（HTTP 路由）、`core/`（設定、資料庫、模型、登入）、`services/`（選課業務邏輯）、`assistant/`（選課助理）、`llm/`（本機模型）與 `data/`（固定資料），根目錄只留可直接執行的入口程式；原本 547 行的 `main.py` 拆成各領域的路由檔。前端把 2,549 行的 `App.tsx` 拆成 `components/`（側邊欄、頂端列、對話框與共用元件）和 `pages/`（每頁一個檔案）。各檔用途見 [API 與專案結構](#api-與專案結構)。
-- **完全相容**：API 路徑與 OpenAPI 文件、資料庫 schema（仍為 migration `0007`）、`.env` 設定，以及 `uvicorn app.main:app`、`python -m app.seed`、`app.manage`、`app.verify_llama` 等指令都不變。驗收方式與結果見 [v3.3.0 驗證報告](docs/verification-v3.3.0.md)。
-
-### v3.2.0 重點（沿用）
-
-- **LLM 推論效能統計**：兩個 Agent 每次呼叫 Llama 都記錄 Ollama 回報的載入、提示處理、生成耗時，token 數、快取命中與 tokens/s，以及模型的 GPU VRAM／系統 RAM 用量（migration `0007`，不記錄學生訊息）。管理頁新增「LLM 推論效能」：摘要、長條圖、最近推論與 CSV 下載。
-- **效能報表工具**：`python -m app.llm_perf export` 匯出實際使用紀錄，`benchmark` 以兩個 Agent 的提示詞跑固定題目（預設每次完整處理提示詞），都輸出 CSV、SVG 長條圖與 Markdown 報告。記憶體圖以容量條對照 `LLM_HOST_VRAM_MB`／`LLM_HOST_RAM_MB`，並標出取樣次數與最小、平均、峰值。
-- **實測報表**：[docs/perf/](docs/perf/README.md) 收錄 Windows 主機 Ollama 的實測，每組 100 筆。見 [LLM 推論效能統計](#llm-推論效能統計)。
-
-### v3.1.0 重點（沿用）
-
-- **選課助理直接操作**：對助理說一門課就直接完成，不必再按確認。中文「我要退選 …」在加退選期間直接退選；「幫我取消登記 …」在初選期間取消待分發登記；初選期間「我要加選 …」直接完成初選登記。英文 drop／cancel／enroll 同樣適用。多班符合時按一次「登記此班／加選此班／退選此班／取消此登記」即送出。見[選課助理指令速查](#選課助理指令速查)。
-- **教師規格（SRS 4.0）**：英文自然語言加選、退選（LangGraph + Llama 3.2 3B）；網頁與助理共用衝堂與每學期 18 學分檢查；正式選課後以 Gmail API 寄確認信（課表與分發通知同樣經 Gmail API）；`INSTRUCTOR` 角色可查本班名單並登錄、修改成績。資料庫升級為 migration `0006`。
-- **移除 Gemini，全部改用本機模型**：中文查詢計畫改由 Llama 3.2 3B 產生並逐欄核對；語音改在 API 容器內以 faster-whisper 轉寫。不再需要 `GEMINI_*` 設定或任何雲端金鑰。
-- **可查證的模型呼叫**：每則助理回覆、API 回應與日誌都附模型伺服器回報的 token 數與耗時。
-- **Gmail API 寄信**：選課確認信、課表與分發結果都經 Gmail API 寄出。`scripts/gmail-oauth.py` 讀取 Google 下載的憑證檔並自動寫入 `.env`；`verify-email` 檢查設定並寄測試信，`retry-failed` 重寄失敗的信。完整步驟見 [Gmail API 寄信設定](#gmail-api-寄信設定)。不便使用時可改用應用程式密碼（SMTP）。
+此前的功能更新與驗收紀錄見 [v3.3.1](docs/history/verification-v3.3.1.md)、[v3.3.0](docs/history/verification-v3.3.0.md)、[v3.2.0](docs/history/verification-v3.2.0.md) 與 [v3.1.0](docs/history/verification-v3.1.0.md)。
 
 ## Docker Compose 啟動
 
@@ -59,13 +49,15 @@ sudo docker compose version
 
 ### 首次部署
 
+以下指令在含有本 README 的 v3.4.0 專案目錄執行。若使用已發布的 v3.3.1 標籤，請依該版本的 README 操作。 [v3.3.1 README](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/README.md)
+
 ```bash
-git clone --branch v3.3.1 https://github.com/programmerKB/CourseFlow.git
-cd CourseFlow
-sudo ./deploy.sh
+sudo ./deploy.sh --llm
 ```
 
-[deploy.sh](deploy.sh) 會從範本建立缺少的 `.env`、建置映像檔、套用資料庫 migration、初始化示範資料，再啟動 API、前端及通知 Worker。健康檢查通過後會列出入口。預設公開 **115-1**，且**正式加退選已開放**：學生可直接在網頁或英文助理加選、退選，加選成功即排入 Gmail 確認信，教師可查名單與登分。要展示初選登記改用 `--scenario initial`（見[初始化情境](#初始化情境與展示流程)）。
+部署腳本會建立缺少的 `.env`、建置映像檔、套用 migration、初始化示範資料，再啟動 API、前端及通知 Worker。帶 `--llm` 會啟動內附的 Ollama 並下載 Llama 3.2 3B（約 2 GB）。已有模型服務時，先依模型設定填寫 `LLAMA_BASE_URL`，再執行 `sudo ./deploy.sh`。 [deploy.sh](deploy.sh) · [英文選課助理與模型設定](#英文選課助理langgraph--llama-32-3b)
+
+預設公開 115-1，進入正式加退選階段。只執行 `sudo ./deploy.sh` 即可操作網頁及教師頁。展示英文助理前須確認模型就緒，展示 Gmail 確認信收件前須完成 OAuth 與收件地址設定。展示初選登記時加上 `--scenario initial`。 [Gmail API 寄信設定](#gmail-api-寄信設定) · [初始化情境](#初始化情境與展示流程)
 
 | 服務 | 預設入口 |
 |---|---|
@@ -77,29 +69,23 @@ sudo ./deploy.sh
 
 ### 更新既有部署
 
-在既有專案目錄取得版本標籤，再使用原有的 `.env` 和資料庫 volume。
+將既有部署的程式更新至含有本 README 的 v3.4.0，保留原有 `.env` 與資料庫 volume。在既有專案目錄依來源版本執行以下指令，讓容器使用搬移後的命令列工具。原本使用 `--https` 的部署，更新時一併帶上該選項。
 
-```bash
-git fetch origin --tags
-git switch --detach v3.3.1
-sudo ./deploy.sh --skip-seed
-```
+| 來源版本 | 部署指令 | 資料處理 |
+|---|---|---|
+| v3.3.1，且已補齊示範教師帳號 | `sudo ./deploy.sh --skip-seed` | 沿用既有示範資料 |
+| v3.3.0 或更早，或尚未補齊示範教師帳號 | `sudo ./deploy.sh` | 保留既有資料並補建三校課庫 9 位示範教師的帳號 |
 
-從 v3.3.0 升級到 v3.3.1（依老師 `Database.pdf` 的審查修正）：
-- 執行 `sudo ./deploy.sh`（**不加** `--skip-seed`），種子會補建三校課庫 9 位示範教師的帳號（`teacher-ntu-ee` 等，見[測試帳號](#測試帳號與資料)），既有資料都保留。
-- 115-1 不再停在初選：分發公布後，到了加退選時段就能正式加退選。原本以 `INITIAL_START_AT`／`INITIAL_END_AT` 延長初選的部署，加退選會自動移到初選截止之後；要**立刻**進入加退選，執行 `sudo docker compose exec api python -m app.manage open-add-drop`（見[進入正式加退選](#進入正式加退選)）。
-- 初選登記時就會檢查衝堂、18 學分與先修，不再等到分發才擋下。
-
-從 v3.2.0 升級：沒有 migration 或 `.env` 變更，重新建置映像即可（不要加 `--no-build`）。原本加 `--https` 部署的，更新時同樣加上。
+之後維運工具使用 `python -m app.cli.manage …`。仍在初選階段的既有部署，可在需要開始正式加退選時執行 `open-add-drop`。 [進入正式加退選](#進入正式加退選)
 
 從 v3.1.0 升級：migration `0007` 會自動建立 `llm_inference_metrics`，之後每次 Agent 推論自動記錄。若要在記憶體圖畫出模型主機的容量，在 `.env` 加上 `LLM_HOST_VRAM_MB`、`LLM_HOST_RAM_MB`（見 [LLM 推論效能統計](#llm-推論效能統計)），其餘設定不變。
 
-從 v2.1.0 升級到 v3.3.1 時另需：
+從 v2.1.0 升級到 v3.4.0 時另需：
 
 1. **編輯 `.env`**（可對照 [.env.example](.env.example)）：刪除 `GEMINI_MODEL`、`GEMINI_AUDIO_MODEL`、`GEMINI_API_KEY`；設定 `LLAMA_BASE_URL`（中文與英文助理都需要，Windows 主機的 Ollama 見[教師規格](#使用-windows-本機的-ollamavm-透過-vmware-nat-連線)）；依 [Gmail API 寄信設定](#gmail-api-寄信設定) 用 `scripts/gmail-oauth.py` 寫入 `GMAIL_*`（舊的 `SMTP_USER`、`SMTP_PASSWORD` 等可刪除）。
 2. **重新建置映像**：不要加 `--no-build`。建置時會下載 Whisper 語音模型（`base` 約 145 MB），之後容器不需連外。
-3. **資料庫**：migration `0006`、`0007` 自動套用。個人學分上限大於 18 的學期會改為 18 並留稽核紀錄，原有選課保留；`sudo docker compose exec api python -m app.manage credit-overloads` 可列出已選超過 18 學分、需要輔導退選的學生。
-4. **驗證模型**：`sudo docker compose exec api python -m app.verify_llama` 與 `python -m app.verify_assistant`。
+3. **資料庫**：migration `0006`、`0007` 自動套用。個人學分上限大於 18 的學期會改為 18 並留稽核紀錄，原有選課保留；`sudo docker compose exec api python -m app.cli.manage credit-overloads` 可列出已選超過 18 學分、需要輔導退選的學生。
+4. **驗證模型**：`sudo docker compose exec api python -m app.cli.verify_llama` 與 `python -m app.cli.verify_assistant`。
 5. **LLM 效能紀錄**：migration `0007` 建立 `llm_inference_metrics`，之後每次 Agent 推論自動記錄，見 [LLM 推論效能統計](#llm-推論效能統計)。
 
 更新時會暫停應用服務，套用 migration 後重新啟動。種子程式會補齊三校班別，將舊展示學期的班別補入 115-1，並保留原有班別、登記、選課、分發及先修紀錄。已完成初始化、只需套用程式或環境設定時，可用 `--skip-seed`。
@@ -109,22 +95,23 @@ sudo ./deploy.sh --skip-seed
 | `--skip-seed` | 套用程式、migration 與環境設定 |
 | `--https` | 啟用區網 HTTPS，先驗證憑證與代理設定 |
 | `--no-build` | 沿用已建置的映像檔 |
+| `--llm` | 啟動內附 Ollama 並下載 `LLAMA_MODEL` |
 | `--scenario add-drop\|initial\|awaiting\|short` | 首次初始化的選課情境，預設 `add-drop` |
 | `--env-file 路徑` | 指定環境檔，相對路徑以執行指令的目錄為準 |
 | `--timeout 秒數` | 每個服務與 HTTP 檢查的等待上限，預設 180 秒 |
 
 ## 教師規格（SRS 4.0）
 
-3.3.1 依教師提供的 `Database.pdf` 第 1–4 節提供下列功能（自 3.1.0 起，3.3.1 依審查補強）。Web 與英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
+依教師提供的 `Database.pdf` 第 1–4 節提供下列功能（自 3.1.0 起，3.3.1 依審查補強，3.4.0 補上程式位置）。Web 與英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
 
-| 教師項目 | 實作 | 驗收測試 |
-|---|---|---|
-| 英文自然語言加選、退選（T-01、T-09–T-11） | LangGraph 流程 `english_registration`：Llama 3.2 3B 解析意圖，後端檢查明確性後，經指定工具 `add_course`／`drop_course` 寫入 | `test_at37_*`、`test_at38_*` |
-| Web 加選、退選（T-02） | 課程查詢、我的課表 | `test_at39_*`、`e2e.spec.ts` |
-| Gmail API 選課確認信（T-03） | 正式加選交易內建立 `REGISTRATION_CONFIRMATION`，Worker 呼叫 Gmail API `users.messages.send` 並保存 Gmail 訊息 ID；課表信與分發通知同樣經 Gmail API。設定步驟見 [Gmail API 寄信設定](#gmail-api-寄信設定) | `test_at40_*`、`test_at41_*` |
-| 衝堂、每學期 18 學分（T-04、T-05） | `registration.evaluate_admission` 的上限為 `min(個人上限, 18)`；`student_terms` 另有 `CHECK (credit_limit BETWEEN 0 AND 18)` | `test_at39_*` |
-| 教師名單、成績（T-06、T-07、T-12） | `INSTRUCTOR` 角色、「我的授課」頁、`grades` 表與成績稽核 | `test_at42_*`、`test_at43_*` |
-| PostgreSQL、資料一致（T-08、T-13） | migration `0006` 從 `0005` 升級並保留原 ID | `test_at44_*`、`test_at45_*` |
+| 教師項目 | 實作 | 程式位置 | 驗收測試 |
+|---|---|---|---|
+| 英文自然語言加選、退選（T-01、T-09–T-11） | LangGraph 流程 `english_registration`：Llama 3.2 3B 解析意圖，後端檢查明確性後，經指定工具 `add_course`／`drop_course` 寫入 | `backend/app/agent/english_agent.py`、`backend/app/llm/llama.py` | `test_at37_*`、`test_at38_*` |
+| Web 加選、退選（T-02） | 課程查詢、我的課表 | `frontend/src/App.tsx`（`mutate`、`sectionAction`）、`backend/app/api/student.py` | `test_at39_*`、`e2e.spec.ts` |
+| Gmail API 選課確認信（T-03） | 正式加選交易內建立 `REGISTRATION_CONFIRMATION`，Worker 呼叫 Gmail API `users.messages.send` 並保存 Gmail 訊息 ID；課表信與分發通知同樣經 Gmail API。設定步驟見 [Gmail API 寄信設定](#gmail-api-寄信設定) | `backend/app/services/registration.py`（`queue_registration_confirmation`）、`backend/app/worker.py`、`backend/app/services/gmail.py` | `test_at40_*`、`test_at41_*` |
+| 衝堂、每學期 18 學分（T-04、T-05） | `evaluate_admission` 的上限為 `min(個人上限, 18)`；`student_terms` 另有 `CHECK (credit_limit BETWEEN 0 AND 18)` | `backend/app/services/admission.py`（`evaluate_admission`）、`backend/app/core/models.py`（`StudentTerm`） | `test_at39_*` |
+| 教師名單、成績（T-06、T-07、T-12） | `INSTRUCTOR` 角色、「我的授課」頁、`grades` 表與成績稽核 | `backend/app/services/instructor.py`、`backend/app/api/instructor.py`、`backend/app/core/auth.py`、`frontend/src/pages/TeachingPage.tsx` | `test_at42_*`、`test_at43_*` |
+| PostgreSQL、資料一致（T-08、T-13） | migration `0006` 從 `0005` 升級並保留原 ID | `backend/app/core/models.py`、`backend/alembic/versions/` | `test_at44_*`、`test_at45_*` |
 
 ### 英文選課助理（LangGraph + Llama 3.2 3B）
 
@@ -145,7 +132,7 @@ Show my timetable.
 
 ```bash
 sudo ./deploy.sh --llm --skip-seed
-sudo docker compose exec api python -m app.verify_llama
+sudo docker compose exec api python -m app.cli.verify_llama
 ```
 
 也可改連遠端 OpenAI 相容端點，例如部署 `meta-llama/Llama-3.2-3B-Instruct` 的 vLLM：
@@ -177,7 +164,7 @@ VM 不跑模型，改連 Windows 上的 Ollama。VMware NAT 下，VM 的預設�
 
    連線逾時表示位址錯誤或防火牆未開；連線被拒表示 Ollama 只監聽 `127.0.0.1` 或尚未啟動；缺少模型時在 Windows 執行 `ollama pull llama3.2:3b`。
 
-3. **把網址貼進 `.env`**：編輯專案根目錄的 `.env`（由 `sudo ./deploy.sh` 建立、只有 root 可讀，需用 `sudo nano .env`），新增或修改：
+3. **把網址貼進 `.env`**。以檔案擁有者身分編輯專案根目錄的 `.env`，新增或修改下列設定：
 
    ```dotenv
    LLAMA_BASE_URL=http://192.168.169.1:11434
@@ -189,7 +176,7 @@ VM 不跑模型，改連 Windows 上的 Ollama。VMware NAT 下，VM 的預設�
 
    ```bash
    sudo ./deploy.sh --skip-seed --no-build
-   sudo docker compose exec api python -m app.verify_llama
+   sudo docker compose exec api python -m app.cli.verify_llama
    ```
 
    部署最後會檢查 Llama 服務；連不到時只顯示警告與修正提示，網頁加退選照常運作。不使用 Docker 的本機開發可直接帶環境變數：`LLAMA_BASE_URL=http://192.168.169.1:11434 ./scripts/run-local.sh`。
@@ -200,7 +187,7 @@ VM 不跑模型，改連 Windows 上的 Ollama。VMware NAT 下，VM 的預設�
 - **API 回應**：`agent.llm` 含 `server_model`、`prompt_tokens`、`output_tokens`、`total_ms` 與模型輸出；`agent.tools` 第一個工具為英文的 `llama.parse_intent` 或中文的 `llama.plan_query`（測試替身為 `stub.*`，固定句型為 `rules.plan_query`）。
 - **API 日誌**：`sudo docker compose logs api | grep -E "english_registration|course_assistant"` 每筆都有 `"llm": {"server_model": ...}`，不含學生訊息內容。`CHAT_STUB=true` 時 API 啟動會先印出警告。
 - **Windows 端**：`%LOCALAPPDATA%\Ollama\server.log` 會出現來自 VM（例如 `192.168.169.128`）的 `POST "/api/chat"`。
-- **指令**：`sudo docker compose exec api python -m app.verify_llama` 會顯示 `chat_stub`、伺服器版本、已安裝模型，以及每個探測句由伺服器回報的 token 數與耗時。
+- **指令**：`sudo docker compose exec api python -m app.cli.verify_llama` 會顯示 `chat_stub`、伺服器版本、已安裝模型，以及每個探測句由伺服器回報的 token 數與耗時。
 
 模型無法使用時助理回 `503 CHAT_UNAVAILABLE`，不會改用固定規則回答；網頁查課與我的課表照常可用。已部署的服務需重新建置才會帶有上述證據欄位：`sudo ./deploy.sh --skip-seed`。
 
@@ -312,7 +299,7 @@ GMAIL_SENDER=CourseFlow <寄件帳號@gmail.com>
 
 ```bash
 sudo ./deploy.sh --skip-seed
-sudo docker compose exec api python -m app.manage verify-email --send-to 你的收件信箱
+sudo docker compose exec api python -m app.cli.manage verify-email --send-to 你的收件信箱
 ```
 
 成功時輸出如下，而且收件匣會收到主旨為「CourseFlow Gmail API test 寄信測試」的信：
@@ -337,7 +324,7 @@ sudo docker compose exec api python -m app.manage verify-email --send-to 你的�
 種子資料的帳號信箱都是 `@example.test`，信寄得出去但沒有人收得到。展示前，把要登入的帳號改成你收得到的信箱：
 
 ```bash
-sudo docker compose exec api python -m app.manage set-email --login student01 --email 你的收件信箱
+sudo docker compose exec api python -m app.cli.manage set-email --login student01 --email 你的收件信箱
 ```
 
 信會寄到**按下操作的那個帳號**目前設定的信箱。例如用 `student01` 登入按「寄送課表」，就會寄到 `student01` 的信箱。
@@ -354,7 +341,7 @@ sudo docker compose exec api python -m app.manage set-email --login student01 --
 
 老師規格要求「完成選課後經 Gmail 收到確認信」。依下列步驟留下收件證據（預設部署即在加退選期間；初選模式先執行 [`open-add-drop`](#進入正式加退選)）：
 
-1. 把展示學生改成你收得到的信箱：`sudo docker compose exec api python -m app.manage set-email --login student05 --email 你的收件信箱`。
+1. 把展示學生改成你收得到的信箱：`sudo docker compose exec api python -m app.cli.manage set-email --login student05 --email 你的收件信箱`。
 2. 以 `student05` 登入，在「課程查詢」加選 CS101 A，或在選課助理輸入 `Please enroll me in CS101, section A.`。回覆會顯示確認信已排入寄送。
 3. 以 `admin` 登入「教務管理 → Email 通知狀態」，最新一筆「選課確認信」應為 `SENT`，並有 Gmail 訊息 ID。
 4. 收件匣會收到主旨「115-1 示範學期 選課確認 Course registration confirmed」的信，內容列出 CS101、第 A 班、學分、目前總學分與課表連結。
@@ -367,8 +354,8 @@ sudo docker compose exec api python -m app.manage set-email --login student01 --
 寄信遇到暫時性問題（逾時、Google 忙碌）時，Worker 會自動重試 3 次。設定錯誤（例如未啟用 Gmail API、授權失效）則會直接記為 `FAILED`，修正後用下列指令重新寄送：
 
 ```bash
-sudo docker compose exec api python -m app.manage retry-failed                          # 重寄全部失敗的信
-sudo docker compose exec api python -m app.manage retry-failed --error GMAIL_API_DISABLED # 只重寄某種錯誤
+sudo docker compose exec api python -m app.cli.manage retry-failed                          # 重寄全部失敗的信
+sudo docker compose exec api python -m app.cli.manage retry-failed --error GMAIL_API_DISABLED # 只重寄某種錯誤
 ```
 
 輸出 `{"requeued": 2}` 表示「2 封重新排入寄送」，**不是錯誤**，Worker 會在幾秒內寄出。再執行一次若顯示 `0`，代表已經沒有失敗的信。若重排後又失敗，管理頁會顯示新的錯誤代碼。
@@ -455,7 +442,7 @@ SMTP 的錯誤代碼有：
 
 ### 課堂 Demo（SRS §10.2）
 
-首次部署 `sudo ./deploy.sh --llm`（預設即為 `add-drop` 情境）。種子讓 `student05` 在 115-1 已有 15 學分（CS201、CS301、EE101、EE301、EE302）。已在初選模式的部署先執行 `python -m app.manage open-add-drop`。
+首次部署 `sudo ./deploy.sh --llm`（預設即為 `add-drop` 情境）。種子讓 `student05` 在 115-1 已有 15 學分（CS201、CS301、EE101、EE301、EE302）。已在初選模式的部署先執行 `python -m app.cli.manage open-add-drop`。
 
 1. `student05` 登入，在網頁或英文助理查看 15 學分課表。
 2. 英文助理輸入 `Please enroll me in CS101, section A.`。CS101 A 與 CS201 A 首尾相接，加選後為 18 學分，回覆顯示確認信已排入 Gmail 寄送。
@@ -464,7 +451,7 @@ SMTP 的錯誤代碼有：
 5. 以 `teacher01` 登入「我的授課」，開啟 CS301 A，為 `B11500005` 登錄 82 分再改成 90 分。改用學生帳號呼叫同一個 API 會得到 `403`。
 6. 對照 `enrollments`、`grades`、`notification_outbox`（`provider_message_id`）與 `audit_events` 的紀錄。
 
-從 2.1.0 升級的資料庫可用 `python -m app.manage credit-overloads` 列出既有選課已超過 18 學分的學生學期，再由學生退選處理。系統不會自動退掉學生已選上的課；超修的學生在退到 18 學分以內之前，任何加選都會回 `CREDIT_LIMIT_EXCEEDED`。
+從 2.1.0 升級的資料庫可用 `python -m app.cli.manage credit-overloads` 列出既有選課已超過 18 學分的學生學期，再由學生退選處理。系統不會自動退掉學生已選上的課；超修的學生在退到 18 學分以內之前，任何加選都會回 `CREDIT_LIMIT_EXCEEDED`。
 
 ## 部署設定
 
@@ -492,8 +479,8 @@ ADD_DROP_END_AT=2026-12-31T23:59:00+08:00
 初選模式的部署（`--scenario initial`，或以 `INITIAL_*` 延長初選）要立刻開放加退選時，執行：
 
 ```bash
-sudo docker compose exec api python -m app.manage open-add-drop            # 加退選開放 30 天
-sudo docker compose exec api python -m app.manage open-add-drop --days 14
+sudo docker compose exec api python -m app.cli.manage open-add-drop            # 加退選開放 30 天
+sudo docker compose exec api python -m app.cli.manage open-add-drop --days 14
 ```
 
 這個指令在同一筆交易中依序完成：
@@ -641,11 +628,11 @@ sudo ./deploy.sh --scenario short
 
 ## 選課助理指令速查
 
-選課助理在「選課助理」頁面，中英文都可以打字，也可以用語音（中文）。助理改動的一律是**登入者本人**的資料，並且和網頁使用同一套選課規則：衝堂、每學期 18 學分、先修、名額。
+在「選課助理」頁面可用中文或英文輸入下列指令。助理只會修改登入學生自己的選課資料，並和網頁共用衝堂、18 學分、先修和名額檢查。
 
 | 想做的事 | 中文範例 | 英文範例 | 可用時段 | 結果 |
 |---|---|---|---|---|
-| 加選 | 「我要加選 CS101 A班」、「我要加選臺科大電子系的高等計算機結構」 | “Please enroll me in CS101, section A.” | 加退選期間 | 直接成為正式選課，寄出選課確認信 |
+| 加選 | 「我要加選 CS101 A班」、「我要加選臺科大電子系的高等計算機結構」 | “Please enroll me in CS101, section A.” | 加退選期間 | 直接成為正式選課，排入確認信寄送佇列 |
 | 初選登記 | 「我要加選 CS301」、「我要登記初選 CS101 A班」 | “Please enroll me in CS101, section A.” | 初選期間 | 直接登記為待分發，錄取以分發公布為準 |
 | 退選 | 「我要退選 EE302 A班」、「幫我退選資料庫設計」 | “Please drop CS101, section A.” | 加退選期間 | 直接退選，名額立即釋出，不寄信 |
 | 取消初選登記 | 「幫我取消登記 CS101 A班」、「我想取消資料庫設計的登記」 | “Please cancel my registration for CS101 A.” | 初選期間 | 取消待分發登記，截止前可重新登記 |
@@ -664,6 +651,18 @@ sudo ./deploy.sh --scenario short
 - 每次送出都附防重送的請求序號：網路中斷後重送，結果只會執行一次。
 - 回覆會即時更新「我的課表」與「我的選課」，下方註記處理流程與 Llama 的 token 數（見[確認助理真的呼叫 Llama](#確認助理真的呼叫-llama而非固定規則)）。
 
+### 中英文助理一致性驗收
+
+以下為中英文文字與語音的一致性驗收範圍。以相同學期、課程資料和學生身分比對查詢結果與資料庫異動。完整測試結果另見版本驗收報告。 [v3.4.0 驗證報告](docs/verification-v3.4.0.md)
+
+| 功能 | 中英文共通的驗收結果 |
+|---|---|
+| 公開查課 | 依輸入的課名、校系、主題、上課日或剩餘名額篩選，回傳一致的符合班別和課程連結 |
+| 個人查詢 | 登入後可查本人課表、正式選課、初選待分發登記、分發結果及課程資格。選課規則、階段及截止時間以同一學期為準 |
+| 加選、退選與取消登記 | 清楚要求本人操作時，兩種語言使用相同的階段與資格檢查。課名或班別只部分符合或有多筆候選時，須選定後才提交。疑問、否定、條件、引述、代他人操作或欠缺必要資訊時，查詢或請求澄清，保留原選課資料 |
+| 推薦、修課路徑與試排 | 可依系所或研究方向推薦，沿用已確認的方向並套用空堂等限制。提交試排使用相同的確認 API，依提交當下的學期、課表與班別狀態重新檢查 |
+| 語音與回覆 | 自動辨識中文或英文語音，再交給同語言的助理流程。狀態、操作結果與說明使用對應語言，前端朗讀沿用回覆指定的語言。課程名稱及修課資料保留課庫原文 |
+
 ## 本機模型：中文查詢與語音
 
 本版不使用 Gemini 或其他雲端模型。中文問答與英文加退選共用同一個 Llama 3.2 3B 端點（`LLAMA_BASE_URL`，設定方式見 [Windows 本機 Ollama](#教師規格srs-40)），語音在 API 容器內以 faster-whisper 轉寫。
@@ -680,8 +679,8 @@ sudo ./deploy.sh --scenario short
 以下指令用真實模型測試 115-1 查課與研究推薦，並比對 PostgreSQL 中的公開班別。回應必須帶有模型伺服器回報的 token 數，否則判定未呼叫模型。
 
 ```bash
-sudo docker compose exec api python -m app.verify_assistant
-sudo docker compose exec api python -m app.verify_assistant --connection-only   # 只檢查模型服務
+sudo docker compose exec api python -m app.cli.verify_assistant
+sudo docker compose exec api python -m app.cli.verify_assistant --connection-only   # 只檢查模型服務
 ```
 
 通過時 API 容器的 `/tmp/assistant-verification.json` 會記錄公開課程結果、模型輸出的計畫與伺服器證據，不含學生課表或確認草案：
@@ -693,7 +692,7 @@ sudo docker compose cp api:/tmp/assistant-verification.json docs/assistant-verif
 | reason_code | 處理方式 |
 |---|---|
 | `LLAMA_NOT_CONFIGURED` | 在 `.env` 設定 `LLAMA_BASE_URL`，重新建立 `api` 容器；只執行 `restart api` 不會更新 Compose 環境變數 |
-| `LLAMA_UNREACHABLE` | 位址、防火牆或 Ollama 只監聽 127.0.0.1；執行 `python -m app.verify_llama --server-only` 查看提示 |
+| `LLAMA_UNREACHABLE` | 位址、防火牆或 Ollama 只監聽 127.0.0.1；執行 `python -m app.cli.verify_llama --server-only` 查看提示 |
 | `LLAMA_TIMEOUT` | 第一次載入模型較慢，稍後重試或調高 `LLAMA_TIMEOUT_SECONDS` |
 | `LLAMA_MODEL_UNAVAILABLE` | 在模型主機執行 `ollama pull llama3.2:3b` |
 | `LLAMA_AUTH_FAILED`、`LLAMA_RATE_LIMITED`、`LLAMA_UNAVAILABLE` | 檢查 OpenAI 相容端點的金鑰或服務狀態 |
@@ -721,9 +720,9 @@ sudo docker compose cp api:/tmp/assistant-verification.json docs/assistant-verif
 
 ```bash
 # 匯出學生實際使用時的紀錄（預設最近 30 天）
-sudo docker compose exec api python -m app.llm_perf export --days 30 --out /tmp/llm-perf
+sudo docker compose exec api python -m app.cli.llm_perf export --days 30 --out /tmp/llm-perf
 # 固定題目基準測試：以兩個 Agent 的實際提示詞跑 6 題各 100 次，另量 100 次冷啟動
-sudo docker compose exec api python -m app.llm_perf benchmark --runs 100 --cold 100 --out /tmp/llm-perf
+sudo docker compose exec api python -m app.cli.llm_perf benchmark --runs 100 --cold 100 --out /tmp/llm-perf
 # 複製到工程目錄
 sudo docker compose cp api:/tmp/llm-perf/. docs/perf/
 ```
@@ -745,7 +744,7 @@ Windows 主機可在 PowerShell 查詢：`nvidia-smi --query-gpu=name,memory.tot
 
 ### Agent 函式呼叫評估（BFCL）
 
-依 BFCL 論文（Patil et al., ICML 2025）的類別、資料增強與評分規則，以 1,260 題評估兩個 Agent。分三層：模型・提示模式、模型・結構化模式、Agent 端到端（在隔離資料庫實際執行，並以理想模型對照）。Agent 端到端整體正確率 85.7%；3B 模型在「不該呼叫」類只有 27.5%，防護規則補到 100%。完整設計、結果、錯誤分析與重現方式見 [eval/bfcl/README.md](eval/bfcl/README.md)，程式在 `backend/app/bfcl/`。
+依 BFCL 論文（Patil et al., ICML 2025）的類別、資料增強與評分規則，以 1,260 題評估兩個 Agent。分三層：模型・提示模式、模型・結構化模式、Agent 端到端（在隔離資料庫實際執行，並以理想模型對照）。Agent 端到端整體正確率 85.7%；3B 模型在「不該呼叫」類只有 27.5%，防護規則補到 100%。完整設計、結果、錯誤分析與重現方式見 [eval/bfcl/README.md](eval/bfcl/README.md)，程式在 `backend/app/cli/bfcl/`。
 
 ### 語音辨識（faster-whisper）
 
@@ -785,16 +784,33 @@ PUBLIC_DATABASE_URL=postgresql+psycopg://course_public:course_public@127.0.0.1:5
 
 ### 瀏覽器
 
-跨學期的瀏覽器回歸會進行加退選、初選登記、課表寄送和容量維護。請使用獨立測試資料庫，以 `seed('add-drop', recommendation_demo=True, university_demo=True, include_demo_terms=True, teacher_demo=True)` 建立測試情境，設定 `PUBLIC_INITIAL_TERM_ID=`、`CHAT_STUB=true`、`GMAIL_TRANSPORT=smtp` 並將 SMTP 指向 Mailpit，再啟動前後端。
+跨學期的瀏覽器測試會寫入選課、成績與容量資料。從專案根目錄以可使用 Docker daemon 的帳號執行下列 Bash 指令。它使用獨立的 Compose 專案、資料庫 volume 與連接埠，用固定意圖和 Mailpit 測試。每次執行都建立新的跨學期示範資料，結束時清理該次測試的容器與 volume。
 
 ```bash
-cd frontend
-npm ci
-npx playwright install chromium
-E2E_BASE_URL=http://localhost:5173 npm run test:e2e
+(
+  set -e
+  export FRONTEND_PORT=18080 API_PORT=18000 MAILPIT_PORT=18025
+  export APP_ORIGIN=http://localhost:18080 COOKIE_SECURE=false COMPOSE_PROFILES=
+  export PUBLIC_INITIAL_TERM_ID= INITIAL_START_AT= INITIAL_END_AT=
+  export ADD_DROP_START_AT= ADD_DROP_END_AT= CHAT_STUB=true WHISPER_PRELOAD=false
+  export GMAIL_TRANSPORT=smtp SMTP_HOST=mailpit SMTP_PORT=1025 SMTP_STARTTLS=false
+  export SMTP_USER= SMTP_PASSWORD= SMTP_FROM=courseflow@example.test
+
+  e2e_compose=(docker compose --project-name "courseflow-e2e-${BASHPID}" --env-file .env.example)
+  trap '"${e2e_compose[@]}" down --volumes' EXIT
+  "${e2e_compose[@]}" up --build --wait
+  "${e2e_compose[@]}" exec -T api python -c 'from app.cli.seed import seed; seed("add-drop", recommendation_demo=True, university_demo=True, include_demo_terms=True, teacher_demo=True)'
+
+  (
+    cd frontend
+    npm ci
+    npx playwright install chromium
+    E2E_BASE_URL="$APP_ORIGIN" npm run test:e2e
+  )
+)
 ```
 
-測試 Compose 前端時，將 `E2E_BASE_URL` 改為測試服務的網址。截圖存於 `frontend/test-results/`。前端執行 `npm run build` 時會檢查 TypeScript 型別。
+已有獨立測試環境時，可指向該前端的 `E2E_BASE_URL`，並從 `frontend/` 執行 `npm run test:e2e`。截圖存於 `frontend/test-results/`；`npm run build` 另會檢查 TypeScript 型別。
 
 ## 本機開發（Linux、不依賴 Docker daemon）
 
@@ -829,84 +845,18 @@ E2E_BASE_URL=http://localhost:5173 npm run test:e2e
 | `POST /api/v1/me/terms/{term_id}/selection-plans/{plan_id}/confirm` | 只接受本人草案中的 1–5 班。`section_ids` 是確定送出的班別集合。任一班失敗時整批回滾，回應以 `details.section_id` 指出班別。 |
 | `POST /api/v1/me/terms/{term_id}/timetable/email` | 將當下課表排入本人信箱的寄送佇列。`201` 回傳 `notification_id`。 |
 
-`backend/app/` 根目錄只放可直接執行的入口程式，其餘程式碼依功能分在子資料夾；`frontend/src/` 依「共用元件」與「頁面」分開。
+### 程式導讀
 
-```text
-backend/app/
-├── main.py                 API 入口（uvicorn app.main:app）：建立 FastAPI 並掛上 api/ 的路由
-├── worker.py               Outbox Worker：通知信經 Gmail API（預設）或 Gmail SMTP 寄出
-├── seed.py                 固定 ID 的可重複種子資料
-├── configure_initial.py    依部署設定套用 115-1 初選時段
-├── manage.py               verify-email、set-email、retry-failed、credit-overloads、open-add-drop 維運指令
-├── verify_llama.py         檢查兩個助理使用的 Llama 端點
-├── verify_assistant.py     以實際模型驗證中文查課與研究推薦
-├── llm_perf.py             效能報表：benchmark 基準測試、export 匯出，輸出 CSV、SVG 長條圖與 Markdown
-├── api/                    HTTP 路由，一個領域一個檔案（只收參數、呼叫服務、回傳結果）
-│   ├── health.py           存活與資料庫就緒檢查
-│   ├── auth.py             登入、目前使用者、登出
-│   ├── catalog.py          公開查課：學期、學校、系所、主題、班別
-│   ├── student.py          /me：初選登記、加退選、草案確認、課表與寄送
-│   ├── admin.py            /admin：學期、班別、公開、分發、通知、LLM 推論效能
-│   ├── chat.py             /chat、/chat/voice 選課助理
-│   ├── instructor.py       /instructor：授課班別、名單與成績
-│   ├── middleware.py       Request ID、同源檢查、安全標頭與錯誤回應格式
-│   └── common.py           API 前綴與 Idempotency-Key 標頭型別
-├── core/                   各功能共用的基礎
-│   ├── config.py           環境設定
-│   ├── db.py               資料庫連線與 Session
-│   ├── models.py           資料模型與關聯約束
-│   ├── auth.py             Argon2id、隨機 Session、撤銷與角色檢查
-│   ├── errors.py           DomainError（業務錯誤）
-│   └── schemas.py          共用輸入型別（UUIDStr、StrictModel）
-├── services/               選課業務邏輯（網頁與助理共用）
-│   ├── registration.py     共用規則、鎖定、分發、冪等性
-│   ├── admin.py            草稿設定、公開、班別與容量
-│   ├── instructor.py       教師名單、成績與稽核
-│   └── gmail.py            通知信內容與 Gmail API（OAuth、users.messages.send）
-├── assistant/              選課助理
-│   ├── chat.py             LangGraph、Llama 查詢計畫與欄位核對、公開唯讀 SQL 工具；英文訊息轉交 english_agent
-│   ├── english_agent.py    英文加退選 LangGraph 流程、防護規則與指定工具
-│   ├── chat_enrollment.py  中文明確加退選指令的解析與提交
-│   ├── chat_sources.py     回覆附帶的來源連結
-│   ├── voice.py            錄音驗證、FFmpeg 轉檔與 faster-whisper 本機轉寫
-│   ├── recommendation.py   主題排行、資格試排、草案與來源證據
-│   └── roadmap.py          研究路徑與本人修課進度
-├── llm/                    本機語言模型
-│   ├── llama.py            Llama 3.2 3B 用戶端（Ollama 或 OpenAI 相容端點），兩個助理共用
-│   ├── llm_metrics.py      Agent 推論效能紀錄（耗時、tok/s、RAM/VRAM）與摘要
-│   └── perf_charts.py      不依賴繪圖套件的 SVG 長條圖
-├── data/                   固定資料：catalog_data.py（三校課庫）、roadmap_data.py（16 種研究路徑）
-└── bfcl/                   BFCL 式 Agent 評估：測試集產生、AST 比對、端到端執行與評分（資料與結果在 eval/bfcl/）
-backend/alembic/            migration、固定初版 DDL 與公開 View
-backend/tests/              PostgreSQL 整合、併發、Gmail 寄信與效能測試
+| 想追蹤的流程 | 依執行順序閱讀 |
+|---|---|
+| 網頁加選 | [前端頁面與送出](frontend/src/App.tsx) → [學生 API](backend/app/api/student.py) → [選課交易](backend/app/services/registration.py) → [共用資格規則](backend/app/services/admission.py) |
+| 英文助理加退選 | [對話 API](backend/app/api/chat.py) → [對話分流](backend/app/agent/chat.py) → [英文 LangGraph](backend/app/agent/english_agent.py) → [選課交易](backend/app/services/registration.py) |
+| 中英文查詢與研究試排 | [選課助理頁面](frontend/src/pages/chat/ChatPage.tsx) → [查詢 LangGraph](backend/app/agent/chat.py) → [課庫服務](backend/app/services/catalog.py)／[試排服務](backend/app/agent/recommendation.py) |
+| Gmail 確認信 | [選課交易建立 Outbox](backend/app/services/registration.py) → [通知 Worker](backend/app/worker.py) → [Gmail API](backend/app/services/gmail.py) |
+| 教師名單與成績 | [教師頁](frontend/src/pages/TeachingPage.tsx) → [教師 API](backend/app/api/instructor.py) → [名單與成績服務](backend/app/services/instructor.py) |
 
-frontend/src/
-├── main.tsx                進入點
-├── App.tsx                 外殼：共用狀態、資料載入、選課動作，組合版面、頁面與對話框
-├── api.ts                  API client、回應型別與日期格式
-├── shared.ts               前端共用型別、導覽項目與小工具
-├── style.css               全站樣式
-├── components/             共用元件
-│   ├── common.tsx          Badge、State（載入／錯誤／空白）、Modal、Meetings
-│   ├── Sidebar.tsx         左側導覽
-│   ├── Topbar.tsx          頂端列：學期選擇、登入與登出
-│   ├── LoginDialog.tsx     登入對話框
-│   ├── SectionDialog.tsx   班別詳情與資格檢查
-│   └── ConfirmDialog.tsx   登記、取消、加選、退選前的確認
-└── pages/                  每個頁面一個檔案
-    ├── CoursesPage.tsx     課程查詢
-    ├── ApplicationsPage.tsx 我的選課（初選登記與分發結果）
-    ├── TimetablePage.tsx   我的課表與寄送課表
-    ├── RulesPage.tsx       選課規則
-    ├── TeachingPage.tsx    我的授課：教師名單與成績
-    ├── chat/               選課助理：ChatPage、ChatVoice（錄音）、RecommendationCard（推薦與試排）
-    └── admin/              教務管理：AdminPage、SectionEditor（班別編輯）、LlmMetrics（LLM 推論效能）
-frontend/tests/             Playwright 端到端測試
+API 由 [main.py](backend/app/main.py) 掛載路由。資料表與約束見 [models.py](backend/app/core/models.py) 和 [Alembic migrations](backend/alembic/versions/)。部署與維運指令由 [deploy.sh](deploy.sh) 和 [`app.cli`](backend/app/cli/) 進入。需要查找其他元件時，可對照 [完整架構與交易邊界](docs/architecture.md)。
 
-scripts/                    初始化、本機開發、gmail-oauth.py、check-ollama.sh 及 windows/setup-ollama.ps1
-compose.yaml                PostgreSQL、migration、API、前端、通知、HTTPS 及選用 Ollama
-```
+[架構、核心 ERD 與交易設計](docs/architecture.md)、[SQL 與 EXPLAIN ANALYZE BUFFERS](docs/results/explain.txt)、[效能數據](docs/results/performance.json)、[LLM 推論效能報表](docs/perf/README.md)、[課程查詢畫面](docs/images/desktop.png)、[手機畫面](docs/images/mobile.png)。
 
-[架構、核心 ERD 與交易設計](docs/architecture.md)、[SQL 與 EXPLAIN ANALYZE BUFFERS](docs/explain.txt)、[效能數據](docs/performance.json)、[LLM 推論效能報表](docs/perf/README.md)、[課程查詢畫面](docs/desktop.png)、[手機畫面](docs/mobile.png)。
-
-本版驗收紀錄見 [v3.3.1 驗證報告](docs/verification-v3.3.1.md)。歷史驗收紀錄可參閱 [v3.3.0 驗證報告](docs/verification-v3.3.0.md)、[v3.2.0 驗證報告](docs/verification-v3.2.0.md)、[v3.1.0 驗證報告](docs/verification-v3.1.0.md)、[v2.0.0 驗證報告](docs/verification-v2.md) 與 [v1.0.0 驗證紀錄](docs/verification.md)。
+本版驗收紀錄見 [v3.4.0 驗證報告](docs/verification-v3.4.0.md)。歷史驗收紀錄在 [docs/history/](docs/history/)：[v3.3.1](docs/history/verification-v3.3.1.md)、[v3.3.0](docs/history/verification-v3.3.0.md)、[v3.2.0](docs/history/verification-v3.2.0.md)、[v3.1.0](docs/history/verification-v3.1.0.md)、[v2.0.0](docs/history/verification-v2.md) 與 [v1.0.0](docs/history/verification.md)。

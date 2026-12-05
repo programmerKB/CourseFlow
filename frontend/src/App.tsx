@@ -1,5 +1,8 @@
+// 【檔案用途】前端主程式（外殼）：保存所有頁面共用的狀態、載入資料、執行選課動作，
+//   再組合側邊欄、頂端列、目前頁面與對話框。讀前端程式建議從這個檔案開始。
+// 【資料流】網頁選課操作 → mutate() → api.ts 呼叫後端 → 更新各頁共用的選課狀態
 /**
- * Application shell: holds the shared state (user, term, catalog, personal data, chat), loads data,
+ * Application shell: holds the shared state (user, term, catalog, personal data), loads data,
  * performs the registration actions and renders the layout with the current page and dialogs.
  *
  *   components/  Sidebar, Topbar, dialogs and the shared UI pieces (Badge, State, Modal, Meetings)
@@ -28,7 +31,6 @@ import {
   type Registration,
   type Page,
   type Source,
-  type ChatResponse,
   type Department,
   type School,
   type Topic,
@@ -51,22 +53,20 @@ import {
   EMPTY_FILTERS,
   NAV,
   message,
-  removeUnavailableTermLink,
-  route,
-  type ChatAttempt,
-  type ChatMessage,
   type Confirmation,
-  type Mutation,
   type View,
 } from "./shared";
+import { useCourseLocation } from "./useCourseLocation";
 
+// 整個網站的根元件。
 export default function App() {
-  const [view, setView] = useState<View>(route),
-    [user, setUser] = useState<User | null>(null),
+  // ── 共用狀態（useState）：資料放在這裡，再用 props 傳給各頁面 ──
+  const [user, setUser] = useState<User | null>(null),
     [terms, setTerms] = useState<Term[]>([]),
-    [termId, setTermId] = useState(""),
     [boot, setBoot] = useState(true),
     [baseError, setBaseError] = useState("");
+  const { view, term, termId, sectionId, navigate, selectTerm, openSection, closeSection, openSource } =
+    useCourseLocation(terms, boot);
   const [reg, setReg] = useState<Registration | null>(null),
     [revision, setRevision] = useState(0),
     [regError, setRegError] = useState(""),
@@ -89,90 +89,37 @@ export default function App() {
     [table, setTable] = useState<Timetable | null>(null),
     [personalLoading, setPersonalLoading] = useState(false),
     [personalError, setPersonalError] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(
-      new URLSearchParams(location.search).get("section"),
-    ),
-    [detail, setDetail] = useState<Section | null>(null),
+  const [detail, setDetail] = useState<Section | null>(null),
     [detailError, setDetailError] = useState(""),
     [check, setCheck] = useState<Eligibility | null>(null),
     [checking, setChecking] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
-  const [chatInput, setChatInput] = useState(""),
-    [chatBusy, setChatBusy] = useState(false),
-    [messages, setMessages] = useState<ChatMessage[]>([]);
-  const lastTrackCode = messages.slice().reverse().find((m) => m.recommendation?.roadmap)
-    ?.recommendation?.roadmap?.track_code;
-  const chatRequest = useRef<AbortController | null>(null);
-  const chatKeys = useRef(new Map<string, string>());
   const eligibilityRequest = useRef<AbortController | null>(null);
-  const transcript = useRef<HTMLDivElement>(null);
   const pendingKeys = useRef(new Map<string, string>()),
     operations = useRef(new Set<string>());
-  const term = terms.find((t) => t.id === termId),
-    student = user?.role === "STUDENT",
+  // 由狀態算出的值：目前學期、登入者角色（學生 / 教師 / 管理員）。
+  const student = user?.role === "STUDENT",
     instructor = user?.role === "INSTRUCTOR",
     admin = user?.role === "ADMIN";
+  // 側邊欄項目依角色不同：教師多「我的授課」、管理員多「教務管理」。
   const navItems: { id: View; label: string; icon: string }[] = instructor
     ? [NAV[0], { id: "teaching", label: "我的授課", icon: "✎" }, NAV[NAV.length - 1]]
     : [...NAV, ...(admin ? [{ id: "admin" as View, label: "教務管理", icon: "⚙" }] : [])];
   const viewLabel =
     view === "admin" ? "教務管理" : view === "teaching" ? "我的授課" : NAV.find((n) => n.id === view)?.label;
+  // 重新載入資料（遞增 revision，相關的 useEffect 會重新執行）。
   const refresh = () => setRevision((x) => x + 1);
-  function navigate(next: View) {
-    setView(next);
-    history.pushState({}, "", `/${next}`);
+  function openChatSource(source: Source) {
+    if (!openSource(source)) setToast("這個學期目前無法瀏覽。");
   }
-  function openSource(s: Source) {
-    const target = new URL(s.url, location.origin);
-    if (target.origin !== location.origin) return;
-    if (s.term_id && !terms.some((t) => t.id === s.term_id)) {
-      setToast("這個學期目前無法瀏覽。");
-      return;
-    }
-    const hidden = removeUnavailableTermLink(terms, target);
-    const linkedTerm = s.term_id || target.searchParams.get("term");
-    if (linkedTerm) setTermId(linkedTerm);
-    setSelectedId(hidden ? null : s.section_id || target.searchParams.get("section"));
-    history.pushState({}, "", target.pathname + target.search);
-    setView(route());
-  }
-  useEffect(() => {
-    const listener = () => {
-      setView(route());
-      if (boot) return;
-      const url = new URL(location.href);
-      if (removeUnavailableTermLink(terms, url)) history.replaceState(history.state, "", url);
-      const linkedTerm = url.searchParams.get("term");
-      if (linkedTerm) setTermId(linkedTerm);
-      setSelectedId(url.searchParams.get("section"));
-    };
-    addEventListener("popstate", listener);
-    return () => removeEventListener("popstate", listener);
-  }, [boot, terms]);
-  async function loadTerms(knownUser: User | null = user, selected?: string) {
-    const list = await api<Term[]>(
-      knownUser?.role === "ADMIN" ? "/admin/terms" : "/terms",
-    );
-    const url = new URL(location.href);
-    if (removeUnavailableTermLink(list, url)) {
-      history.replaceState(history.state, "", url);
-      setSelectedId(null);
-    }
+
+  // 管理員可切換到剛建立的草稿學期。
+  async function loadTerms(knownUser: User | null, selected?: string) {
+    const list = await api<Term[]>(knownUser?.role === "ADMIN" ? "/admin/terms" : "/terms");
     setTerms(list);
-    setTermId((previous) => {
-      const wanted =
-        selected ||
-        previous ||
-        url.searchParams.get("term") ||
-        localStorage.getItem("course-term");
-      return (
-        list.find((t) => t.id === wanted)?.id ||
-        list.find((t) => t.code.startsWith("115-1"))?.id ||
-        list[0]?.id ||
-        ""
-      );
-    });
+    if (selected && list.some((entry) => entry.id === selected)) selectTerm(selected);
   }
+  // 第一次開啟網站：查目前登入者 → 載入學期、系所、學校、主題
   useEffect(() => {
     let active = true;
     (async () => {
@@ -201,6 +148,7 @@ export default function App() {
       active = false;
     };
   }, []);
+  // 查課篩選條件停止輸入 0.3 秒後才查詢（避免每打一個字就查一次）
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebounced(filters);
@@ -208,33 +156,22 @@ export default function App() {
     }, 300);
     return () => clearTimeout(timer);
   }, [filters]);
+  // 記住上次選的學期
   useEffect(() => {
     if (termId) localStorage.setItem("course-term", termId);
   }, [termId]);
+  // 切換學期時清空課程列表
   useLayoutEffect(() => {
     setCatalog(null);
     setPage(1);
   }, [termId]);
+  // 切換學期或帳號時清空個人選課資料。
   useLayoutEffect(() => {
-    setMessages([]);
-    setChatInput("");
-    setChatBusy(false);
     setApps([]);
     setTable(null);
     setConfirmation(null);
-    return () => {
-      chatRequest.current?.abort();
-      chatRequest.current = null;
-      chatKeys.current.clear();
-    };
   }, [termId, user?.id]);
-  useEffect(() => () => window.speechSynthesis?.cancel(), [view, termId, user?.id]);
-  useEffect(() => {
-    const list = transcript.current;
-    if (!list || !list.lastElementChild) return;
-    const last = list.lastElementChild.getBoundingClientRect();
-    list.scrollTop += last.top - list.getBoundingClientRect().top - 20;
-  }, [messages.length, chatBusy, view]);
+  // 載入學期的選課階段（初選 / 待分發 / 加退選…）
   useEffect(() => {
     if (!termId) return;
     let active = true;
@@ -251,11 +188,13 @@ export default function App() {
       active = false;
     };
   }, [termId, revision, admin]);
+  // 每 30 秒重新整理一次（名額與階段可能改變）
   useEffect(() => {
     if (view === "admin") return;
     const timer = setInterval(refresh, 30000);
     return () => clearInterval(timer);
   }, [view]);
+  // 課程查詢頁：依篩選條件與頁碼載入班別列表
   useEffect(() => {
     if (!termId || view !== "courses") return;
     const control = new AbortController();
@@ -286,6 +225,7 @@ export default function App() {
     view,
     admin,
   ]);
+  // 學生登入後：載入我的選課（初選登記）與我的課表
   useEffect(() => {
     if (!termId || !student) {
       setApps([]);
@@ -315,6 +255,7 @@ export default function App() {
       active = false;
     };
   }, [termId, user?.id, revision]);
+  // 換班別時清除上一次的資格檢查結果
   useLayoutEffect(() => {
     setCheck(null);
     setChecking(false);
@@ -322,13 +263,14 @@ export default function App() {
       eligibilityRequest.current?.abort();
       eligibilityRequest.current = null;
     };
-  }, [selectedId, termId, user?.id, revision]);
+  }, [sectionId, termId, user?.id, revision]);
+  // 開啟班別詳情：載入該班別的完整資料
   useLayoutEffect(() => {
     const control = new AbortController();
     setDetail(null);
     setDetailError("");
-    if (!selectedId || !termId) return;
-    api<Section>(`${admin ? "/admin" : ""}/terms/${termId}/sections/${selectedId}`, {
+    if (!sectionId || !termId) return;
+    api<Section>(`${admin ? "/admin" : ""}/terms/${termId}/sections/${sectionId}`, {
       signal: control.signal,
     })
       .then((value) => {
@@ -338,7 +280,8 @@ export default function App() {
         if (!control.signal.aborted) setDetailError(message(e));
       });
     return () => control.abort();
-  }, [selectedId, termId, user?.id, revision, admin]);
+  }, [sectionId, termId, user?.id, revision, admin]);
+  // 「檢查目前選課條件」按鈕：向後端查詢這個班別目前是否可以選。
   async function checkEligibility(sectionId: string) {
     if (eligibilityRequest.current) return;
     const control = new AbortController();
@@ -360,7 +303,9 @@ export default function App() {
       }
     }
   }
-  const mutate: Mutation = async (path, method, body) => {
+  // ★ 送出會修改資料的請求：防止重複點擊；加退選與寄課表會帶 Idempotency-Key，
+  // 連線失敗重試時沿用同一個 key，後端就不會重複處理。
+  async function mutate<T = void>(path: string, method: string, body?: unknown): Promise<T> {
     const idempotent = /^\/me\/terms\/[^/]+\/(?:enrollments(?:\/[^/]+)?|timetable\/email)$/.test(path);
     const signature = JSON.stringify([user?.id, method, path, idempotent ? body : null]);
     if (operations.current.has(signature))
@@ -374,7 +319,7 @@ export default function App() {
         pendingKeys.current.set(signature, key);
         headers = { "Idempotency-Key": key };
       }
-      const result = await api(path, {
+      const result = await api<T>(path, {
         method,
         headers,
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -389,12 +334,13 @@ export default function App() {
       operations.current.delete(signature);
       setBusy(operations.current.size > 0);
     }
-  };
+  }
+  // 登入表單送出。
   async function auth(e: FormEvent) {
     e.preventDefault();
     setLoginError("");
     try {
-      const who = await mutate("/auth/login", "POST", { login, password });
+      const who = await mutate<User>("/auth/login", "POST", { login, password });
       setUser(who);
       setLoginOpen(false);
       setPassword("");
@@ -405,6 +351,7 @@ export default function App() {
       setLoginError(message(e));
     }
   }
+  // 登出。
   async function logout() {
     try {
       await mutate("/auth/logout", "POST");
@@ -418,6 +365,7 @@ export default function App() {
       setToast(message(e));
     }
   }
+  // 「寄送課表」按鈕：請後端把課表寄到自己的信箱。
   async function emailTimetable() {
     try {
       await mutate(`/me/terms/${termId}/timetable/email`, "POST");
@@ -426,6 +374,7 @@ export default function App() {
       setToast(message(e));
     }
   }
+  // 決定班別旁要顯示哪個按鈕：登入、初選登記、取消登記、加選、退選（依角色與階段）。
   function sectionAction(s: Section, status?: "ENROLLED" | "PENDING") {
     if (!user)
       return (
@@ -490,6 +439,7 @@ export default function App() {
       </button>
     );
   }
+  // 確認對話框按下確定：依動作呼叫對應 API（登記 / 取消 / 加選 / 退選），成功後重新載入。
   async function commit() {
     if (!confirmation) return;
     const { section: s, action } = confirmation;
@@ -518,92 +468,12 @@ export default function App() {
       setToast(message(e));
     }
   }
-  function ask(text = chatInput, sectionId?: string, trackCode?: string) {
-    text = text.trim();
-    if (!text || chatRequest.current) return;
-    const track = trackCode ?? lastTrackCode;
-    const signature = JSON.stringify([text, sectionId, track]);
-    const key = chatKeys.current.get(signature) ?? newRequestKey();
-    void sendChat({ kind: "text", text, sectionId, trackCode: track, key, signature });
-  }
-
-  async function sendChat(attempt: ChatAttempt) {
-    if (chatRequest.current) return;
-    if (!student) {
-      setLoginOpen(true);
-      return;
-    }
-    const control = new AbortController();
-    chatRequest.current = control;
-    if (attempt.kind === "text") {
-      chatKeys.current.set(attempt.signature, attempt.key);
-      setChatInput("");
-    }
-    setMessages((m) => [
-      ...m.map((item) => item.retry?.key === attempt.key ? { ...item, retry: undefined } : item),
-      { role: "user", answer: attempt.kind === "text" ? attempt.text : "語音提問" },
-    ]);
-    setChatBusy(true);
-    try {
-      const form = new FormData();
-      if (attempt.kind === "voice") {
-        form.append("audio", attempt.audio, "recording");
-        if (termId) form.append("term_id", termId);
-        if (attempt.trackCode) form.append("track_code", attempt.trackCode);
-      }
-      const result = await api<ChatResponse>(attempt.kind === "voice" ? "/chat/voice" : "/chat", {
-        method: "POST",
-        signal: control.signal,
-        headers: { "Idempotency-Key": attempt.key },
-        body: attempt.kind === "voice" ? form : JSON.stringify({
-          message: attempt.text, term_id: termId || undefined, section_id: attempt.sectionId, track_code: attempt.trackCode,
-        }),
-      });
-      if (!control.signal.aborted) {
-        if (attempt.kind === "text") chatKeys.current.delete(attempt.signature);
-        setMessages((m) => [...m, { role: "assistant", ...result,
-          prompt: attempt.kind === "text" ? attempt.text : result.transcript }]);
-        if (result.action) refresh();
-      }
-    } catch (e) {
-      if (control.signal.aborted) return;
-      const details = e instanceof ApiError ? e.details : undefined;
-      const retry = e instanceof ApiError && (e.status === 0 || e.status === 408 || e.status >= 500);
-      if (attempt.kind === "text" && !retry) chatKeys.current.delete(attempt.signature);
-      setMessages((m) => [
-        ...m,
-        {
-          role: "assistant",
-          answer: e instanceof ApiError && e.status === 413 && attempt.kind === "voice"
-            ? (e.code === "VOICE_TOO_LONG" ? e.message : "每段音訊最多 5 MiB，請縮短後重試。") : message(e),
-          mode: retry ? "unavailable" : "error",
-          sources: details?.sources,
-          registration: details?.registration,
-          transcript: details?.transcript,
-          agent: details?.agent,
-          retry: retry ? attempt : undefined,
-        },
-      ]);
-    } finally {
-      if (chatRequest.current === control) {
-        chatRequest.current = null;
-        setChatBusy(false);
-      }
-    }
-  }
-  function speak(reply: ChatMessage) {
-    const text = [reply.answer, ...(reply.choices ?? []).map(
-      (item) => `${item.school_name} ${item.department_name} ${item.title} ${item.section_no} 班，剩餘 ${item.remaining} 席`,
-    )].join(" ");
-    const speech = new SpeechSynthesisUtterance(text);
-    speech.lang = "zh-TW";
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(speech);
-  }
+  // 課表要顯示的班別：已選上（ENROLLED）+ 待分發（PENDING）。
   const schedule = [
     ...(table?.items ?? []).map((section) => ({ section, status: "ENROLLED" as const })),
     ...(table?.pending_items ?? []).map((section) => ({ section, status: "PENDING" as const })),
   ];
+  // 未以學生登入時，個人頁面改顯示「請先登入」。
   const privateGate = !student ? (
     <div className="state">
       <h3>
@@ -615,6 +485,7 @@ export default function App() {
       </button>
     </div>
   ) : null;
+  // ── 畫面：側邊欄 + 頂端列 + 目前頁面 + 對話框 ──
   return (
     <div className="shell">
       <Sidebar navItems={navItems} view={view} navigate={navigate} apps={apps} />
@@ -623,8 +494,7 @@ export default function App() {
           viewLabel={viewLabel}
           terms={terms}
           termId={termId}
-          setTermId={setTermId}
-          setSelectedId={setSelectedId}
+          onSelectTerm={selectTerm}
           term={term}
           boot={boot}
           user={user}
@@ -691,7 +561,7 @@ export default function App() {
                 loading={loading}
                 error={error}
                 refresh={refresh}
-                setSelectedId={setSelectedId}
+                onOpenSection={openSection}
                 sectionAction={sectionAction}
                 page={page}
                 setPage={setPage}
@@ -704,7 +574,7 @@ export default function App() {
                 personalLoading={personalLoading}
                 personalError={personalError}
                 apps={apps}
-                setSelectedId={setSelectedId}
+                onOpenSection={openSection}
                 table={table}
                 sectionAction={sectionAction}
               />
@@ -719,33 +589,23 @@ export default function App() {
                 busy={busy}
                 emailTimetable={emailTimetable}
                 schedule={schedule}
-                setSelectedId={setSelectedId}
+                onOpenSection={openSection}
                 sectionAction={sectionAction}
               />
             )}
             <ChatPage
-              view={view}
-              transcript={transcript}
-              messages={messages}
-              chatBusy={chatBusy}
-              ask={ask}
-              setSelectedId={setSelectedId}
-              busy={busy}
-              personalLoading={personalLoading}
-              personalError={personalError}
-              reg={reg}
-              setConfirmation={setConfirmation}
-              refresh={refresh}
-              navigate={navigate}
-              openSource={openSource}
-              speak={speak}
-              setChatInput={setChatInput}
-              sendChat={sendChat}
-              chatInput={chatInput}
-              student={student}
-              user={user}
+              key={JSON.stringify([termId, user?.id])}
+              active={view === "chat"}
+              canChat={student}
               termId={termId}
-              lastTrackCode={lastTrackCode}
+              registration={reg}
+              canRegister={!busy && !personalLoading && !personalError}
+              onOpenSection={openSection}
+              onOpenSource={openChatSource}
+              onConfirmRegistration={setConfirmation}
+              onRegistrationChange={refresh}
+              onViewRegistration={(phase) => navigate(phase === "INITIAL" ? "applications" : "timetable")}
+              onRequestLogin={() => setLoginOpen(true)}
             />
             {view === "rules" && <RulesPage />}
             {view === "teaching" &&
@@ -765,7 +625,7 @@ export default function App() {
                   busy={busy}
                   revision={revision}
                   onRefresh={refresh}
-                  onSelect={async (id) => {
+                  onReloadTerms={async (id) => {
                     await loadTerms(user, id);
                     refresh();
                   }}
@@ -808,10 +668,10 @@ export default function App() {
           busy={busy}
         />
       )}
-      {selectedId && termId && (
+      {sectionId && termId && (
         <SectionDialog
           detail={detail}
-          setSelectedId={setSelectedId}
+          onClose={closeSection}
           detailError={detailError}
           refresh={refresh}
           student={student}

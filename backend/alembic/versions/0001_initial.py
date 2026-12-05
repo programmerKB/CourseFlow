@@ -1,4 +1,6 @@
 """Immutable initial PostgreSQL schema, indexes, catalog views and access grants."""
+# 【Migration 0001】初版資料庫：所有核心資料表、索引、公開課程 View 與各帳號權限（實際 DDL 在 0001_schema.sql）。
+
 from pathlib import Path
 from alembic import context, op
 revision = '0001'

@@ -1,3 +1,7 @@
+# 【檔案用途】登入與權限。
+# 【對應老師需求】T-12 學生與教師權限分開（student_user / instructor_user / admin_user）。
+# 【做法】密碼以 Argon2id 雜湊；登入後發給隨機 Session，存在 HttpOnly Cookie（JavaScript 讀不到），登出即撤銷。
+
 import hashlib
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -15,16 +19,19 @@ hasher = PasswordHasher()
 COOKIE_NAME = 'course_session'
 
 
+# 用 Argon2id 計算密碼雜湊（資料庫不存明碼）。
 def hash_password(password):
     return hasher.hash(password)
 
 
+# 目前使用者的基本資料（帳號、角色、姓名、學生 / 教師 ID）。
 def user_dict(user, student=None, instructor=None):
     return {'id': user.id, 'login': user.login, 'role': user.role,
             'display_name': user.display_name, 'student_id': student.id if student else None,
             'instructor_id': instructor.id if instructor else None}
 
 
+# 依角色只讀取自己的身分資料：學生讀學生表、教師讀教師表。
 def linked_identity(db, user):
     """Each role reads only its own profile: a student row or an instructor row."""
     from .models import Student, Instructor
@@ -33,6 +40,7 @@ def linked_identity(db, user):
     return user_dict(user, student, instructor)
 
 
+# 驗證帳號密碼，成功就建立新的 Session 並回傳 token。
 def login(db, login_name, password):
     from .models import User, AuthSession
     user = db.scalar(select(User).where(User.login == login_name.strip().lower(), User.is_active.is_(True)))
@@ -48,6 +56,7 @@ def login(db, login_name, password):
     return token, linked_identity(db, user)
 
 
+# 從 Cookie 找出目前登入的使用者；沒登入或 Session 過期回 401。
 def current_user(request: Request):
     from .models import User, AuthSession
     token = request.cookies.get(COOKIE_NAME)
@@ -63,18 +72,21 @@ def current_user(request: Request):
         return linked_identity(db, user)
 
 
+# 權限檢查：限學生使用，否則回 403。
 def student_user(user=Depends(current_user)):
     if user['role'] != 'STUDENT' or not user['student_id']:
         raise DomainError(403, 'STUDENT_REQUIRED', '此操作限學生使用。')
     return user
 
 
+# 權限檢查：限授課教師使用，否則回 403。
 def instructor_user(user=Depends(current_user)):
     if user['role'] != 'INSTRUCTOR' or not user['instructor_id']:
         raise DomainError(403, 'INSTRUCTOR_REQUIRED', '此操作限授課教師使用。')
     return user
 
 
+# 權限檢查：限教務管理員使用，否則回 403。
 def admin_user(user=Depends(current_user)):
     if user['role'] != 'ADMIN':
         raise DomainError(403, 'ADMIN_REQUIRED', '此操作限教務管理員使用。')

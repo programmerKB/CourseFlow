@@ -5,17 +5,17 @@ flowchart LR
     React[React + TypeScript] -->|同源 /api/v1| API[FastAPI]
     API --> Auth[Argon2id + 可撤銷 Session]
     API --> Rules[共同選課交易服務]
-    API --> Graph[LangGraph 意圖分流]
+    API --> Chat[文字與語音對話入口]
     API --> Voice[FFmpeg 及本機 faster-whisper 轉寫]
-    API --> Command[單門加選指令辨識]
-    API --> English[英文 LangGraph：understand → decide → 工具]
-    English --> Llama[Llama 3.2 3B 結構化意圖]
+    Chat --> Command[中文單門加退選指令]
+    Chat --> English[英文 LangGraph：understand → decide → 工具]
+    Chat --> Graph[共用查詢 LangGraph：intent → read_tools]
+    English --> Llama[Llama 3.2 3B]
     English -->|add_course / drop_course| Rules
     English --> Public
     API --> Teaching[教師名單與成績服務]
     Teaching --> PG
-    Voice --> Command
-    Voice --> Graph
+    Voice --> Chat
     Command --> Rules
     Graph --> Plan[Llama 3.2 3B 查詢計畫 + 欄位核對]
     Plan --> Llama
@@ -34,6 +34,30 @@ flowchart LR
     Worker -.->|GMAIL_TRANSPORT=smtp| GmailSMTP[Gmail SMTP 應用程式密碼]
     Worker -.->|SMTP_HOST=mailpit| Mailpit[本機 Mailpit 預覽]
 ```
+
+## Agent、框架與資料庫的分工
+
+FastAPI 驗證登入身分並提供文字、語音和正式選課入口。選課 Agent 依學生的輸入及本學期狀態查詢、推薦或執行允許的操作。LangGraph 定義英文加退選和共用查詢的節點與執行順序。Llama 3.2 3B 提供結構化意圖或查詢計畫，後端核對模型輸出與原句後才會呼叫指定工具。
+
+查詢工具受登入身分與公開課庫權限限制。寫入工具呼叫與網頁共用的選課交易，由應用程式檢查資格並讀寫 PostgreSQL。正式加選確認事件在交易中建立，由通知 Worker 於提交後處理。
+
+## 圖中元件對應的程式（v3.4.0）
+
+| 圖中元件 | 程式位置（`backend/app/`） |
+|---|---|
+| FastAPI、同源檢查 | `main.py`、`api/`（`middleware.py` 同源檢查與錯誤格式） |
+| Argon2id + 可撤銷 Session | `core/auth.py` |
+| 共同選課交易服務 | `services/registration.py`（`add_enrollment`、`drop_enrollment`、`allocate`） |
+| 共用資格規則與課庫查詢 | `services/admission.py`（`evaluate_admission`）、`services/catalog.py` |
+| 對話分流、共用查詢 LangGraph 與欄位核對 | `api/chat.py`、`agent/chat.py` |
+| 英文 LangGraph | `agent/english_agent.py` |
+| 中文單門加退選指令辨識 | `agent/chat_enrollment.py` |
+| 研究推薦與試排 | `agent/recommendation.py`、`agent/roadmap.py` |
+| FFmpeg 及 faster-whisper | `agent/voice.py` |
+| Llama 3.2 3B | `llm/llama.py` |
+| 教師名單與成績服務 | `services/instructor.py` |
+| 通知 Outbox、Worker、Gmail API | `core/models.py`（`NotificationOutbox`）、`worker.py`、`services/gmail.py` |
+| PostgreSQL schema 與約束 | `core/models.py`、`backend/alembic/versions/` |
 
 ```mermaid
 erDiagram
@@ -97,7 +121,7 @@ erDiagram
 
 ## 助理與通知
 
-中文查詢計畫與英文意圖使用同一個本機 Llama 3.2 3B 端點，系統不呼叫雲端模型。模型只接收去識別化問題與公開研究方向名稱，回傳的計畫逐欄與學生原句核對：原句沒有的系所、學校、星期、門數與時段一律刪除，工具名稱須在允許清單內。LangGraph 將核對過的計畫交給固定的後端工具，回應與日誌附模型伺服器回報的 token 數與耗時。公開 SQL 採參數綁定、列舉排序、最多 20 筆與 2 秒 statement timeout。推薦以直接主題、關聯主題、文字命中分別計 6、3、1 分。試排由後端逐班依規則選取。草案最多五班，於建立後 15 分鐘或窗口截止時失效。助理試排後，必須由已登入學生呼叫確認 API 才會提交選課。
+共用查詢計畫與英文加退選意圖使用同一個本機 Llama 3.2 3B 端點。模型輸入使用去識別化問題與公開研究方向名稱。後端逐欄核對回傳計畫中的系所、學校、星期、門數與時段，並檢查工具名稱。LangGraph 將核對過的計畫交給固定工具。呼叫模型時，回應與日誌附模型伺服器回報的 token 數與耗時。公開 SQL 採參數綁定、列舉排序、最多 20 筆與 2 秒 statement timeout。推薦以直接主題、關聯主題、文字命中分別計 6、3、1 分。試排由後端逐班依規則選取。草案最多五班，於建立後 15 分鐘或窗口截止時失效。學生經共用確認 API 送出，才會提交選課。
 
 明確單門加選指令由後端解析。指令須指定課名、課號或別名，並在選定學期辨識唯一班別或由學生明確選擇。操作來源以 `CHAT_TEXT` 或 `CHAT_VOICE` 記於選課稽核。相同學生學期的原請求可以用原鍵重送，成功回應與選課一起提交。文字與音訊以 SHA-256 納入指紋。
 
@@ -125,4 +149,4 @@ Gmail Worker 以 refresh token 換取 `gmail.send` access token，傳送 base64u
 
 `llama.chat_json(..., purpose=...)` 在模型回覆後取出 Ollama 的 `load_duration`、`prompt_eval_duration`、`eval_duration`、`prompt_eval_count`、`prompt_eval_cached_count`、`eval_count`，加上 API 實際等待時間。提示處理速度只以實際運算的 token（扣除 KV 快取）計算。成功時再查一次 `/api/ps`（2 秒逾時）取模型總佔用與 `size_vram`，兩者相減為系統 RAM；連同 API 程序的 VmRSS 以獨立交易寫入。查詢或寫入失敗只記錄錯誤類別，不影響學生的回覆，也不在選課交易內。`LLM_METRICS_ENABLED=false` 停止記錄。
 
-`llm_metrics.summarize` 依 Agent 分組計算平均、p50、p95、各階段耗時、快取命中率與 tokens/s；載入超過 500 ms 的呼叫另成「冷啟動」組。`memory_overview` 統計每項記憶體的取樣次數與最小、平均、峰值，容量取自 `LLM_HOST_VRAM_MB`、`LLM_HOST_RAM_MB`（Ollama 不回報硬體）與 `/proc/meminfo`。管理 API `GET /admin/llm-metrics`、`/admin/llm-metrics/export.csv`、`/admin/llm-metrics/charts/{latency|speed|memory}.svg` 共用這些函式；`perf_charts.py` 不依賴繪圖套件產生 SVG。`python -m app.llm_perf` 以同一套函式輸出 CSV、長條圖與 Markdown 報告。
+`llm_metrics.summarize` 依 Agent 分組計算平均、p50、p95、各階段耗時、快取命中率與 tokens/s；載入超過 500 ms 的呼叫另成「冷啟動」組。`memory_overview` 統計每項記憶體的取樣次數與最小、平均、峰值，容量取自 `LLM_HOST_VRAM_MB`、`LLM_HOST_RAM_MB`（Ollama 不回報硬體）與 `/proc/meminfo`。管理 API `GET /admin/llm-metrics`、`/admin/llm-metrics/export.csv`、`/admin/llm-metrics/charts/{latency|speed|memory}.svg` 共用這些函式；`perf_charts.py` 不依賴繪圖套件產生 SVG。`python -m app.cli.llm_perf` 以同一套函式輸出 CSV、長條圖與 Markdown 報告。

@@ -1,4 +1,6 @@
 """Add research tags and student-owned selection plans."""
+# 【Migration 0002】新增研究主題標籤與學生的試排草案（selection_plans）。
+
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects import postgresql

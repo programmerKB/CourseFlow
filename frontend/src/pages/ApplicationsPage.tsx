@@ -1,16 +1,18 @@
+// 【檔案用途】我的選課頁：初選登記（待分發）與分發結果（錄取 / 未錄取與原因）。
 /** My applications (我的選課): initial applications and their allocation results. */
-import type { Dispatch, ReactNode, SetStateAction } from "react";
+import type { ReactNode } from "react";
 import { dateTime, type Application, type Timetable } from "../api";
 import { Badge, State } from "../components/common";
 import type { SectionAction } from "../shared";
 
+// 列出初選登記，待分發的可以取消。
 export default function ApplicationsPage({
   refresh,
   privateGate,
   personalLoading,
   personalError,
   apps,
-  setSelectedId,
+  onOpenSection,
   table,
   sectionAction,
 }: {
@@ -19,7 +21,7 @@ export default function ApplicationsPage({
   personalLoading: boolean;
   personalError: string;
   apps: Application[];
-  setSelectedId: Dispatch<SetStateAction<string | null>>;
+  onOpenSection: (id: string) => void;
   table: Timetable | null;
   sectionAction: SectionAction;
 }) {
@@ -57,7 +59,7 @@ export default function ApplicationsPage({
                     <td>
                       <button
                         className="course-title"
-                        onClick={() => setSelectedId(a.id)}
+                        onClick={() => onOpenSection(a.id)}
                       >
                         {a.title}
                       </button>
@@ -86,7 +88,7 @@ export default function ApplicationsPage({
                       ) : (
                         <button
                           className="small"
-                          onClick={() => setSelectedId(a.id)}
+                          onClick={() => onOpenSection(a.id)}
                         >
                           查看班別
                         </button>

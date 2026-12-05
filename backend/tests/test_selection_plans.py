@@ -1,4 +1,6 @@
 """Recommendation and atomic confirmation acceptance tests on PostgreSQL."""
+# 【測試內容】研究方向推薦與試排草案：確認時整批成功或整批回滾。
+
 from concurrent.futures import ThreadPoolExecutor
 from datetime import time, timedelta
 from decimal import Decimal
@@ -9,14 +11,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import ProgrammingError
 
-from app.assistant import chat
+from app.agent import chat
 from app.services import registration as reg
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.main import app
 from app.core.models import (AllocationRun, Application, AuditEvent, Enrollment, IdempotencyKey,
                         NotificationOutbox, Section, SectionMeeting, SelectionPlan, SelectionPlanItem, StudentTerm)
-from app.seed import seed_recommendation, uid
+from app.cli.seed import seed_recommendation, uid
 from conftest import FIXED, signin
 
 

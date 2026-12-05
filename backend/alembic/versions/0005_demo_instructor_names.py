@@ -1,4 +1,6 @@
 """Give existing demo instructors the same school-based labels as new seeds."""
+# 【Migration 0005】示範教師名稱改成依學校命名。
+
 from uuid import NAMESPACE_URL, uuid5
 
 from alembic import op

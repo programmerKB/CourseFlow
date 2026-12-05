@@ -25,7 +25,7 @@ usage() {
 選項：
   --scenario NAME   建立主學期的情境：add-drop / initial / awaiting / short
                     預設 add-drop：正式加退選已開放，可直接網頁與英文助理加退選。
-                    initial 展示初選登記；之後以 python -m app.manage open-add-drop 進入加退選。
+                    initial 展示初選登記；之後以 python -m app.cli.manage open-add-drop 進入加退選。
   --skip-seed       略過示範帳號與課程初始化，適合已有資料的部署。
   --no-build        使用既有映像檔，略過建置。
   --https           加開 HTTPS。讀取專案 .tls/server.crt 及 .tls/server.key。
@@ -217,7 +217,7 @@ fi
 stage='確認選課時段'
 initial_period_command=(sh -c '
 if [ -n "${INITIAL_START_AT:-}${INITIAL_END_AT:-}${ADD_DROP_START_AT:-}${ADD_DROP_END_AT:-}" ]; then
-  exec python -m app.configure_initial "$@"
+  exec python -m app.cli.configure_initial "$@"
 fi
 ' initial-period)
 initial_check=(--check)
@@ -241,7 +241,7 @@ wait_service api true
 
 if [[ "$seed_enabled" == true ]]; then
   stage='初始化示範資料'
-  "${compose[@]}" exec -T api python -m app.seed --scenario "$scenario"
+  "${compose[@]}" exec -T api python -m app.cli.seed --scenario "$scenario"
 fi
 
 stage='套用選課時段'
@@ -262,7 +262,7 @@ fi
 stage='檢查 Llama 模型服務'
 printf '\n檢查選課助理（中文查詢與英文加退選）的 Llama 模型服務（LLAMA_BASE_URL）…\n'
 # The model may run on another machine (for example Ollama on the Windows host), so a failure only warns.
-if ! "${compose[@]}" exec -T api python -m app.verify_llama --server-only; then
+if ! "${compose[@]}" exec -T api python -m app.cli.verify_llama --server-only; then
   printf '注意：選課助理目前連不到 Llama 模型服務，網頁加退選不受影響。\n' >&2
   printf '依上方提示修正 Windows 的 Ollama 或 .env 的 LLAMA_BASE_URL 後，執行 sudo ./deploy.sh --skip-seed --no-build。\n' >&2
 fi
@@ -271,9 +271,9 @@ stage='檢查 Gmail 寄信'
 printf '\n檢查通知信的 Gmail 寄信設定…\n'
 # A missing or wrong credential only warns: registration keeps working and the outbox records the
 # failure, which retry-failed can resend later.
-if ! "${compose[@]}" exec -T api python -m app.manage verify-email; then
+if ! "${compose[@]}" exec -T api python -m app.cli.manage verify-email; then
   printf '注意：Gmail 目前無法寄信，通知信會記為失敗或只寄到 Mailpit 預覽信箱。\n' >&2
-  printf '依上方提示與 README「Gmail API 寄信設定」修正 .env，執行 sudo ./deploy.sh --skip-seed --no-build，再執行 sudo docker compose exec api python -m app.manage retry-failed 重寄。\n' >&2
+  printf '依上方提示與 README「Gmail API 寄信設定」修正 .env，執行 sudo ./deploy.sh --skip-seed --no-build，再執行 sudo docker compose exec api python -m app.cli.manage retry-failed 重寄。\n' >&2
 fi
 
 stage='部署結果'

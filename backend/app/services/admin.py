@@ -1,4 +1,7 @@
 """Administrator services: term drafts, registration periods, sections and catalog publishing."""
+# 【檔案用途】教務管理：建立學期、設定選課時段、新增 / 修改班別、公開課表。
+# 【呼叫者】api/admin.py（限 ADMIN 角色）
+
 from datetime import date, datetime, time
 from decimal import Decimal
 from pydantic import Field, model_validator
@@ -7,15 +10,18 @@ from ..core.models import (Term, RegistrationPeriod, Section, SectionMeeting, Se
                            Instructor, Enrollment)
 from ..core.errors import DomainError
 from ..core.schemas import UUIDStr, StrictModel
-from .registration import get_term, get_section, now, audit, section_dict
+from .catalog import get_section, get_term, section_dict, term_dict
+from .registration import audit, now
 
 
+# 建立學期的輸入：代碼、起訖日。
 class TermInput(StrictModel):
     code: str = Field(min_length=1, max_length=64)
     start_date: date
     end_date: date
     allocation_seed: str = Field(min_length=1, max_length=200)
 
+    # 開始日不能晚於結束日。
     @model_validator(mode='after')
     def dates(self):
         if self.start_date > self.end_date:
@@ -23,11 +29,13 @@ class TermInput(StrictModel):
         return self
 
 
+# 一個選課時段（INITIAL 或 ADD_DROP）的起訖時間。
 class Period(StrictModel):
     kind: str = Field(pattern='^(INITIAL|ADD_DROP)$')
     starts_at: datetime
     ends_at: datetime
 
+    # 時間必須含時區，且開始早於結束。
     @model_validator(mode='after')
     def times(self):
         if self.starts_at.tzinfo is None or self.ends_at.tzinfo is None:
@@ -37,10 +45,12 @@ class Period(StrictModel):
         return self
 
 
+# 一次設定兩個時段（初選 + 加退選）。
 class PeriodsInput(StrictModel):
     periods: list[Period] = Field(min_length=2, max_length=2)
     allocation_seed: str | None = Field(default=None, min_length=1, max_length=200)
 
+    # 兩個時段都要有，且初選必須在加退選之前結束。
     @model_validator(mode='after')
     def ordered(self):
         p = {x.kind: x for x in self.periods}
@@ -49,12 +59,14 @@ class PeriodsInput(StrictModel):
         return self
 
 
+# 一個上課時段（星期、開始、結束）。
 class Meeting(StrictModel):
     weekday: int = Field(ge=1, le=7)
     start_time: time
     end_time: time
     room: str = Field(default='', max_length=255)
 
+    # 上課開始時間必須早於結束時間。
     @model_validator(mode='after')
     def ordered(self):
         if self.start_time.tzinfo or self.end_time.tzinfo or self.start_time >= self.end_time:
@@ -62,6 +74,7 @@ class Meeting(StrictModel):
         return self
 
 
+# 新增班別的輸入。
 class SectionInput(StrictModel):
     course_id: UUIDStr
     section_no: str = Field(min_length=1, max_length=32)
@@ -73,6 +86,7 @@ class SectionInput(StrictModel):
     prerequisite_course_ids: list[UUIDStr] = Field(default_factory=list, max_length=30)
 
 
+# 修改班別的輸入（只帶要改的欄位）。
 class SectionPatch(StrictModel):
     course_id: UUIDStr | None = None
     section_no: str | None = Field(default=None, min_length=1, max_length=32)
@@ -84,6 +98,7 @@ class SectionPatch(StrictModel):
     prerequisite_course_ids: list[UUIDStr] | None = Field(default=None, max_length=30)
 
 
+# 檢查班別資料：課程與教師存在、先修不能是自己、同班上課時段不重疊、班別序號不重複。
 def validate_section(db, data):
     if not db.get(Course, data['course_id']) or not db.get(Instructor, data['instructor_id']):
         raise DomainError(422, 'INVALID_CATALOG_REFERENCE', '課程或教師不存在。')
@@ -102,11 +117,7 @@ def validate_section(db, data):
         raise DomainError(409, 'SECTION_EXISTS', '此課程班別序號已存在。')
 
 
-def term_dict(t):
-    return {'id': t.id, 'code': t.code, 'start_date': t.start_date, 'end_date': t.end_date,
-            'catalog_published_at': t.catalog_published_at, 'allocation_seed': t.allocation_seed}
-
-
+# 建立新學期（草稿）。
 def create_term(db, data, actor):
     if db.scalar(select(Term.id).where(Term.code == data.code)):
         raise DomainError(409, 'TERM_EXISTS', '學期代碼已存在。')
@@ -117,6 +128,7 @@ def create_term(db, data, actor):
     return term_dict(t)
 
 
+# 設定初選與加退選時段（學期公開後不能再改）。
 def set_periods(db, term_id, data, actor):
     t = get_term(db, term_id, 'update', public=False)
     if t.catalog_published_at:
@@ -133,6 +145,7 @@ def set_periods(db, term_id, data, actor):
     return {'periods': [x.model_dump() for x in data.periods]}
 
 
+# 新增或修改班別（含上課時段、先修、名額）。
 def save_section(db, term_id, data, actor, section_id=None):
     term = get_term(db, term_id, 'update', public=False)
     section = get_section(db, term_id, section_id, True) if section_id else None
@@ -175,6 +188,7 @@ def save_section(db, term_id, data, actor, section_id=None):
     return section_dict(db, section)
 
 
+# 公開學期課表：之後學生才看得到、才能選課。
 def publish(db, term_id, actor):
     term = get_term(db, term_id, 'update', public=False)
     if term.catalog_published_at:

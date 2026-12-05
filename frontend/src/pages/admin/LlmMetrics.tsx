@@ -1,6 +1,8 @@
+// 【檔案用途】管理頁的「LLM 推論效能」：每個 Agent 的耗時、tokens/s、RAM / VRAM、長條圖、最近推論與 CSV 下載。
 import { useEffect, useState } from "react";
 import { api, dateTime } from "../../api";
 
+// 一個 Agent 的統計摘要。
 type Summary = {
   group: string;
   label: string;
@@ -21,6 +23,7 @@ type Summary = {
   mean_output_tps: number | null;
 };
 
+// 一次推論紀錄。
 type Call = {
   occurred_at: string;
   purpose: string;
@@ -35,8 +38,10 @@ type Call = {
   ram_bytes: number | null;
 };
 
+// 記憶體取樣統計（MB）。
 type MemoryStats = { samples: number; min_mb: number; mean_mb: number; peak_mb: number };
 
+// GET /admin/llm-metrics 的回應。
 type Metrics = {
   enabled: boolean;
   days: number;
@@ -53,30 +58,37 @@ type Metrics = {
   recent: Call[];
 };
 
+// Agent 用途代碼 → 中文。
 const PURPOSE: Record<string, string> = {
   english_intent: "英文加退選",
   course_plan: "中文查詢計畫",
 };
+// 三張長條圖與說明。
 const CHARTS = [
   ["latency", "平均耗時拆解長條圖：模型載入、提示處理、生成輸出與其他"],
   ["speed", "推論速度長條圖：生成速度，以及提示處理速度或提示詞快取命中率"],
   ["memory", "記憶體長條圖：GPU VRAM、系統 RAM 與 API 程序的峰值用量對照最大容量"],
 ] as const;
 
+// 數字格式（沒有值顯示 —）。
 const num = (value: number | null | undefined, digits = 0) =>
   value == null ? "—" : value.toLocaleString("zh-TW", { maximumFractionDigits: digits, minimumFractionDigits: digits });
+// MB 數字格式。
 const mb = (bytes: number | null) => (bytes == null ? "—" : num(bytes / 1048576));
+// 用量占容量的百分比。
 const share = (value: number, limit: number) => {
   const pct = (100 * value) / limit;
   return pct > 0 && pct < 1 ? "<1%" : `${Math.round(pct)}%`;
 };
 
+// 取樣說明文字。
 function sampleText(stats: MemoryStats) {
   return stats.min_mb === stats.peak_mb
     ? `${stats.samples} 次取樣皆相同`
     : `${stats.samples} 次取樣：最小 ${num(stats.min_mb)} · 平均 ${num(stats.mean_mb)} MB`;
 }
 
+// 記憶體卡片：峰值、平均與容量。
 function MemoryTile({
   title,
   stats,
@@ -106,6 +118,7 @@ function MemoryTile({
   );
 }
 
+// 效能統計區塊本體（可切換統計天數）。
 export default function LlmMetrics({ revision }: { revision: number }) {
   const [days, setDays] = useState(7),
     [data, setData] = useState<Metrics | null>(null),
@@ -279,7 +292,7 @@ export default function LlmMetrics({ revision }: { revision: number }) {
           )}
           <p className="metric-note">
             CSV 為逐次紀錄；完整報表（CSV、長條圖、Markdown）可在 API 容器執行{" "}
-            <code>python -m app.llm_perf export</code>，固定題目的基準測試為 <code>python -m app.llm_perf benchmark</code>。
+            <code>python -m app.cli.llm_perf export</code>，固定題目的基準測試為 <code>python -m app.cli.llm_perf benchmark</code>。
           </p>
         </>
       )}

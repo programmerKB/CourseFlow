@@ -1,8 +1,10 @@
+// 【檔案用途】送出前的確認對話框：初選登記、取消登記、加選、退選前再確認一次。
 /** Confirmation dialog before an initial application, cancellation, add or drop is submitted. */
 import type { Dispatch, SetStateAction } from "react";
 import type { Confirmation } from "../shared";
 import { Meetings, Modal } from "./common";
 
+// 顯示班別、學分與動作說明，按「確定」才送出。
 export default function ConfirmDialog({
   confirmation,
   busy,

@@ -26,7 +26,7 @@ x-backend: &backend
     LLAMA_MODEL: ${LLAMA_MODEL:-llama3.2:3b}
     LLAMA_API_KEY: ${LLAMA_API_KEY:-}
     LLAMA_TIMEOUT_SECONDS: ${LLAMA_TIMEOUT_SECONDS:-45}
-    # Agent inference statistics (latency, tokens/s, RAM/VRAM) for the admin page and app.llm_perf.
+    # Agent inference statistics (latency, tokens/s, RAM/VRAM) for the admin page and app.cli.llm_perf.
     LLM_METRICS_ENABLED: ${LLM_METRICS_ENABLED:-true}
     LLM_HOST_VRAM_MB: ${LLM_HOST_VRAM_MB:-0}
     LLM_HOST_RAM_MB: ${LLM_HOST_RAM_MB:-0}

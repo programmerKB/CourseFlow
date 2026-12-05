@@ -4,6 +4,9 @@ The English agent uses the deterministic CHAT_STUB intent parser here; the same 
 guards, tools and transactions run as with Llama 3.2 3B. Real-model and real-Gmail runs
 are separate acceptance steps (see README).
 """
+# 【測試內容】老師規格驗收（AT-37–AT-45）：英文加退選 Agent、網頁與 Agent 規則一致、Gmail 確認信、
+#   教師名單與成績、權限分開、資料庫升級。對應老師需求 T-01–T-13。
+
 import base64
 import email
 import json
@@ -21,7 +24,7 @@ import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 
-from app.assistant import english_agent
+from app.agent import english_agent
 from app.services import gmail
 from app.llm import llama
 from app import worker
@@ -31,7 +34,7 @@ from app.core.config import settings
 from app.core.db import SessionLocal, engine
 from app.core.models import (Application, AuditEvent, Enrollment, Grade, IdempotencyKey, Instructor, NotificationOutbox,
                         StudentTerm, User)
-from app.seed import FIFTEEN_CREDIT_DEMO, seed, uid
+from app.cli.seed import FIFTEEN_CREDIT_DEMO, seed, uid
 from conftest import FIXED, signin
 
 MAIN = uid('term/main')
@@ -320,12 +323,16 @@ def test_english_agent_calls_llama_over_http_and_follows_its_output(client, monk
         assert rejected['details']['agent']['llm']['server_model'] == 'llama3.2:3b'
         assert active_sections('student01') == {sec('CS101')} and len(fake.requests) == 5
 
-        # Stub mode sends nothing to the model server and says so.
+        # Stub mode sends nothing to the model server and says so. A registration question reaches the
+        # English agent; a read-only question uses the shared query planner and still answers in English.
         monkeypatch.setattr(settings, 'chat_stub', True)
-        stubbed = chat(client, 'Show my timetable.').json()
+        stubbed = chat(client, 'Can I add CS201 section A?').json()
         assert stubbed['agent']['model'] == 'stub (CHAT_STUB)' and stubbed['agent']['llm']['stub'] is True
         assert stubbed['agent']['tools'][0] == 'stub.parse_intent'
-        assert len(fake.requests) == 5
+        timetable = chat(client, 'Show my timetable.').json()
+        assert timetable['language'] == 'en' and timetable['agent']['tools'][0] == 'stub.plan_query'
+        assert 'CS101' in timetable['answer']
+        assert active_sections('student01') == {sec('CS101')} and len(fake.requests) == 5
     finally:
         fake.close()
 
@@ -395,6 +402,20 @@ def test_english_read_tools_use_the_shared_database(client):
     status = chat(client, 'When does add/drop close?').json()
     assert status['registration']['phase'] == 'ADD_DROP'
     assert '18 credits' in chat(client, 'What is the credit limit rule?').json()['answer']
+
+
+def test_partial_course_names_need_a_choice_in_both_languages(client):
+    """v3.4.0 review fix: a partial course name lists the section first in English and Chinese alike."""
+    signin(client)
+    assert web_add(client, sec('CS101')).status_code == 201
+    english = chat(client, 'Please drop program.').json()
+    assert english['mode'] == 'clarify' and [c['section_id'] for c in english['choices']] == [sec('CS101')]
+    chinese = chat(client, '我要退選程式').json()
+    assert chinese['mode'] == 'clarify' and [c['section_id'] for c in chinese['choices']] == [sec('CS101')]
+    assert active_sections('student01') == {sec('CS101')}
+    picked = chat(client, 'Please drop program.', section_id=sec('CS101')).json()
+    assert picked['mode'] == 'drop_course' and picked['action']['status'] == 'DROPPED'
+    assert active_sections('student01') == set()
 
 
 # ---- Llama client wire formats -----------------------------------------------------------------
@@ -622,7 +643,7 @@ def test_every_email_type_is_sent_with_the_gmail_api(client, monkeypatch):
 
 
 def test_failed_emails_can_be_requeued_after_gmail_is_configured(client, monkeypatch, capsys):
-    from app import manage
+    from app.cli import manage
     signin(client)
     notification_id = web_add(client, sec('CS101')).json()['notification_id']
     monkeypatch.setattr(settings, 'gmail_transport', 'api')
@@ -818,7 +839,7 @@ def test_at45_web_assistant_and_roster_share_the_same_rows(client):
     assert [r['enrollment_id'] for r in roster] == [web['enrollment']['id']]
     signin(client)
     assert web_drop(client, sec('CS101')).status_code == 204
-    assert 'none' in chat(client, 'Show my timetable.').json()['answer']
+    assert 'no enrolled courses this term' in chat(client, 'Show my timetable.').json()['answer']
 
 
 def test_teacher_demo_seed_links_instructors_and_gives_student05_fifteen_credits(client):

@@ -1,4 +1,6 @@
 """Add source-aware university catalogs and exact course aliases."""
+# 【Migration 0003】新增三校課庫的來源資訊與課程別名。
+
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import UUID

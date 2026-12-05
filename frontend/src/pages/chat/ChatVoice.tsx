@@ -1,8 +1,13 @@
+// 【檔案用途】語音輸入：用瀏覽器錄音（最長 20 秒、5 MB）或選擇音檔，再交給選課助理送到 /chat/voice。
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
+// 錄音最長秒數。
 const MAX_SECONDS = 20;
+// 音檔大小上限。
 const MAX_BYTES = 5 * 1024 * 1024;
+// 依序嘗試的錄音格式（不同瀏覽器支援不同）。
 const FORMATS = ["audio/webm;codecs=opus", "audio/mp4;codecs=mp4a.40.2", "audio/mp4", "audio/ogg;codecs=opus"];
+// 副檔名 → 音檔格式。
 const FILE_TYPES: Record<string, string> = {
   webm: "audio/webm",
   m4a: "audio/mp4",
@@ -13,6 +18,7 @@ const FILE_TYPES: Record<string, string> = {
   mp3: "audio/mpeg",
 };
 
+// 進行中的錄音。
 type Recording = {
   recorder: MediaRecorder;
   stream: MediaStream;
@@ -24,10 +30,12 @@ type Recording = {
 
 type AudioClip = { audio: Blob; fileName?: string };
 
+// 關閉麥克風。
 function release(stream: MediaStream) {
   stream.getTracks().forEach((track) => track.stop());
 }
 
+// 錄音按鈕與狀態顯示。
 export default function ChatVoice({
   disabled,
   onSend,
@@ -46,6 +54,7 @@ export default function ChatVoice({
   const supported = window.isSecureContext && typeof navigator.mediaDevices?.getUserMedia === "function"
     && typeof window.MediaRecorder === "function";
 
+  // 停止錄音（send=true 時送出）。
   function stop(send: boolean) {
     const capture = active.current;
     if (!capture || capture.recorder.state === "inactive") return;
@@ -55,6 +64,7 @@ export default function ChatVoice({
     release(capture.stream);
   }
 
+  // 清除錄音狀態並關閉麥克風。
   function clearCapture() {
     permissionRequest.current++;
     const capture = active.current;
@@ -75,6 +85,7 @@ export default function ChatVoice({
     return () => window.clearInterval(clock);
   }, [recording]);
 
+  // 檢查音檔不是空的且不超過上限。
   function validateSize(blob: Blob) {
     if (!blob.size || blob.size > MAX_BYTES) {
       setError(blob.size ? "每段音訊最多 5 MiB，請縮短後重試。" : "音訊檔案是空的，請重新錄音或選擇其他檔案。");
@@ -83,6 +94,7 @@ export default function ChatVoice({
     return true;
   }
 
+  // 送出音檔。
   function submit(blob: Blob) {
     if (!validateSize(blob)) return;
     setClip(null);
@@ -90,6 +102,7 @@ export default function ChatVoice({
     onSend(blob);
   }
 
+  // 使用者選擇音檔上傳。
   function selectAudio(file?: File) {
     if (!file) return;
     setError("");
@@ -103,6 +116,7 @@ export default function ChatVoice({
     setClip({ audio: file.slice(0, file.size, mediaType), fileName: file.name });
   }
 
+  // 開始錄音：要求麥克風權限 → 選擇支援的格式 → 時間到自動停止。
   async function start() {
     setError("");
     if (!supported) return;
@@ -162,6 +176,7 @@ export default function ChatVoice({
     }
   }
 
+  // 取消錄音。
   function cancel() {
     clearCapture();
     setPending(false);
@@ -211,7 +226,7 @@ export default function ChatVoice({
           <button type="button" onClick={cancel}>{clip?.fileName ? "取消音檔" : "取消錄音"}</button>
         </>
       )}
-      <small>每段最多 20 秒、5 MiB。送出後在本系統伺服器以 Whisper 轉寫，錄音不會傳到外部服務。</small>
+      <small>支援中文與英文。每段最多 20 秒、5 MiB，以本機 Whisper 轉寫。</small>
       {error && <p className="error" role="alert">{error}</p>}
     </div>
   );

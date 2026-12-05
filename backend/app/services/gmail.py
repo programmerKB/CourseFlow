@@ -8,6 +8,11 @@ The worker exchanges the configured OAuth refresh token for an access token with
 with a base64url-encoded RFC 2822 message. Google's message ID is stored as delivery
 evidence. Only fixed error codes are stored; provider responses can contain private data.
 """
+# 【檔案用途】Gmail API 寄信（預設寄信方式）與選課確認信內容。
+# 【對應老師需求】T-03 選課成功後寄確認信（Email Service: Gmail API）。
+# 【流程】用 refresh token 換 access token → 組信件（MIME）→ 呼叫 users.messages.send → 保存 Gmail 訊息 ID。
+# 【呼叫者】worker.py（寄信）、cli/manage.py（verify-email 測試寄信）
+
 import base64
 import threading
 import time
@@ -30,7 +35,7 @@ TAIPEI = ZoneInfo('Asia/Taipei')
 PREVIEW_SENDER = 'CourseFlow 選課通知 <courseflow@example.test>'
 GMAIL_HINTS = {
     'GMAIL_NOT_CONFIGURED': '尚未設定 GMAIL_CLIENT_ID、GMAIL_CLIENT_SECRET、GMAIL_REFRESH_TOKEN、GMAIL_SENDER。'
-                            '設定後重建 api 與 worker，再執行 python -m app.manage retry-failed 重寄。',
+                            '設定後重建 api 與 worker，再執行 python -m app.cli.manage retry-failed 重寄。',
     'GMAIL_AUTH_FAILED': 'OAuth 用戶端或 refresh token 無效或已撤銷，請以 scripts/gmail-oauth.py 重新取得。',
     'GMAIL_API_DISABLED': '這個 OAuth 用戶端所屬的 Google Cloud 專案沒有啟用 Gmail API。到同一個專案的「API 和服務 → 程式庫」'
                           '啟用 Gmail API，等幾分鐘後執行 manage retry-failed 重寄。',
@@ -44,8 +49,10 @@ GMAIL_HINTS = {
 }
 
 
+# Gmail 寄送錯誤：permanent=True 的錯誤（設定、授權、被拒）不重試。
 class GmailError(Exception):
     """``permanent`` errors (configuration, authorization, rejected message) are not retried."""
+    # 記錄錯誤代碼與是否為永久錯誤。
     def __init__(self, code, *, permanent):
         self.code = code
         self.permanent = permanent
@@ -56,6 +63,7 @@ _token_lock = threading.Lock()
 _token_cache: dict = {}
 
 
+# 列出缺少或格式錯誤的 GMAIL_* 設定名稱（只回名稱，不回傳也不記錄設定值）。
 def setting_problems():
     """Names of missing or malformed GMAIL_* settings. Values are never returned or logged."""
     values = {'GMAIL_CLIENT_ID': settings.gmail_client_id.strip(),
@@ -78,6 +86,7 @@ def setting_problems():
     return missing, malformed
 
 
+# Outbox 存的是 UTC 時間，信件中顯示臺北時間。
 def taipei_time(value):
     """The outbox stores ISO timestamps in UTC; students read Taipei time everywhere else."""
     try:
@@ -89,6 +98,7 @@ def taipei_time(value):
     return moment.astimezone(TAIPEI).strftime('%Y/%m/%d %H:%M')
 
 
+# 寄件者地址（Gmail 只能用授權的帳號或別名寄信）。
 def sender():
     """Gmail only sends as the signed-in account (SMTP) or the authorized account/alias (API)."""
     if settings.gmail_transport == 'api':
@@ -96,6 +106,7 @@ def sender():
     return settings.smtp_from.strip() or settings.smtp_user.strip() or PREVIEW_SENDER
 
 
+# 組出選課確認信：課程、班別、時段、學分、總學分與上限。
 def build_confirmation(job):
     """Render one confirmation. ``job`` carries the outbox payload and recipient address."""
     p = job['payload']
@@ -123,6 +134,7 @@ def build_confirmation(job):
     return message
 
 
+# 信件轉成 Gmail API 要求的 base64url 字串。
 def encode(message):
     return base64.urlsafe_b64encode(message.as_bytes()).decode('ascii').rstrip('=')
 
@@ -137,6 +149,7 @@ GOOGLE_REASONS = {
 }
 
 
+# 讀出 Google API 錯誤回應中的錯誤原因代碼（忽略可能含個資的文字說明）。
 def google_reasons(response):
     """The machine-readable reasons in a Google API error body; the human message is ignored."""
     try:
@@ -150,6 +163,7 @@ def google_reasons(response):
     return [reason for reason in reasons if isinstance(reason, str)]
 
 
+# 依 HTTP 狀態碼與原因代碼，轉成固定的 GmailError（例如 GMAIL_API_DISABLED）。
 def _status_error(response, *, auth_step):
     status = response.status_code
     if not auth_step:
@@ -171,6 +185,7 @@ def _status_error(response, *, auth_step):
     return GmailError('GMAIL_REJECTED', permanent=True)
 
 
+# 用 refresh token 向 Google 換取 access token（有快取，過期前重複使用）。
 def access_token(client, *, force=False):
     if not settings.gmail_configured:
         raise GmailError('GMAIL_NOT_CONFIGURED', permanent=True)
@@ -200,6 +215,7 @@ def access_token(client, *, force=False):
         return token, scope
 
 
+# 呼叫 Gmail API users.messages.send 寄出信件，回傳 Gmail 訊息 ID（寄送憑證）。
 def send_message(message, *, transport=None):
     """Send through ``users.messages.send``; return Gmail's message ID."""
     with httpx.Client(timeout=10, transport=transport) as client:
@@ -227,6 +243,7 @@ def send_message(message, *, transport=None):
     raise GmailError('GMAIL_AUTH_FAILED', permanent=False)
 
 
+# 清除 access token 快取（測試與換設定時使用）。
 def clear_token_cache():
     with _token_lock:
         _token_cache.clear()

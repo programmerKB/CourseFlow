@@ -1,3 +1,4 @@
+// 【測試內容】v2 回歸：三校篩選與班別來源、同名選班、網路中斷重送、研究路徑後再試排。
 import { expect, test, type Page } from "@playwright/test";
 
 const universityTerm = "115-6 三校電資研究所示範";

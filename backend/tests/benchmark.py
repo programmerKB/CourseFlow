@@ -1,4 +1,6 @@
 """Opt-in 1,000-section / 20-client benchmark against a disposable *_test DB."""
+# 【檔案用途】選填的效能測試：1,000 個班別、20 個同時連線；結果寫到 docs/results/。
+
 import concurrent.futures
 import json
 import os
@@ -14,7 +16,7 @@ from sqlalchemy import select, func, text
 import httpx
 from app.core.db import SessionLocal
 from app.core.models import Section, SectionMeeting, Course
-from app.seed import seed, uid
+from app.cli.seed import seed, uid
 
 if not os.environ['DATABASE_URL'].rsplit('/',1)[-1].endswith('_test'):
     raise RuntimeError('Benchmark requires a disposable *_test database')
@@ -62,8 +64,8 @@ with SessionLocal() as db:
     for label,sql,params in queries:
         rows=db.execute(text('EXPLAIN (ANALYZE, BUFFERS) '+sql),params)
         explain.extend([label,sql,json.dumps(params,ensure_ascii=False),*list(rows.scalars()),''])
-out=Path(__file__).resolve().parents[2]/'docs'
-out.mkdir(exist_ok=True)
+out=Path(__file__).resolve().parents[2]/'docs'/'results'
+out.mkdir(parents=True, exist_ok=True)
 (out/'performance.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
 (out/'explain.txt').write_text('\n'.join(explain))
 print(json.dumps(report,ensure_ascii=False,indent=2))

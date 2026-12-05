@@ -1,3 +1,5 @@
+// 【檔案用途】我的授課頁（教師）：選授課班別 → 看學生名單 → 登錄 / 修改成績。
+// 【對應老師需求】T-06 查詢選課學生名單、T-07 新增 / 更新成績。
 import { useEffect, useState, type FormEvent } from "react";
 import {
   api,
@@ -10,8 +12,10 @@ import {
   type TeachingSection,
 } from "../api";
 
+// 成績格式：0–100，最多兩位小數。
 const SCORE = /^(?:100(?:\.0{1,2})?|\d{1,2}(?:\.\d{1,2})?)$/;
 
+// 檢查輸入的成績，不合法時回傳錯誤訊息。
 function scoreError(value: string) {
   const text = value.trim();
   if (!text) return "請輸入成績。";
@@ -19,12 +23,14 @@ function scoreError(value: string) {
   return "";
 }
 
+// 上課時間文字。
 function meetingText(section: TeachingSection) {
   return section.meetings.length
     ? section.meetings.map((m) => `週${DAYS[m.weekday]} ${short(m.start_time)}–${short(m.end_time)}`).join("、")
     : "上課時間待公告";
 }
 
+// 授課班別清單 + 名單表格；每列可輸入成績並儲存。
 export default function TeachingPage({
   termId,
   termCode,
@@ -85,6 +91,7 @@ export default function TeachingPage({
     };
   }, [termId, rosterSection, revision]);
 
+  // 儲存一位學生的成績（PUT …/grade）。
   async function save(event: FormEvent, enrollmentId: string) {
     event.preventDefault();
     if (!rosterSection || saving) return;

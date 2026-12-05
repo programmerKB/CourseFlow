@@ -1,3 +1,4 @@
+// 【測試內容】助理直接操作：加退選期間中文退選、初選期間登記與取消登記（多班時按一次送出）。
 import { test, expect, type Page } from "@playwright/test";
 
 // Requires the teacher demo seed: student05 holds CS201, CS301, EE101, EE301 and EE302 (15 credits)

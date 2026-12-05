@@ -26,5 +26,5 @@ SQL
 export DATABASE_URL=postgresql+psycopg://course_migrator@127.0.0.1:55432/courses
 (cd backend && ../.venv/bin/python -m alembic upgrade head)
 export DATABASE_URL=postgresql+psycopg://course_app:course_app@127.0.0.1:55432/courses
-PYTHONPATH=backend .venv/bin/python -m app.seed --scenario "${1:-add-drop}"
+PYTHONPATH=backend .venv/bin/python -m app.cli.seed --scenario "${1:-add-drop}"
 printf '\nSetup completed. Run scripts/run-local.sh\n'

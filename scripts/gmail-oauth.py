@@ -281,7 +281,7 @@ def main():
     if args.write_env:
         update_env_file(args.write_env, values)
         print('\nNext: sudo ./deploy.sh --skip-seed, then '
-              'sudo docker compose exec api python -m app.manage verify-email --send-to <your inbox>')
+              'sudo docker compose exec api python -m app.cli.manage verify-email --send-to <your inbox>')
         return
     print('\nAdd these lines to .env (do not commit them):\n')
     for key in ENV_KEYS:

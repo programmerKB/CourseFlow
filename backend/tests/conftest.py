@@ -1,4 +1,6 @@
 """Run only against an explicitly named disposable PostgreSQL *_test database."""
+# 【檔案用途】pytest 共用設定：確認只在 *_test 資料庫執行，並提供 client（測試用 API 用戶端）等共用工具。
+
 import os
 from pathlib import Path
 import subprocess
@@ -19,7 +21,7 @@ os.environ.update(PUBLIC_INITIAL_TERM_ID='', INITIAL_START_AT='', INITIAL_END_AT
 
 from app.core.db import engine, SessionLocal
 from app.main import app
-from app.seed import seed, uid
+from app.cli.seed import seed, uid
 from app.core.models import RegistrationPeriod
 from app.services import registration
 from fastapi.testclient import TestClient

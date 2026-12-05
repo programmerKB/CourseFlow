@@ -1,66 +1,72 @@
-/** Course assistant (選課助理): conversation, candidate sections, recommendations, text and voice input.
- *
- * The panel stays mounted (hidden on other pages) so the conversation survives page changes. */
-import type { Dispatch, RefObject, SetStateAction } from "react";
-import { PHASES, dateTime, newRequestKey, type Registration, type Source, type User } from "../../api";
+// 【檔案用途】選課助理頁：對話紀錄、候選班別、推薦卡片、文字與語音輸入。
+// 【對應老師需求】T-01 英文自然語言加退選（例如 "Please add CS101 section A."）。
+import { useEffect, useRef } from "react";
+import { PHASES, dateTime, type Plan, type Registration, type Source } from "../../api";
 import { Meetings } from "../../components/common";
-import type { ChatAttempt, ChatMessage, Confirmation, View } from "../../shared";
+import type { Confirmation } from "../../shared";
 import ChatVoice from "./ChatVoice";
 import RecommendationCard from "./RecommendationCard";
+import { useConversation, type ChatMessage } from "./useConversation";
 
+function isEnglishReply(reply: ChatMessage) {
+  return reply.language === "en" || (!reply.language && /^[a-z]{2,}\b/i.test(reply.answer.trim()));
+}
+
+// 頁面切換時保留對話，只有帳號或學期改變才重新建立對話。
 export default function ChatPage({
-  view,
-  transcript,
-  messages,
-  chatBusy,
-  ask,
-  setSelectedId,
-  busy,
-  personalLoading,
-  personalError,
-  reg,
-  setConfirmation,
-  refresh,
-  navigate,
-  openSource,
-  speak,
-  setChatInput,
-  sendChat,
-  chatInput,
-  student,
-  user,
+  active,
+  canChat,
   termId,
-  lastTrackCode,
+  registration,
+  canRegister,
+  onOpenSection,
+  onOpenSource,
+  onConfirmRegistration,
+  onRegistrationChange,
+  onViewRegistration,
+  onRequestLogin,
 }: {
-  view: View;
-  transcript: RefObject<HTMLDivElement | null>;
-  messages: ChatMessage[];
-  chatBusy: boolean;
-  ask: (text?: string, sectionId?: string, trackCode?: string) => void;
-  setSelectedId: Dispatch<SetStateAction<string | null>>;
-  busy: boolean;
-  personalLoading: boolean;
-  personalError: string;
-  reg: Registration | null;
-  setConfirmation: Dispatch<SetStateAction<Confirmation | null>>;
-  refresh: () => void;
-  navigate: (next: View) => void;
-  openSource: (s: Source) => void;
-  speak: (reply: ChatMessage) => void;
-  setChatInput: Dispatch<SetStateAction<string>>;
-  sendChat: (attempt: ChatAttempt) => Promise<void>;
-  chatInput: string;
-  student: boolean;
-  user: User | null;
+  active: boolean;
+  canChat: boolean;
   termId: string;
-  lastTrackCode?: string;
+  registration: Registration | null;
+  canRegister: boolean;
+  onOpenSection: (id: string) => void;
+  onOpenSource: (source: Source) => void;
+  onConfirmRegistration: (confirmation: Confirmation) => void;
+  onRegistrationChange: () => void;
+  onViewRegistration: (phase: Plan["phase"]) => void;
+  onRequestLogin: () => void;
 }) {
+  const { input, setInput, messages, busy, sendText, sendVoice, retry } =
+    useConversation({ termId, canChat, onRequestLogin, onRegistrationChange });
+  const transcript = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => () => window.speechSynthesis?.cancel(), [active]);
+  useEffect(() => {
+    const list = transcript.current;
+    if (!active || !list?.lastElementChild) return;
+    const last = list.lastElementChild.getBoundingClientRect();
+    list.scrollTop += last.top - list.getBoundingClientRect().top - 20;
+  }, [active, messages.length, busy]);
+
+  function speak(reply: ChatMessage) {
+    const text = [reply.answer, ...(reply.choices ?? []).map(
+      (item) => `${item.school_name} ${item.department_name} ${item.title} ${item.section_no} 班，剩餘 ${item.remaining} 席`,
+    )].join(" ");
+    const speech = new SpeechSynthesisUtterance(text);
+    speech.lang = isEnglishReply(reply) ? "en-US" : "zh-TW";
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(speech);
+  }
+
   return (
-    <section className="panel chat-panel" hidden={view !== "chat"}>
+    <section className="panel chat-panel" hidden={!active}>
       <div className="panel-title">
         <div>
           <h2>✧ 選課助理</h2>
-          <p>查課、規劃研究路徑或試排。加退選期間可用中文明確指令加選或退選（例如「我要退選 CS101 A 班」），初選期間可取消登記（「幫我取消登記資料庫設計」），或用英文加選、退選單門課（Llama 3.2 3B）。</p>
+          <p>可用中文或英文文字、語音查課、加選、退選。初選期間可登記或取消登記，也可請助理推薦課程並試排。</p>
         </div>
       </div>
       <div className="messages" ref={transcript} aria-label="助理對話">
@@ -80,8 +86,8 @@ export default function ChatPage({
               ].map((t) => (
                 <button
                   key={t}
-                  disabled={chatBusy}
-                  onClick={() => ask(t)}
+                  disabled={busy}
+                  onClick={() => sendText(t)}
                 >
                   {t}
                 </button>
@@ -140,8 +146,12 @@ export default function ChatPage({
             {m.track_choices && (
               <div className="sources">
                 {m.track_choices.map((choice) => (
-                  <button key={choice.track_code} type="button" disabled={chatBusy}
-                    onClick={() => ask(choice.title, undefined, choice.track_code)}>{choice.title}</button>
+                  <button key={choice.track_code} type="button" disabled={busy}
+                    onClick={() => sendText(
+                      isEnglishReply(m) ? `Show the study path for ${choice.track_code}.` : choice.title,
+                      undefined,
+                      choice.track_code,
+                    )}>{choice.title}</button>
                 ))}
               </div>
             )}
@@ -149,40 +159,40 @@ export default function ChatPage({
               <ul className="chat-choices" aria-label="待選班別">
                 {m.choices.map((choice) => (
                   <li key={choice.section_id}>
-                    <button className="course-title" onClick={() => setSelectedId(choice.section_id)}>
+                    <button className="course-title" onClick={() => onOpenSection(choice.section_id)}>
                       {choice.code} {choice.title} · {choice.section_no} 班
                     </button>
                     <p>{choice.school_name} {choice.department_name} · {choice.is_selectable ? `剩餘 ${choice.remaining} 席` : "未開放"}</p>
                     <Meetings items={choice.meetings} />
                     {m.choice_action !== "drop" && m.choice_action !== "cancel" && m.choice_action !== null &&
-                      m.registration?.phase === "INITIAL" && reg?.phase === "INITIAL" && (
+                      m.registration?.phase === "INITIAL" && registration?.phase === "INITIAL" && (
                       <button type="button" className="small"
-                        disabled={busy || chatBusy || !choice.is_selectable || personalLoading || !!personalError}
+                        disabled={busy || !canRegister || !choice.is_selectable}
                         onClick={() => {
                           // Like 退選此班, picking a listed section submits the original command at once.
                           if (m.prompt) {
-                            ask(m.prompt, choice.section_id);
+                            sendText(m.prompt, choice.section_id);
                             return;
                           }
                           const { section_id, code, title, credits, instructor_name, meetings } = choice;
-                          setConfirmation({
+                          onConfirmRegistration({
                             section: { id: section_id, code, title, credits, instructor_name, meetings },
                             action: "apply",
                           });
                         }}>登記此班</button>
                     )}
-                    {m.prompt && m.choice_action === "drop" && reg?.phase === "ADD_DROP" && (
-                      <button type="button" className="small danger" disabled={chatBusy}
-                        onClick={() => ask(m.prompt, choice.section_id)}>退選此班</button>
+                    {m.prompt && m.choice_action === "drop" && registration?.phase === "ADD_DROP" && (
+                      <button type="button" className="small danger" disabled={busy}
+                        onClick={() => sendText(m.prompt, choice.section_id)}>退選此班</button>
                     )}
-                    {m.prompt && m.choice_action === "cancel" && reg?.phase === "INITIAL" && (
-                      <button type="button" className="small danger" disabled={chatBusy}
-                        onClick={() => ask(m.prompt, choice.section_id)}>取消此登記</button>
+                    {m.prompt && m.choice_action === "cancel" && registration?.phase === "INITIAL" && (
+                      <button type="button" className="small danger" disabled={busy}
+                        onClick={() => sendText(m.prompt, choice.section_id)}>取消此登記</button>
                     )}
                     {m.prompt && m.choice_action !== "drop" && m.choice_action !== "cancel" && m.choice_action !== null &&
-                      m.registration?.phase === "ADD_DROP" && reg?.phase === "ADD_DROP" && (
-                      <button type="button" className="small" disabled={chatBusy || !choice.is_selectable || choice.remaining <= 0}
-                        onClick={() => ask(m.prompt, choice.section_id)}>加選此班</button>
+                      m.registration?.phase === "ADD_DROP" && registration?.phase === "ADD_DROP" && (
+                      <button type="button" className="small" disabled={busy || !choice.is_selectable || choice.remaining <= 0}
+                        onClick={() => sendText(m.prompt, choice.section_id)}>加選此班</button>
                     )}
                   </li>
                 ))}
@@ -193,13 +203,17 @@ export default function ChatPage({
             {m.recommendation ? (
               <RecommendationCard
                 recommendation={m.recommendation}
-                currentRegistration={reg}
-                onOpenSection={setSelectedId}
-                onConfirmed={refresh}
-                onViewResult={(phase) => navigate(phase === "INITIAL" ? "applications" : "timetable")}
-                onUpdate={() => m.prompt && ask(m.prompt, undefined, m.recommendation?.roadmap?.track_code)}
-                onPlanRoadmap={(code) => ask("請試排這個方向的本期課程。", undefined, code)}
-                updating={chatBusy}
+                currentRegistration={registration}
+                onOpenSection={onOpenSection}
+                onConfirmed={onRegistrationChange}
+                onViewResult={onViewRegistration}
+                onUpdate={() => m.prompt && sendText(m.prompt, undefined, m.recommendation?.roadmap?.track_code)}
+                onPlanRoadmap={(code) => sendText(
+                  isEnglishReply(m) ? "Build a trial schedule." : "請試排這個方向的本期課程。",
+                  undefined,
+                  code,
+                )}
+                updating={busy}
               />
             ) : (
               <div className="sources">
@@ -207,7 +221,7 @@ export default function ChatPage({
                   <button
                     className="small"
                     key={j}
-                    onClick={() => openSource(s)}
+                    onClick={() => onOpenSource(s)}
                   >
                     {s.title}
                   </button>
@@ -219,18 +233,18 @@ export default function ChatPage({
                 {window.speechSynthesis && typeof SpeechSynthesisUtterance !== "undefined" &&
                   <button type="button" className="small" onClick={() => speak(m)}>朗讀回覆</button>}
                 {m.transcript && (
-                  <button type="button" className="small" disabled={chatBusy} onClick={() => {
-                    setChatInput(m.transcript ?? "");
-                    document.getElementById("question")?.focus();
+                  <button type="button" className="small" disabled={busy} onClick={() => {
+                    setInput(m.transcript ?? "");
+                    inputRef.current?.focus();
                   }}>編輯辨識文字</button>
                 )}
-                {m.retry && <button type="button" className="small" disabled={chatBusy}
-                  onClick={() => m.retry && void sendChat(m.retry)}>重送同一請求</button>}
+                {m.retry && <button type="button" className="small" disabled={busy}
+                  onClick={() => m.retry && void retry(m.retry)}>重送同一請求</button>}
               </div>
             )}
           </article>
         ))}
-        {chatBusy && (
+        {busy && (
           <div className="message" role="status">
             <span className="spinner" /> 正在查詢資料…
           </div>
@@ -240,7 +254,7 @@ export default function ChatPage({
         className="chat-form"
         onSubmit={(e) => {
           e.preventDefault();
-          ask();
+          sendText();
         }}
       >
         <label className="sr-only" htmlFor="question">
@@ -248,25 +262,23 @@ export default function ChatPage({
         </label>
         <textarea
           id="question"
-          value={chatInput}
+          ref={inputRef}
+          value={input}
           maxLength={1000}
           rows={2}
           placeholder="輸入你的選課問題…（英文可直接加退選，例如 Please drop CS101 A.）"
-          onChange={(e) => setChatInput(e.target.value)}
+          onChange={(e) => setInput(e.target.value)}
         />
         <button
           className="primary"
-          disabled={chatBusy || !chatInput.trim()}
+          disabled={busy || !input.trim()}
         >
-          {chatBusy ? "查詢中" : "送出"}
+          {busy ? "查詢中" : "送出"}
         </button>
       </form>
-      {view === "chat" && student && (
-        <ChatVoice key={`${user?.id}-${termId}`} disabled={chatBusy}
-          onSend={(audio) => void sendChat({ kind: "voice", audio, trackCode: lastTrackCode, key: newRequestKey() })} />
-      )}
+      {active && canChat && <ChatVoice disabled={busy} onSend={sendVoice} />}
       <p className="chat-note">
-        {chatInput.length}/1000 字 ·
+        {input.length}/1000 字 ·
         初選登記須待分發。即時加選以提交結果為準。
       </p>
     </section>

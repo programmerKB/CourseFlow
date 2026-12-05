@@ -3,10 +3,10 @@
 | 項目 | 內容 |
 |---|---|
 | 專題 | 國立臺灣科技大學 資料庫設計期末專題 |
-| 文件版本 | 4.5｜依教師正式規格修訂，並更新為 `v3.3.1` 的實作結果（預設部署即可正式加退選、初選登記即檢查衝堂與學分、所有可選班別皆有授課教師帳號） |
-| 日期 | 2026-12-05（Asia/Taipei）。4.0 版為 2026-11-24 |
+| 文件版本 | 4.5｜沿用教師正式規格與 v3.3.1 驗收基準，補上 v3.4.0 的程式入口 |
+| 日期 | 2026-12-06（Asia/Taipei）。4.0 版為 2026-11-24 |
 | 驗收依據 | 教師提供的 `Database.pdf`，University Course Registration System，第 1–4 節 |
-| 程式基準 | 目前版本：GitHub 標籤 `v3.3.1`。[版本標籤](https://github.com/programmerKB/CourseFlow/tree/v3.3.1)。開發起點為 `v2.1.0`（`a9c28f3`），見 §1.2 |
+| 程式基準 | 本文件所在的程式目錄為 v3.4.0。已發布的驗收基準為 v3.3.1，開發起點為 v2.1.0（`a9c28f3`，見 §1.2）。 [v3.3.1 標籤](https://github.com/programmerKB/CourseFlow/tree/v3.3.1) |
 | 課程指定技術 | PostgreSQL、LangGraph、Llama 3.2 3B、Gmail API、Web 介面與自然語言助理。`v3.3.1` 全部實作，寄信預設使用 Gmail API（§7.2） |
 | 專題既有技術 | React、TypeScript、FastAPI、SQLAlchemy、Alembic、Docker Compose、Git、GitHub。`v3.3.1` 另用 Ollama 提供 Llama 3.2 3B、faster-whisper 轉寫語音，不使用雲端語言模型，並統計每次 Agent 推論的耗時、速度與 RAM/VRAM |
 
@@ -77,9 +77,9 @@ FR-14 擴充課程名稱參考國立臺灣大學、國立臺灣師範大學及�
 | T-12 | 學生與教師具有獨立權限。 | FR-27、AT-42、AT-43 | 完成。`STUDENT`、`INSTRUCTOR`、`ADMIN` 分別檢查，跨角色回 `403`、他班回 `404` |
 | T-13 | Web 與助理共用資料庫，選課狀態一致。 | FR-05、FR-06、FR-22、AT-45 | 完成。兩入口使用同一修課 ID，教師名單同步 |
 
-### 1.4 v3.3.1 實作摘要
+### 1.4 版本與實作摘要
 
-| 項目 | `v3.3.1` 的做法 | 程式與文件 |
+| 項目 | 做法 | 程式與文件 |
 |---|---|---|
 | 英文加退選 | LangGraph `english_registration`：Llama 3.2 3B 輸出結構化意圖，後端以規則檢查明確性、否定、問句、條件、引述、多門課與他人操作，再經 `add_course`／`drop_course` 工具寫入。 | [english_agent.py](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/backend/app/assistant/english_agent.py) |
 | 中文查詢與研究路徑 | 移除 Gemini。完整固定句型直接查資料庫，其餘問題由同一個 Llama 3.2 3B 產生查詢計畫，學生原句沒有的系所、學校、星期、門數與時段一律刪除後才執行。 | [chat.py](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/backend/app/assistant/chat.py) |
@@ -89,11 +89,12 @@ FR-14 擴充課程名稱參考國立臺灣大學、國立臺灣師範大學及�
 | 教師名單與成績 | `INSTRUCTOR` 角色、「我的授課」頁、`grades` 表、成績稽核。 | [instructor.py](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/backend/app/services/instructor.py) |
 | Email | 選課確認信、課表與分發結果皆由 Outbox Worker 經 Gmail API 寄出（可改用 Gmail 應用程式密碼 SMTP）。`scripts/gmail-oauth.py` 讀取 Google 下載的憑證檔並寫入 `.env`；`verify-email` 檢查設定，`retry-failed` 重寄失敗信。 | [worker.py](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/backend/app/worker.py) · [gmail.py](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/backend/app/services/gmail.py) · [README 設定步驟](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/README.md#gmail-api-寄信設定) |
 | 部署 | Windows 主機的 Ollama 可由 VM 以 `LLAMA_BASE_URL` 連線；`deploy.sh` 最後檢查 Llama 與 Gmail 設定，失敗只警告。 | [README](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/README.md) |
-| LLM 推論效能 | 每次 Agent 呼叫 Llama 記錄 Ollama 回報的載入、提示處理、生成耗時、token 數、快取命中與 tokens/s，以及 `/api/ps` 的 VRAM／系統 RAM 用量（migration `0007`）。管理頁顯示摘要、長條圖、最近推論與 CSV 下載；`python -m app.llm_perf` 匯出實際使用紀錄或執行基準測試，輸出 CSV、SVG 長條圖與報告。 | [llm_metrics.py](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/backend/app/llm/llm_metrics.py) · [llm_perf.py](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/backend/app/llm_perf.py) · [效能報表](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/docs/perf/README.md) |
+| LLM 推論效能 | 每次 Agent 呼叫 Llama 記錄 Ollama 回報的載入、提示處理、生成耗時、token 數、快取命中與 tokens/s，以及 `/api/ps` 的 VRAM／系統 RAM 用量（migration `0007`）。管理頁顯示摘要、長條圖、最近推論與 CSV 下載。v3.3.1 使用 `python -m app.llm_perf` 匯出紀錄、執行基準測試。v3.4.0 的入口改為 `python -m app.cli.llm_perf`。 | [v3.4.0 CLI](backend/app/cli/llm_perf.py) · [效能報表](docs/perf/README.md) |
 | 程式結構（`v3.3.0`） | 後端依功能分為 `api/`、`core/`、`services/`、`assistant/`、`llm/`、`data/`，前端分為 `components/` 與 `pages/`；路由、schema 與指令不變。 | [v3.3.0 驗證報告](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/docs/verification-v3.3.0.md) |
 | 學期流程與預設部署（`v3.3.1`） | 公開的 115-1 依序經過初選、分發、加退選，不再停在結果公布。預設部署即為加退選期間；`manage open-add-drop` 讓初選模式的部署一步進入加退選；`ADD_DROP_*` 設定加退選時段，未設定時自動接在初選截止之後。 | [registration.py](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/backend/app/services/registration.py) · [configure_initial.py](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/backend/app/configure_initial.py) · [manage.py](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/backend/app/manage.py) |
 | 初選登記檢查（`v3.3.1`） | 登記當下執行 §4.2 規則 1–5，待分發登記與已選課一併計算；資格查詢在初選期間採同一檢查。網頁、英文與中文助理、語音共用。 | [registration.py](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/backend/app/services/registration.py) |
 | 授課教師帳號（`v3.3.1`） | 三校課庫 9 位示範教師各有 `INSTRUCTOR` 帳號（`teacher-ntu-ee` 等），所有可選班別都能查名單與登分；教師頁切換學期時只查詢新學期的班別。 | [seed.py](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/backend/app/seed.py) · [TeachingPage.tsx](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/frontend/src/pages/TeachingPage.tsx) |
+| 程式結構與註解（`v3.4.0`） | API 與通知 Worker 從 `main.py`、`worker.py` 啟動，命令列工具集中到 `cli/`（`python -m app.cli.<名稱>`），選課助理集中在 `agent/`。核心流程補上中文註解及需求對照。中英文助理的一致性另有驗收範圍。 | [程式導讀](README.md#程式導讀) · [中英文助理一致性驗收](README.md#中英文助理一致性驗收) · [v3.4.0 驗證報告](docs/verification-v3.4.0.md) |
 
 ## 2. 角色與主要畫面
 
@@ -189,7 +190,7 @@ FastAPI 由 Session 解析 `student_id` 或 `instructor_id`。教師操作以 `s
 
 ### 4.4 115-1 初選預設與加退選展示
 
-- **預設模式。** `PUBLIC_INITIAL_TERM_ID` 預設為 115-1（唯一公開學期），依 §4.1 經過初選、分發與加退選。`deploy.sh` 預設 `add-drop` 情境：初選與分發已完成、正式加退選開放 30 天，`student05` 有 15 學分供展示。`--scenario initial` 展示初選，之後 `python -m app.manage open-add-drop` 在同一交易中截止初選、公布分發並開放加退選。`INITIAL_*` 與 `ADD_DROP_*` 可設定帶時區的起訖：加退選不得早於初選截止，未設定時若重疊則自動移到初選截止之後；分發公布後 `INITIAL_*` 略過並提示。調整窗口留稽核、保留原登記（`v3.3.1`）。
+- **預設模式。** `PUBLIC_INITIAL_TERM_ID` 預設為 115-1（唯一公開學期），依 §4.1 經過初選、分發與加退選。`deploy.sh` 預設 `add-drop` 情境：初選與分發已完成、正式加退選開放 30 天，`student05` 有 15 學分供展示。`--scenario initial` 展示初選，之後 `python -m app.cli.manage open-add-drop` 在同一交易中截止初選、公布分發並開放加退選。`INITIAL_*` 與 `ADD_DROP_*` 可設定帶時區的起訖：加退選不得早於初選截止，未設定時若重疊則自動移到初選截止之後；分發公布後 `INITIAL_*` 略過並提示。調整窗口留稽核、保留原登記（`v3.3.1`）。
 - **即時加退選。** 教師規格展示直接使用預設部署（115-1 為 `ADD_DROP`）。初選期間如需加課，畫面顯示可確認的登記入口及待分發狀態。
 - **更新資料。** Seed 使用固定 UUID。補齊既有示範資料、沿用原有班別與紀錄。系統只在符合既有示範資料條件的學期重開初選；完成正式分發的學期維持公布結果。[初選及場景](https://github.com/programmerKB/CourseFlow/blob/v2.1.0/README.md#L67-L78) · [部署展示流程](https://github.com/programmerKB/CourseFlow/blob/v2.1.0/README.md#L163-L183)
 
@@ -288,7 +289,7 @@ erDiagram
 - **授課關係。** `instructors.user_id` 是允許空值的唯一 FK。未啟用登入的既有示範教師仍可作為班別教師。教師登入需有 `INSTRUCTOR` 角色、啟用帳號與對應教師資料。以系統資料核對授課班別及學期。
 - **名單查詢。** 以 `sections`、`enrollments` 與 `students` 查本人授課班別的 `ENROLLED` 學生，並由 `LEFT JOIN grades` 帶入分數。尚未評分的欄位為空值，零分照常顯示。可沿用已有的有效選課班別索引。排序採學號，並回傳供更新使用的 `enrollment_id`。
 - **成績規格。** 此專題採 0–100 分，最多兩位小數。每筆修課紀錄保有一筆目前成績，增修使用該生的 `enrollment_id`。在交易中核對授課關係及有效選課，鎖住選課資料列後寫入分數與異動稽核。稽核保存教師帳號、時間、課程範圍及異動前後分數。相同值重送可回原成績。課表退選後保留原成績紀錄，名單只列有效選課。重加同學期同班沿用相同修課 ID，授課教師可再更新該分數。
-- **資料升級。** migration `0006_instructor_grades_gmail` 接在 `0005` 後，加入教師帳號關聯、成績表、18 學分約束與寄送訊息 ID 欄位。把既有大於 18 的 `credit_limit` 改為 18 並寫稽核 `CREDIT_LIMIT_CAPPED`，更新種子。舊學期的課表、班別和寄信紀錄照原 ID 保留。若既有有效選課總學分已超限，`v_credit_limit_overloads` 與 `python -m app.manage credit-overloads` 列出該學生學期，可退選並按 §4.2 拒絕後續超修。降版時若已有成績或教師帳號則拒絕執行。
+- **資料升級。** migration `0006_instructor_grades_gmail` 接在 `0005` 後，加入教師帳號關聯、成績表、18 學分約束與寄送訊息 ID 欄位。把既有大於 18 的 `credit_limit` 改為 18 並寫稽核 `CREDIT_LIMIT_CAPPED`，更新種子。舊學期的課表、班別和寄信紀錄照原 ID 保留。若既有有效選課總學分已超限，`v_credit_limit_overloads` 與 `python -m app.cli.manage credit-overloads` 列出該學生學期，可退選並按 §4.2 拒絕後續超修。降版時若已有成績或教師帳號則拒絕執行。
 
 ## 6. REST API 與介面契約
 
@@ -361,7 +362,7 @@ flowchart TD
 4. **回覆與失敗。** 以工具結果組合英文確認、班別、選課狀態、總學分、原因與連結。模型逾時、不可用或無效輸出時，保留既有狀態，回明確錯誤及網頁加退選入口。自動化測試可替換模型回應，AT-37 使用已部署的 Llama 3.2 3B 進行實機驗收。
 5. **`v3.3.1` 的明確性判定。** 是否為「本人現在要求加選或退選」由 Llama 的 `explicit_request` 或常見祈使句規則判定，因此 “yo can u sign me up for CS101 A pls” 這類口語也可寫入；否定、問句、條件、引述、一次兩門與替他人操作一律不寫入。模型輸出的課號必須出現在學生原句中。
 6. **中文查詢計畫（`v3.3.1`）。** LangGraph `course_assistant` 先以固定句型處理完整明確的問題，其餘交給 Llama 3.2 3B 產生 `tool, keyword, department, school_code, weekday, has_seats, sort, topic, track_code, target_count, available_times`。程式逐欄核對學生原句：沒說出的系所、學校、星期、門數與時段刪除，型別不符的欄位捨棄，查他人資料與代為退選仍由本機防護攔下。只提到研究方向、沒有加退選動詞的英文訊息也走此流程。
-7. **可查證。** 每則回覆的 `agent.llm` 與 API 日誌記錄模型伺服器回報的模型名稱、提示與輸出 token 數及耗時，不記錄學生訊息。`v3.2.0` 另把每次推論的各階段耗時、快取命中、tokens/s 與 `/api/ps` 回報的 VRAM／系統 RAM 寫入 `llm_inference_metrics`，記錄失敗不影響回覆（FR-31）。`python -m app.verify_llama` 與 `python -m app.verify_assistant` 以真實模型探測並比對 PostgreSQL。
+7. **可查證。** 每則回覆的 `agent.llm` 與 API 日誌記錄模型伺服器回報的模型名稱、提示與輸出 token 數及耗時，不記錄學生訊息。`v3.2.0` 另把每次推論的各階段耗時、快取命中、tokens/s 與 `/api/ps` 回報的 VRAM／系統 RAM 寫入 `llm_inference_metrics`，記錄失敗不影響回覆（FR-31）。`python -m app.cli.verify_llama` 與 `python -m app.cli.verify_assistant` 以真實模型探測並比對 PostgreSQL。
 
 | 可用工具或路徑 | 資料來源與輸入 | 預期行為 |
 |---|---|---|
@@ -387,7 +388,7 @@ flowchart TD
   - **預設：Gmail API**（`GMAIL_TRANSPORT=api`）。使用已授權寄件帳號、OAuth refresh token 與 `gmail.send` 權限，組裝郵件並呼叫 `users.messages.send`，保存 Google 回傳的訊息 ID。授權由 `scripts/gmail-oauth.py` 完成：讀取 Google Cloud 下載的「電腦版應用程式」用戶端 JSON，經瀏覽器同意後把 `GMAIL_TRANSPORT`、`GMAIL_CLIENT_ID`、`GMAIL_CLIENT_SECRET`、`GMAIL_REFRESH_TOKEN`、`GMAIL_SENDER` 寫入 `.env` 並備份原檔。Google 403 的固定原因碼對應為 `GMAIL_API_DISABLED`、`GMAIL_SCOPE_MISSING`、`GMAIL_RATE_LIMITED` 等代碼。[Gmail API 寄信](https://developers.google.com/workspace/gmail/api/guides/sending) · [方法與 OAuth 權限](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send)
   - **替代：Gmail SMTP 應用程式密碼**（`GMAIL_TRANSPORT=smtp`）。連線 `smtp.gmail.com:587` 先 STARTTLS 再登入（或 465 SSL），不降級為明文，訊息 ID 以 `smtp:` 開頭。供無法使用 Google Cloud 時使用；`SMTP_HOST=mailpit` 時改寄到內附 Mailpit 預覽。[Gmail 應用程式密碼](https://support.google.com/accounts/answer/185833)
   - **測試狀態的授權期限。** OAuth 應用程式在「測試中」時，refresh token 約 7 天失效，寄信會記為 `GMAIL_AUTH_FAILED`；重跑授權腳本，或將應用程式發布為正式版。
-- **重試與展示。** Worker 保留 `PENDING`、`PROCESSING`、`SENT`、`FAILED`。暫時性失敗（連線、逾時、5xx）沿用既有重試間隔與次數；帳密、授權或設定錯誤（`SMTP_AUTH_FAILED`、`SMTP_NOT_CONFIGURED`、`GMAIL_*`）直接記為 `FAILED`，只存固定代碼並在管理頁顯示處理提示，修正後以 `python -m app.manage retry-failed` 重新排入。`python -m app.manage verify-email [--send-to]` 檢查設定並寄測試信，部署最後也執行同一檢查。學生介面依交易結果顯示「選課成功，確認信已排入寄送」，教務介面查實際寄送狀態。測試需涵蓋重送與失敗回滾。外部請求若在 Gmail 已受理後遺失回應，仍可能重複投遞。課堂 Gmail 驗收需核對實際收件與事件紀錄。
+- **重試與展示。** Worker 保留 `PENDING`、`PROCESSING`、`SENT`、`FAILED`。暫時性失敗（連線、逾時、5xx）沿用既有重試間隔與次數；帳密、授權或設定錯誤（`SMTP_AUTH_FAILED`、`SMTP_NOT_CONFIGURED`、`GMAIL_*`）直接記為 `FAILED`，只存固定代碼並在管理頁顯示處理提示，修正後以 `python -m app.cli.manage retry-failed` 重新排入。`python -m app.cli.manage verify-email [--send-to]` 檢查設定並寄測試信，部署最後也執行同一檢查。學生介面依交易結果顯示「選課成功，確認信已排入寄送」，教務介面查實際寄送狀態。測試需涵蓋重送與失敗回滾。外部請求若在 Gmail 已受理後遺失回應，仍可能重複投遞。課堂 Gmail 驗收需核對實際收件與事件紀錄。
 
 ### 7.3 依研究方向或系所推薦課程與試排
 
@@ -610,11 +611,13 @@ API 與併發測試必須連接 PostgreSQL。使用固定測試時間、學期�
 | 類別 | 結果 |
 |---|---|
 | 自動化測試 | 後端 190 項全部通過（新增 `test_review_fixes.py` 4 項，更新初選時段與公開學期測試）、Playwright 19 項（新增教師切換學期）、部署腳本 16 項通過，前端 TypeScript 與 Vite 建置成功。 |
-| AT-27 預設部署 | 以預設設定（`PUBLIC_INITIAL_TERM_ID` 為 115-1、`app.seed` 不帶情境）建立：階段 `ADD_DROP`，網頁加選到 18 學分、英文助理加到 21 學分回 `CREDIT_LIMIT_EXCEEDED`、英文退選成功。模擬既有初選部署（`.env` 將初選延長到 12/31）：加退選自動移到初選截止之後；`open-add-drop` 截止初選、公布分發（錄取 2 筆）並開放加退選；下次部署 `INITIAL_*` 略過並提示，網頁退選成功。 |
+| AT-27 預設部署 | 以 v3.3.1 的預設設定（`PUBLIC_INITIAL_TERM_ID` 為 115-1、`app.seed` 不帶情境）建立：階段 `ADD_DROP`，網頁加選到 18 學分、英文助理加到 21 學分回 `CREDIT_LIMIT_EXCEEDED`、英文退選成功。模擬既有初選部署（`.env` 將初選延長到 12/31）：加退選自動移到初選截止之後；`open-add-drop` 截止初選、公布分發（錄取 2 筆）並開放加退選；下次部署 `INITIAL_*` 略過並提示，網頁退選成功。 |
 | AT-49 初選檢查 | 網頁、英文助理與中文指令登記與待分發班別衝堂的班回 `TIME_CONFLICT`，第七門（21 學分）回 `CREDIT_LIMIT_EXCEEDED`，先修未通過回 `PREREQUISITE_MISSING`；資格查詢在初選期間回報相同原因。 |
 | AT-50 教師帳號 | 預設資料 57 個可選班別的教師全都有 `INSTRUCTOR` 帳號（原有 41 個缺漏）。`teacher-ntust-et` 可查 NTUST-ET-001 A 名單並登 88 分，`teacher-ntu-ee` 回 `404`。瀏覽器測試延遲新學期班別清單時，修正前第一個名單請求為 `404` 並停在錯誤頁，修正後為 `200`。 |
 | 英文 Agent 實測 | 全新預設部署、實際 Llama 3.2 3B（不使用 stub）：英文加選 CS101 A 後為 18 學分並排入確認信；再加 CS303 A 回 `CREDIT_LIMIT_EXCEEDED`（21 學分）；退選 CS101 A 成功；加選 CS302 A 回 `TIME_CONFLICT`（與 CS201 A 衝堂）。首次呼叫含模型載入 5.8 秒，之後每次約 0.5 秒。 |
 | 待補驗 | 正式選課確認信的實寄收件（AT-40，步驟見 README「驗收：正式選課後收到 Gmail 確認信」）、AT-13 Docker 全新冷啟與重啟、真人麥克風錄音。 |
+
+本目錄的 v3.4.0 驗證與部署方式另行記錄。 [驗證報告](docs/verification-v3.4.0.md) · [部署與升級](README.md#docker-compose-啟動)
 
 ## 10. 開發安排、課堂展示與交付
 
@@ -653,7 +656,7 @@ API 與併發測試必須連接 PostgreSQL。使用固定測試時間、學期�
 
 | 項目 | 做法 |
 |---|---|
-| 儲存庫 | `programmerKB/CourseFlow`，預設分支 `main`。開發起點為 `v2.1.0`（`a9c28f3`），目前版本為 `v3.3.1`。[GitHub 專題](https://github.com/programmerKB/CourseFlow) |
+| 儲存庫 | `programmerKB/CourseFlow`，預設分支 `main`。開發起點為 `v2.1.0`（`a9c28f3`）。已發布的驗收基準為 v3.3.1，本目錄為 v3.4.0。 [GitHub 專題](https://github.com/programmerKB/CourseFlow) |
 | 功能分支 | 依選課共用規則、教師成績、英文助理或 Gmail 通知分批提交。Pull Request 附需求編號、資料庫升級說明及測試證據。 |
 | README | 記錄啟動、從 `v2.1.0` 升級、Llama（含 Windows Ollama）、語音模型與 Gmail 設定、角色種子、Demo 步驟、核心驗收與既有功能。 |
 | 追蹤內容 | 原始碼、鎖定檔、Docker、Alembic、測試、虛構種子、README、需求書與無金鑰的 `.env.example`。實際環境檔、OAuth 資料、憑證私鑰及測試快照放在 Git 追蹤之外。 |
@@ -661,12 +664,14 @@ API 與併發測試必須連接 PostgreSQL。使用固定測試時間、學期�
 
 ### 11.2 下載、推送更新與交付
 
-下載目前版本：
+下載已發布的 v3.3.1 驗收基準：
 
 ```bash
 git clone --branch v3.3.1 https://github.com/programmerKB/CourseFlow.git
 cd CourseFlow
 ```
+
+該版本使用其目錄內的 README 和 `python -m app.<名稱>` 指令。手上的 v3.4.0 程式目錄依本版 README 部署，使用 `python -m app.cli.<名稱>`。 [v3.4.0 部署指引](README.md#首次部署)
 
 `v3.3.1` 的發布方式（之後的版本比照辦理）：
 
@@ -746,6 +751,7 @@ git push origin release/v3.3.1 main v3.3.1
 ## 13. 技術文件
 
 - 教師正式需求為隨課提供的 `Database.pdf`，University Course Registration System，第 1–4 節。本文件的驗收對照見 §1.3。
+- 本目錄的 v3.4.0 程式入口、部署與驗收。 [README](README.md) · [架構](docs/architecture.md) · [驗證報告](docs/verification-v3.4.0.md)
 - CourseFlow `v3.3.1` 的原始碼、環境與部署。[版本標籤](https://github.com/programmerKB/CourseFlow/tree/v3.3.1) · [README](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/README.md) · [架構](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/docs/architecture.md) · [驗證紀錄](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/docs/verification-v3.3.1.md) · [效能報表](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/docs/perf/README.md)
 - 開發起點 CourseFlow `v2.1.0`。[固定提交](https://github.com/programmerKB/CourseFlow/commit/a9c28f3269fca5a61d5c300ff1268f6026603c77) · [README](https://github.com/programmerKB/CourseFlow/blob/v2.1.0/README.md) · [既有驗證紀錄](https://github.com/programmerKB/CourseFlow/blob/v2.1.0/docs/verification-v2.md)
 - Llama 文字推論及 LangGraph、LangChain 工具與人工確認。[Llama 3.2 3B Instruct](https://huggingface.co/meta-llama/Llama-3.2-3B-Instruct) · [Ollama](https://ollama.com/library/llama3.2) · [Ollama API（chat 計時欄位、/api/ps）](https://github.com/ollama/ollama/blob/main/docs/api.md) · [LangGraph overview](https://docs.langchain.com/oss/python/langgraph/overview) · [LangGraph Interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts)

@@ -3,6 +3,8 @@
 The default transport is Gmail SMTP with an app password; the Gmail API option is covered in
 test_teacher_spec.py (AT-40/41).
 """
+# 【測試內容】信件內容與寄送（Gmail API / SMTP 皆以模擬方式測試，不會真的寄信）。老師需求 T-03。
+
 import json
 import logging
 import smtplib
@@ -239,7 +241,7 @@ def test_confirmation_shows_submission_time_in_taipei(job):
 
 
 def test_verify_email_names_missing_gmail_smtp_settings(job, monkeypatch, capsys):
-    from app import manage
+    from app.cli import manage
     gmail_smtp(monkeypatch, password='')
     with pytest.raises(SystemExit) as exit_code:
         manage.verify_email()
@@ -251,7 +253,7 @@ def test_verify_email_names_missing_gmail_smtp_settings(job, monkeypatch, capsys
 
 
 def test_verify_email_logs_in_and_sends_a_test_message(job, monkeypatch, capsys):
-    from app import manage
+    from app.cli import manage
     gmail_smtp(monkeypatch, password='private-app-password')
     smtp = FakeSMTP(before={'starttls'}, after={'auth'})
     install_fake(monkeypatch, smtp)
@@ -266,7 +268,7 @@ def test_verify_email_logs_in_and_sends_a_test_message(job, monkeypatch, capsys)
 
 
 def test_verify_gmail_api_names_missing_and_malformed_settings_without_values(monkeypatch, capsys):
-    from app import manage
+    from app.cli import manage
     monkeypatch.setattr(settings, 'gmail_transport', 'api')
     monkeypatch.setattr(settings, 'gmail_client_id', 'not-a-google-client-id')
     monkeypatch.setattr(settings, 'gmail_client_secret', type(settings.gmail_client_secret)('GOCSPX-private-value'))
@@ -324,7 +326,7 @@ def test_gmail_403_reasons_become_actionable_codes():
 
 def test_verify_gmail_fails_when_sender_is_a_placeholder_even_if_the_token_works(monkeypatch, capsys):
     import httpx
-    from app import manage
+    from app.cli import manage
     monkeypatch.setattr(settings, 'gmail_transport', 'api')
     monkeypatch.setattr(settings, 'gmail_client_id', '123456789012-abcdefgh12345678.apps.googleusercontent.com')
     monkeypatch.setattr(settings, 'gmail_client_secret', type(settings.gmail_client_secret)('GOCSPX-test'))

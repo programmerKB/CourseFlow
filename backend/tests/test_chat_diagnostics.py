@@ -1,13 +1,15 @@
 """The Chinese assistant plans with the local Llama model; failures stay actionable and private."""
+# 【測試內容】中文助理：Llama 查詢計畫的欄位核對（防捏造）、模型失敗時的錯誤代碼與隱私保護。
+
 import json
 import logging
 
 import httpx
 import pytest
 
-from app.assistant import chat
+from app.agent import chat
 from app.core.config import settings
-from app.seed import seed, uid
+from app.cli.seed import seed, uid
 from conftest import signin
 
 MAIN = uid('term/main')
@@ -276,7 +278,7 @@ def test_english_research_question_uses_the_roadmap_planner(client, monkeypatch)
 
 
 def test_verification_saves_record_outside_readonly_app_directory(monkeypatch, tmp_path):
-    from app import verify_assistant
+    from app.cli import verify_assistant
     use_local_model(monkeypatch)
     seed(recommendation_demo=True)
     app_dir = tmp_path / 'app'
@@ -303,7 +305,7 @@ def test_verification_saves_record_outside_readonly_app_directory(monkeypatch, t
 
 
 def test_verification_rejects_rules_answer_for_course_query(monkeypatch, tmp_path):
-    from app import verify_assistant
+    from app.cli import verify_assistant
     seed(recommendation_demo=True)
     use_local_model(monkeypatch)
     monkeypatch.setattr(verify_assistant.tempfile, 'gettempdir', lambda: str(tmp_path))

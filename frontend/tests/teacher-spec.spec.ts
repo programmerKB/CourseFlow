@@ -1,3 +1,4 @@
+// 【測試內容】老師規格：英文助理加退選、18 學分與衝堂（T-01、T-04、T-05），教師名單與成績（T-06、T-07）。
 import { test, expect, type Page } from "@playwright/test";
 
 // Requires the teacher demo seed (student05 starts with 15 credits) and an ADD_DROP 115-1 term.

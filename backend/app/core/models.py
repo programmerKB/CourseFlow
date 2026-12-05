@@ -1,24 +1,32 @@
 """PostgreSQL schema: relational constraints remain active for every writer."""
+# 【檔案用途】資料表定義（SQLAlchemy ORM），對應 PostgreSQL 的資料表與約束。
+# 【對應老師需求】T-05 每學期 18 學分（student_terms 的 CHECK 約束）、T-07 成績（grades）、T-08 PostgreSQL。
+#   資料表本身由 alembic/ 的 migration 建立；這裡的約束讓「任何寫入者」都無法寫入不合法的資料。
+
 from uuid import uuid4
 from sqlalchemy import (Column, String, Text, Integer, BigInteger, Boolean, Numeric, Date, DateTime, Time,
                         ForeignKey, ForeignKeyConstraint, UniqueConstraint, CheckConstraint, Index, func, text)
 from sqlalchemy.dialects.postgresql import UUID, JSONB
-from ..data.catalog_data import NTUST_ID
+from .catalog_data import NTUST_ID
 from .db import Base
 
 
+# 主鍵欄位：UUID，自動產生。
 def ident():
     return Column(UUID(as_uuid=False), primary_key=True, default=lambda: str(uuid4()))
 
 
+# 外鍵欄位：指向另一張表的 id，刪除時禁止（RESTRICT）。
 def ref(table, **kw):
     return Column(UUID(as_uuid=False), ForeignKey(table + '.id', ondelete='RESTRICT'), nullable=False, **kw)
 
 
+# 時間欄位：預設為寫入當下的時間。
 def stamp(**kw):
     return Column(DateTime(timezone=True), nullable=False, server_default=func.now(), **kw)
 
 
+# 使用者帳號（學生、教師、管理員共用）：登入名稱、密碼雜湊、角色、Email。
 class User(Base):
     __tablename__ = 'users'
     id = ident()
@@ -32,6 +40,7 @@ class User(Base):
                       CheckConstraint("role IN ('STUDENT','INSTRUCTOR','ADMIN')", name='ck_user_role'))
 
 
+# 登入 Session：只存 token 的雜湊，可撤銷、有到期時間。
 class AuthSession(Base):
     __tablename__ = 'auth_sessions'
     token_hash = Column(String(64), primary_key=True)
@@ -40,6 +49,7 @@ class AuthSession(Base):
     revoked_at = Column(DateTime(timezone=True))
 
 
+# 學校（臺大、臺師大、臺科大）。
 class School(Base):
     __tablename__ = 'schools'
     id = ident()
@@ -47,6 +57,7 @@ class School(Base):
     name = Column(String(255), nullable=False)
 
 
+# 系所。
 class Department(Base):
     __tablename__ = 'departments'
     id = ident()
@@ -56,6 +67,7 @@ class Department(Base):
     __table_args__ = (UniqueConstraint('school_id', 'code', name='uq_department_school_code'),)
 
 
+# 學生資料（學號、所屬系所），連到一個 User 帳號。
 class Student(Base):
     __tablename__ = 'students'
     id = ident()
@@ -65,6 +77,7 @@ class Student(Base):
     name = Column(String(255), nullable=False)
 
 
+# 授課教師資料，連到一個 INSTRUCTOR 帳號。
 class Instructor(Base):
     __tablename__ = 'instructors'
     id = ident()
@@ -75,6 +88,7 @@ class Instructor(Base):
                      unique=True)
 
 
+# 學期（例如 115-1）：起訖日、是否公開、分發用的隨機種子。
 class Term(Base):
     __tablename__ = 'terms'
     id = ident()
@@ -87,6 +101,7 @@ class Term(Base):
     __table_args__ = (CheckConstraint('start_date <= end_date', name='ck_term_dates'),)
 
 
+# 選課時段：每學期一個 INITIAL（初選）與一個 ADD_DROP（加退選）。
 class RegistrationPeriod(Base):
     __tablename__ = 'registration_periods'
     term_id = ref('terms', primary_key=True)
@@ -97,6 +112,7 @@ class RegistrationPeriod(Base):
                       CheckConstraint('starts_at < ends_at', name='ck_period_order'))
 
 
+# 學生在某學期的設定：個人學分上限（資料庫約束最多 18，老師需求 T-05）。
 class StudentTerm(Base):
     __tablename__ = 'student_terms'
     student_id = ref('students', primary_key=True)
@@ -105,6 +121,7 @@ class StudentTerm(Base):
     __table_args__ = (CheckConstraint('credit_limit BETWEEN 0 AND 18', name='ck_credit_limit'),)
 
 
+# 課程（課號、課名、學分）。
 class Course(Base):
     __tablename__ = 'courses'
     id = ident()
@@ -121,6 +138,7 @@ class Course(Base):
     """, name='ck_course_catalog_source'),)
 
 
+# 課程別名（英文名、簡稱），讓助理聽得懂不同說法。
 class CourseAlias(Base):
     __tablename__ = 'course_aliases'
     course_id = ref('courses', primary_key=True)
@@ -129,6 +147,7 @@ class CourseAlias(Base):
                       Index('ix_course_alias_lookup', 'normalized_alias', 'course_id'))
 
 
+# 課程主題（例如大型語言模型），用於推薦。
 class Topic(Base):
     __tablename__ = 'topics'
     id = ident()
@@ -136,6 +155,7 @@ class Topic(Base):
     label = Column(String(100), nullable=False)
 
 
+# 課程與主題的對應。
 class CourseTopic(Base):
     __tablename__ = 'course_topics'
     course_id = ref('courses', primary_key=True)
@@ -143,6 +163,7 @@ class CourseTopic(Base):
     __table_args__ = (Index('ix_course_topics_topic_course', 'topic_id', 'course_id'),)
 
 
+# 開課班別：哪門課、哪位老師、名額、是否開放選課。
 class Section(Base):
     __tablename__ = 'sections'
     id = ident()
@@ -160,6 +181,7 @@ class Section(Base):
                       Index('ix_sections_instructor_term', 'instructor_id', 'term_id'))
 
 
+# 班別的上課時段（星期、開始、結束），用來檢查衝堂（老師需求 T-04）。
 class SectionMeeting(Base):
     __tablename__ = 'section_meetings'
     id = ident()
@@ -173,12 +195,14 @@ class SectionMeeting(Base):
                       CheckConstraint('start_time < end_time', name='ck_meeting_time'))
 
 
+# 班別的先修課程。
 class SectionPrerequisite(Base):
     __tablename__ = 'section_prerequisites'
     section_id = ref('sections', primary_key=True)
     required_course_id = ref('courses', primary_key=True)
 
 
+# 學生已修過的課（判斷先修是否通過）。
 class CourseCompletion(Base):
     __tablename__ = 'course_completions'
     student_id = ref('students', primary_key=True)
@@ -186,6 +210,7 @@ class CourseCompletion(Base):
     completed_term_id = ref('terms', primary_key=True)
 
 
+# 一次初選分發的紀錄（種子、錄取 / 未錄取人數、公布時間）；每學期只會有一次。
 class AllocationRun(Base):
     __tablename__ = 'allocation_runs'
     id = ident()
@@ -199,12 +224,14 @@ class AllocationRun(Base):
                       CheckConstraint('accepted_count >= 0 AND rejected_count >= 0', name='ck_run_counts'))
 
 
+# 學生 + 班別相關資料表共用的外鍵約束（確保學生、學期、班別互相一致）。
 def student_section_constraints(name):
     return (ForeignKeyConstraint(['student_id', 'term_id'], ['student_terms.student_id', 'student_terms.term_id'], ondelete='RESTRICT', name=f'fk_{name}_student_term'),
             ForeignKeyConstraint(['section_id', 'term_id', 'course_id'], ['sections.id', 'sections.term_id', 'sections.course_id'], ondelete='RESTRICT', name=f'fk_{name}_section'),
             UniqueConstraint('student_id', 'term_id', 'section_id', name=f'uq_{name}_section'))
 
 
+# 初選登記（待分發 PENDING → 錄取 ACCEPTED / 未錄取 REJECTED / 取消 CANCELLED）。
 class Application(Base):
     __tablename__ = 'applications'
     id = ident()
@@ -224,6 +251,7 @@ class Application(Base):
                       Index('ix_pending_term', 'term_id', postgresql_where=text("status = 'PENDING'")))
 
 
+# 正式選課紀錄（ENROLLED 已選上 / DROPPED 已退選）；同一學生同一學期同一門課只能有一筆有效紀錄。
 class Enrollment(Base):
     __tablename__ = 'enrollments'
     id = ident()
@@ -241,6 +269,7 @@ class Enrollment(Base):
                       Index('ix_enrolled_section', 'section_id', postgresql_where=text("status = 'ENROLLED'")))
 
 
+# 助理產生的「試排草案」：只屬於學生本人，確認後才正式送出。
 class SelectionPlan(Base):
     __tablename__ = 'selection_plans'
     id = ident()
@@ -263,6 +292,7 @@ class SelectionPlan(Base):
     )
 
 
+# 試排草案中的一個班別。
 class SelectionPlanItem(Base):
     __tablename__ = 'selection_plan_items'
     plan_id = Column(UUID(as_uuid=False), primary_key=True)
@@ -281,6 +311,7 @@ class SelectionPlanItem(Base):
     )
 
 
+# 稽核紀錄：誰在什麼時候做了什麼（加退選、改成績、分發…）。
 class AuditEvent(Base):
     __tablename__ = 'audit_events'
     id = ident()
@@ -293,6 +324,7 @@ class AuditEvent(Base):
     payload = Column(JSONB, nullable=False, default=dict, server_default=text("'{}'::jsonb"))
 
 
+# 重送保護：保存 Idempotency-Key 對應的第一次回應，同一請求重送時直接回傳，不會重複選課。
 class IdempotencyKey(Base):
     __tablename__ = 'idempotency_keys'
     student_id = Column(UUID(as_uuid=False), primary_key=True)
@@ -306,6 +338,7 @@ class IdempotencyKey(Base):
                       CheckConstraint('response_status IN (200,201,204)', name='ck_idempotency_success'))
 
 
+# 待寄信件（Outbox）：選課交易寫入，worker.py 取出寄送；記錄狀態、重試次數、Gmail 訊息 ID。
 class NotificationOutbox(Base):
     __tablename__ = 'notification_outbox'
     id = ident()
@@ -327,6 +360,7 @@ class NotificationOutbox(Base):
                       Index('ix_outbox_poll', 'status', 'next_attempt_at'))
 
 
+# 成績：每筆選課目前的分數（0–100）；修改歷程記在 audit_events（老師需求 T-07）。
 class Grade(Base):
     """Current score for one enrollment; the change history lives in audit_events."""
     __tablename__ = 'grades'
@@ -339,6 +373,7 @@ class Grade(Base):
                       CheckConstraint('created_at <= updated_at', name='ck_grade_times'))
 
 
+# 每次 Agent 呼叫 Llama 的效能紀錄：耗時、token 數、tokens/s、RAM / VRAM（不記錄訊息內容）。
 class LlmInferenceMetric(Base):
     """One agent call to the local Llama model: timings, tokens and memory, never the message."""
     __tablename__ = 'llm_inference_metrics'

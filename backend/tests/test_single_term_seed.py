@@ -1,15 +1,17 @@
+# 【測試內容】種子資料：只公開 115-1、封存學期不可用、舊示範資料只重開一次且不覆蓋真實資料。
+
 from datetime import datetime, timedelta, timezone
 
 import pytest
 from sqlalchemy import select, text
 
-from app.assistant import chat
+from app.agent import chat
 from app.services import registration as reg
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.core.models import (AllocationRun, Application, AuditEvent, Course, CourseCompletion, Enrollment,
                         RegistrationPeriod, Section, StudentTerm, Term)
-from app.seed import seed, uid
+from app.cli.seed import seed, uid
 from conftest import FIXED, signin
 
 
@@ -69,7 +71,7 @@ def test_fresh_seed_publishes_full_catalog_only_in_main(client, monkeypatch, pub
 
 
 def test_archived_terms_are_unavailable_to_active_views_and_routes(client):
-    from app.assistant.chat import public_engine
+    from app.agent.chat import public_engine
 
     archived = uid('term/initial')
     with SessionLocal.begin() as db:

@@ -1,3 +1,4 @@
+// 【測試內容】研究推薦試排（刪減後確認）、換學生時舊請求不寫回、換班別時舊資格結果不殘留。
 import { test, expect, type Page } from "@playwright/test";
 
 async function signIn(page: Page, name = "student01") {

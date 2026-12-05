@@ -1,4 +1,6 @@
 """V2 acceptance regressions against PostgreSQL and real audio decoding."""
+# 【測試內容】v2 驗收回歸測試：語音（真實音檔解碼）、推薦、助理加選等。
+
 import asyncio
 from array import array
 from concurrent.futures import ThreadPoolExecutor
@@ -9,6 +11,7 @@ import logging
 from shutil import which
 import subprocess
 from threading import Barrier
+from types import SimpleNamespace
 import wave
 
 import pytest
@@ -16,14 +19,14 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 
 from app.services import registration
-from app.assistant import voice
+from app.agent import voice
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.main import app
 from app.core.models import Application, AuditEvent, Enrollment, NotificationOutbox, SectionMeeting, SelectionPlan, StudentTerm, Term
-from app.data.roadmap_data import TRACKS
+from app.agent.roadmap_data import TRACKS
 from app.core.auth import hash_password
-from app.seed import seed_university_catalog, uid
+from app.cli.seed import seed_university_catalog, uid
 from conftest import FIXED, signin
 
 
@@ -365,12 +368,25 @@ def test_local_whisper_transcription_status_and_traditional_text(monkeypatch):
         ('UNCLEAR', '常見用語：加選、退選'), ('UNCLEAR', '哈哈哈哈哈哈')]
     samples, options = model.calls[0]
     assert samples.dtype.name == 'float32' and len(samples) == 24000 and abs(samples).max() <= 1.0
-    assert options['language'] == 'zh' and options['vad_filter'] is True and options['temperature'] == 0
+    assert options['language'] is None and options['vad_filter'] is True and options['temperature'] == 0
     assert '繁體中文' in options['initial_prompt'] and 'CS101 A 班' in options['initial_prompt']
 
 
+def test_whisper_retries_in_chinese_when_another_language_is_detected(monkeypatch):
+    class Detected(FakeWhisper):
+        def transcribe(self, samples, **options):
+            self.calls.append((samples, options))
+            return iter(next(self.results)), SimpleNamespace(language='ja' if options['language'] is None else 'zh')
+
+    model = Detected([FakeSegment('加選')], [FakeSegment('我要加選 CS101 A 班')])
+    monkeypatch.setattr(voice, 'load_model', lambda: model)
+    result = voice.run_whisper(wav_bytes(1.5))
+    assert [options['language'] for _, options in model.calls] == [None, 'zh']
+    assert (result.status, result.transcript) == ('CLEAR', '我要加選 CS101 A 班')
+
+
 def test_speech_punctuation_parses_like_typed_commands():
-    from app.assistant.chat_enrollment import parse_command
+    from app.agent.chat_enrollment import parse_command
     typed = parse_command('我想要加選，CS101 A班。')
     assert parse_command('我想要加選、CS101 A 班。') == typed and (typed.target, typed.section_no) == ('cs101', 'a')
     assert parse_command('我要加選 CS101 01 班').section_no == '01'
@@ -402,7 +418,7 @@ def test_whisper_receives_recording_and_low_confidence_cannot_write(client, monk
 
 
 def test_model_timeout_after_speech_keeps_the_transcript(client, monkeypatch, audio):
-    from app.assistant import chat
+    from app.agent import chat
 
     async def transcribe(_wav):
         return voice.Transcript(status='CLEAR', transcript='我想做晶片設計，該修什麼課？')
@@ -526,7 +542,7 @@ def test_at36_roadmap_consultation_then_preview_and_confirm(client):
 
 
 def test_drop_and_cancel_phrases_parse_as_drop_commands():
-    from app.assistant.chat_enrollment import parse_command
+    from app.agent.chat_enrollment import parse_command
     for text in ('我要退選 CS101 A班', '幫我退選CS101 A 班。', '請取消登記 CS101 A班', '我想取消CS101 A班的登記',
                  '麻煩幫我退掉 CS101 A 班', '我要退選、CS101 A 班', '我要取消初選登記 CS101 A班'):
         command = parse_command(text)
