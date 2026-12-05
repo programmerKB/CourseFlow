@@ -108,6 +108,18 @@ class DeployTests(unittest.TestCase):
         for url in ('http://localhost:19080', 'http://localhost:18000/docs', 'http://localhost:18025'):
             self.assertIn(url, result.stdout)
 
+    def test_default_deployment_opens_add_drop_and_checks_both_periods(self):
+        result = self.run_deploy()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        calls = self.calls()
+        seeding = next(c for c in calls if 'app.seed' in c)
+        # Teacher specification: a default deployment can add and drop courses right away.
+        self.assertEqual(seeding[seeding.index('--scenario') + 1], 'add-drop')
+        period = next(c for c in calls if 'initial-period' in c and 'exec' in c)
+        script = next(value for value in period if 'configure_initial' in value)
+        for name in ('INITIAL_START_AT', 'INITIAL_END_AT', 'ADD_DROP_START_AT', 'ADD_DROP_END_AT'):
+            self.assertIn('${' + name + ':-}', script)
+
     def test_repeat_deploy_preserves_env_and_reruns_migration_without_seed(self):
         marker = self.base / 'should-not-execute'
         env_content = f'KEEP_ME=secret-sentinel\nUNTRUSTED=$(touch "{marker}")\n'
@@ -224,7 +236,7 @@ class DeployTests(unittest.TestCase):
         (self.project / '.env').write_text('INITIAL_START_AT=invalid\nINITIAL_END_AT=2026-11-30T23:59:00+08:00\n')
         result = self.run_deploy('--skip-seed', failure='dates')
         self.assertEqual(result.returncode, 10)
-        self.assertIn('確認初選時段', result.stderr)
+        self.assertIn('確認選課時段', result.stderr)
         self.assertFalse(any('stop' in call or ('run' in call and 'migrate' in call) for call in self.calls()))
 
     def test_daemon_failure_creates_no_environment_file(self):

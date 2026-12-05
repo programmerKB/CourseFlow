@@ -33,16 +33,26 @@ def seed_aliases(db, course_id, names):
         add(db, CourseAlias, (course_id, alias), course_id=course_id, normalized_alias=alias)
 
 
+def seed_instructor_account(db, instructor_id, login, display_name, password):
+    """An INSTRUCTOR sign-in linked to one instructor record (kept if the link already exists)."""
+    user_id = uid('user/' + login)
+    add(db, User, user_id, id=user_id, login=login, email=login + '@example.test', password_hash=password,
+        role='INSTRUCTOR', display_name=display_name)
+    instructor = db.get(Instructor, instructor_id)
+    linked = db.scalar(select(Instructor.id).where(Instructor.user_id == user_id))
+    if instructor is not None and instructor.user_id is None and linked is None:
+        instructor.user_id = user_id
+
+
 def seed_teacher_accounts(db, password):
     for login, code, name in TEACHERS:
-        user_id = uid('user/' + login)
-        add(db, User, user_id, id=user_id, login=login, email=login + '@example.test', password_hash=password,
-            role='INSTRUCTOR', display_name=name)
-        instructor = db.get(Instructor, uid('teacher/' + code))
-        linked = db.scalar(select(Instructor.id).where(Instructor.user_id == user_id))
-        if instructor is not None and instructor.user_id is None and linked is None:
-            instructor.user_id = user_id
+        seed_instructor_account(db, uid('teacher/' + code), login, name, password)
     db.flush()
+
+
+def reference_teacher_login(group):
+    """Sign-in for the demo instructor of one three-university catalog group, e.g. teacher-ntu-ee."""
+    return 'teacher-' + group.lower()
 
 
 def add(db, model, key, **values):
@@ -186,7 +196,7 @@ def reopen_seeded_initial(db, term_id, current):
     return True
 
 
-def seed_university_catalog(db, current, history, *, separate_term=False):
+def seed_university_catalog(db, current, history, password, *, separate_term=False):
     slug = 'university-catalog' if separate_term else 'main'
     term_id = uid('term/' + slug)
     if separate_term and db.get(Term, term_id) is None:
@@ -224,6 +234,9 @@ def seed_university_catalog(db, current, history, *, separate_term=False):
             add(db, Department, department_id, id=department_id, school_id=school_id,
                 code=department_code, name=name)
         teacher_id = seed_demo_instructor(db, group, school, department_id)
+        # Every selectable section needs an instructor who can sign in for the roster and grades.
+        seed_instructor_account(db, teacher_id, reference_teacher_login(group),
+                                f'{SCHOOLS[school][1]}{name} 示範教師', password)
         for number, (title, tags, url) in enumerate(rows, 1):
             code = f'{group}-{number:03d}'
             course_id = uid('course/' + code)
@@ -369,7 +382,7 @@ def seed(mode='add-drop', *, recommendation_demo=False, university_demo=False, i
         if recommendation_demo:
             seed_recommendation(db, current, cs, main_only=main_only)
         if university_demo:
-            university_term_id = seed_university_catalog(db, current, history, separate_term=not main_only)
+            university_term_id = seed_university_catalog(db, current, history, password, separate_term=not main_only)
     result = {'mode': mode, 'main_term_id': main_term_id,
               'initial_term_id': main_term_id if main_only else uid('term/initial')}
     if main_only:
@@ -386,6 +399,6 @@ def seed(mode='add-drop', *, recommendation_demo=False, university_demo=False, i
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--scenario', choices=['initial', 'awaiting', 'add-drop', 'short'],
-                        default='initial' if settings.public_initial_term_id == uid('term/main') else 'add-drop')
+    # Default: formal add/drop is open, as the teacher specification requires; initial shows registration.
+    parser.add_argument('--scenario', choices=['initial', 'awaiting', 'add-drop', 'short'], default='add-drop')
     print(seed(parser.parse_args().scenario, recommendation_demo=True, university_demo=True, teacher_demo=True))

@@ -62,3 +62,35 @@ test("英文助理加退選、18 學分與衝堂限制，教師名單與成績",
   await page.screenshot({ path: testInfo.outputPath("instructor-grades.png"), fullPage: true });
   expect(errors).toEqual([]);
 });
+
+test("教師切換學期只查新學期的班別，名單不會卡在錯誤頁", async ({ page }) => {
+  const errors: string[] = [];
+  const rosterFailures: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("response", (response) => {
+    if (response.url().includes("/roster") && response.status() >= 400)
+      rosterFailures.push(`${response.status()} ${response.url()}`);
+  });
+  await page.goto("/courses");
+  await login(page, "teacher01");
+  await page.getByRole("button", { name: "我的授課" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "CS101 程式設計 · A 班" })).toBeVisible();
+  // Slow down the next term's section list: a roster request built from the old term's section
+  // would fail with 404 before it arrives, which used to leave the page on the error screen.
+  await page.route("**/api/v1/instructor/terms/*/sections", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    await route.continue();
+  });
+  const select = page.getByLabel("選擇學期");
+  const next = await select.locator("option", { hasText: "115-2 初選登記示範" }).getAttribute("value");
+  const firstRoster = page.waitForResponse(
+    (r) => r.url().includes(`/instructor/terms/${next}/sections/`) && r.url().endsWith("/roster"),
+  );
+  await select.selectOption({ label: "115-2 初選登記示範" });
+  expect((await firstRoster).status()).toBe(200);
+  await expect(page.getByText("115-2 初選登記示範 · 只列出你授課的班別")).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2, name: /· A 班$/ })).toBeVisible();
+  await expect(page.locator(".state.error")).toHaveCount(0);
+  expect(rosterFailures).toEqual([]);
+  expect(errors).toEqual([]);
+});

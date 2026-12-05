@@ -16,6 +16,8 @@ x-backend: &backend
     PUBLIC_INITIAL_TERM_ID: ${PUBLIC_INITIAL_TERM_ID-8abc15dd-c1b8-53ed-a570-ae723e17a762}
     INITIAL_START_AT: ${INITIAL_START_AT:-}
     INITIAL_END_AT: ${INITIAL_END_AT:-}
+    ADD_DROP_START_AT: ${ADD_DROP_START_AT:-}
+    ADD_DROP_END_AT: ${ADD_DROP_END_AT:-}
     CHAT_STUB: ${CHAT_STUB:-false}
     # Both assistants use the local Llama 3.2 3B (the ollama service below, Ollama on the Windows
     # host, or any compatible endpoint). No cloud language model is used.

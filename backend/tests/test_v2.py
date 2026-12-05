@@ -22,6 +22,7 @@ from app.core.db import SessionLocal
 from app.main import app
 from app.core.models import Application, AuditEvent, Enrollment, NotificationOutbox, SectionMeeting, SelectionPlan, StudentTerm, Term
 from app.data.roadmap_data import TRACKS
+from app.core.auth import hash_password
 from app.seed import seed_university_catalog, uid
 from conftest import FIXED, signin
 
@@ -38,7 +39,8 @@ def section(code, number='A'):
 @pytest.fixture(autouse=True)
 def university_catalog(fresh_db):
     with SessionLocal.begin() as db:
-        seed_university_catalog(db, FIXED, db.get(Term, uid('term/history')), separate_term=True)
+        seed_university_catalog(db, FIXED, db.get(Term, uid('term/history')), hash_password('Demo123!'),
+                                separate_term=True)
 
 
 def ask(client, message, *, term=TERM, key='chat-test', **kwargs):

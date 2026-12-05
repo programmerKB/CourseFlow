@@ -29,7 +29,7 @@ REASONS = {
     'ALREADY_ENROLLED': '已選上同一課程，不能跨班重複修課。',
     'APPLICATION_EXISTS': '已登記同課程的班別，請先取消原登記。',
     'PREREQUISITE_MISSING': '尚未在先前學期通過全部先修科目。',
-    'TIME_CONFLICT': '此班別與目前正式課表的上課時間重疊。',
+    'TIME_CONFLICT': '此班別與目前課表或已登記班別的上課時間重疊。',
     'CREDIT_LIMIT_EXCEEDED': '加選後總學分超過本學期學分上限（每學期最多 18 學分）。',
     'SECTION_FULL': '此班別已額滿。',
     'REGISTRATION_CLOSED': '目前不在可操作的選課階段。',
@@ -76,12 +76,13 @@ def phase(db, term, at=None):
 
 
 def phase_from_rows(term, at, periods, published):
+    """Every term, the public 115-1 term included, runs initial registration, allocation and then
+    formal add/drop (teacher specification: students add and drop on the web and in English)."""
     by_kind = {period.kind: period for period in periods}
     initial, add_drop = by_kind.get('INITIAL'), by_kind.get('ADD_DROP')
-    initial_only = term.id == settings.public_initial_term_id
-    if not term.catalog_published_at or not initial or (not initial_only and not add_drop):
+    if not term.catalog_published_at or not initial or not add_drop:
         return 'UPCOMING'
-    if not initial_only and at >= add_drop.ends_at:
+    if at >= add_drop.ends_at:
         return 'CLOSED'
     if at < initial.starts_at:
         return 'UPCOMING'
@@ -89,15 +90,13 @@ def phase_from_rows(term, at, periods, published):
         return 'INITIAL'
     if not published:
         return 'AWAITING_ALLOCATION'
-    if initial_only or at < add_drop.starts_at:
+    if at < add_drop.starts_at:
         return 'RESULTS'
     return 'ADD_DROP'
 
 
 def registration_status(db, term):
     periods = list(db.scalars(select(RegistrationPeriod).where(RegistrationPeriod.term_id == term.id).order_by(RegistrationPeriod.starts_at)))
-    if term.id == settings.public_initial_term_id:
-        periods = [period for period in periods if period.kind == 'INITIAL']
     run = db.scalar(select(AllocationRun).where(AllocationRun.term_id == term.id))
     at = now(db)
     return {'term_id': term.id, 'phase': phase_from_rows(term, at, periods, run is not None), 'as_of': at,
@@ -292,15 +291,35 @@ def admission_error(db, st, term, section):
     return evaluate_admission(term.id, section_dict(db, section), baseline, 'ADD_DROP')
 
 
+ELIGIBLE_MESSAGES = {
+    'ADD_DROP': '目前符合加選條件，提交時仍須重新檢查。',
+    'INITIAL': '目前符合初選登記條件，提交時仍須重新檢查；登記不代表選上，錄取以分發結果為準。',
+}
+
+
+def initial_admission_error(db, st, term, section):
+    """Initial registration: the same checks with pending registrations counted (seats come at allocation)."""
+    if section.term_id != term.id or not section.is_selectable:
+        return 'SECTION_UNAVAILABLE', None
+    return evaluate_admission(term.id, section_dict(db, section), load_admission_state(db, st, term, include_pending=True),
+                              'INITIAL', keep_existing_pending=True)
+
+
 def eligibility(db, student_id, term_id, section_id):
     term = get_term(db, term_id)
     st = student_term(db, student_id, term_id)
     section = get_section(db, term_id, section_id)
     at = now(db)
     current_phase = phase(db, term, at)
-    code, details = admission_error(db, st, term, section) if current_phase == 'ADD_DROP' else ('REGISTRATION_CLOSED', None)
+    if current_phase == 'ADD_DROP':
+        code, details = admission_error(db, st, term, section)
+    elif current_phase == 'INITIAL':
+        code, details = initial_admission_error(db, st, term, section)
+    else:
+        code, details = 'REGISTRATION_CLOSED', None
+    message = REASONS[code] if code else ELIGIBLE_MESSAGES[current_phase]
     return {'phase': current_phase, 'eligible': code is None, 'reason_code': code,
-            'message': REASONS.get(code, '目前符合加選條件，提交時仍須重新檢查。'), 'details': details, 'as_of': at}
+            'message': message, 'details': details, 'as_of': at}
 
 
 def audit(db, actor_user_id, term_id, action, target_type, target_id, payload=None):
@@ -332,12 +351,18 @@ def applications(db, student_id, term_id):
 def apply(db, student_id, term_id, section_id, actor_user_id, *, channel=None, extra=None):
     """Submit (or keep) the student's PENDING initial registration for one section."""
     term = get_term(db, term_id, 'share')
-    student_term(db, student_id, term_id, True)
+    st = student_term(db, student_id, term_id, True)
     section = get_section(db, term_id, section_id, True)
     if phase(db, term) != 'INITIAL':
         raise DomainError(409, 'REGISTRATION_CLOSED', REASONS['REGISTRATION_CLOSED'])
     if not section.is_selectable:
         raise DomainError(409, 'SECTION_UNAVAILABLE', REASONS['SECTION_UNAVAILABLE'])
+    # Teacher specification: overlapping times and more than 18 credits are refused when the
+    # student registers, not only at allocation. Pending registrations count like enrolled courses;
+    # re-submitting the same section stays idempotent.
+    code, details = initial_admission_error(db, st, term, section)
+    if code:
+        raise DomainError(409, code, REASONS[code], details)
     application = save_application(db, student_id, section, actor_user_id, now(db), channel=channel, extra=extra)
     return application_dict(db, application)
 
