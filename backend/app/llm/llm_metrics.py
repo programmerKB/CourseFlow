@@ -14,6 +14,9 @@ Student messages, answers and user identifiers are never stored. Recording is be
 failure is logged and never changes the student's answer. ``LLM_METRICS_ENABLED=false`` turns
 it off.
 """
+# 【檔案用途】Agent 推論效能統計：每次呼叫 Llama 記錄耗時、token 數、tokens/s、RAM / VRAM（不記錄訊息內容）。
+#   管理頁「LLM 推論效能」與 cli/llm_perf.py 報表都使用這裡的函式。
+
 import asyncio
 import csv
 import io
@@ -58,6 +61,7 @@ SUMMARY_FIELDS = ('group', 'label', 'calls', 'ok', 'failed', 'cold_starts', 'mea
                   'peak_ram_mb', 'peak_api_rss_mb')
 
 
+# 本程序目前使用的記憶體（Linux /proc）。
 def process_rss_bytes():
     """Resident memory of this process (Linux /proc); None elsewhere."""
     try:
@@ -69,6 +73,7 @@ def process_rss_bytes():
     return None
 
 
+# 從 Ollama /api/ps 的回應中取出模型的記憶體用量。
 def model_memory(models, name=None):
     """The configured model's entry in Ollama's /api/ps answer, reduced to its memory figures."""
     name = name or settings.llama_model
@@ -87,6 +92,7 @@ def model_memory(models, name=None):
     return {}
 
 
+# 目前模型的記憶體用量；不是 Ollama 或沒回應時回空字典。
 async def memory_snapshot(*, transport=None):
     """The model's memory right now; {} when the server is not Ollama or does not answer."""
     try:
@@ -95,6 +101,7 @@ async def memory_snapshot(*, transport=None):
         return {}
 
 
+# 寫入一筆推論紀錄到 llm_inference_metrics 表。
 def record(purpose, sample, status):
     row = LlmInferenceMetric(purpose=purpose, status=str(status)[:64], api_style=settings.llama_api_style,
                              model=str(sample.get('server_model') or settings.llama_model)[:255])
@@ -106,6 +113,7 @@ def record(purpose, sample, status):
         db.add(row)
 
 
+# 記錄一次 Agent 呼叫（成功時才另外查詢記憶體用量）。
 async def observe(purpose, evidence, status, *, transport=None):
     """Record one agent call. Only successful calls ask Ollama for memory: after a timeout or
     connection failure another request would only delay the error the student sees."""
@@ -122,6 +130,7 @@ async def observe(purpose, evidence, status, *, transport=None):
                                 'error_class': type(error).__name__}))
 
 
+# Decimal 等型別轉成一般數字，方便輸出 JSON / CSV。
 # ---- reading and summarising ------------------------------------------------------------
 def plain(value):
     if isinstance(value, Decimal):
@@ -131,6 +140,7 @@ def plain(value):
     return value
 
 
+# 資料列轉成字典（另外算出系統 RAM 用量）。
 def row_dict(row):
     data = {field: plain(getattr(row, field)) for field in RAW_FIELDS if field != 'ram_bytes'}
     data['ram_bytes'] = (row.model_bytes - row.vram_bytes
@@ -138,6 +148,7 @@ def row_dict(row):
     return data
 
 
+# 查出最近 N 天的推論紀錄。
 def recent_rows(db, days=7, limit=20000):
     since = datetime.now(timezone.utc) - timedelta(days=days)
     rows = db.scalars(select(LlmInferenceMetric).where(LlmInferenceMetric.occurred_at >= since)
@@ -145,16 +156,19 @@ def recent_rows(db, days=7, limit=20000):
     return [row_dict(row) for row in rows][::-1]
 
 
+# 計算百分位數（例如 p50、p95）。
 def percentile(values, q):
     """Nearest-rank percentile (q in 0-100) of a non-empty list."""
     ordered = sorted(values)
     return ordered[max(0, math.ceil(q / 100 * len(ordered)) - 1)]
 
 
+# 是否為冷啟動（模型載入超過 500 ms）。
 def is_cold(row):
     return row['status'] == 'OK' and (row.get('load_ms') or 0) >= COLD_LOAD_MS
 
 
+# 伺服器實際計算的提示詞 token 數（扣掉 KV 快取重用的部分）。
 def evaluated_tokens(row):
     """Prompt tokens the server actually computed (not reused from its KV cache)."""
     prompt = row.get('prompt_tokens')
@@ -164,6 +178,7 @@ def evaluated_tokens(row):
     return prompt - (cached if isinstance(cached, (int, float)) else 0)
 
 
+# 依 Agent 分組統計：平均、p50、p95、各階段耗時、快取命中率、tokens/s。
 def summarize(rows, key='purpose', labels=None, split_cold=True):
     """Aggregate rows per group. Timings and speeds use successful calls.
 
@@ -225,6 +240,7 @@ def summarize(rows, key='purpose', labels=None, split_cold=True):
     return out
 
 
+# 本機總記憶體（Linux /proc/meminfo）。
 def host_ram_mb():
     """Total RAM of the machine running this process (Linux /proc/meminfo); None elsewhere."""
     try:
@@ -239,6 +255,7 @@ def host_ram_mb():
 MEMORY_STATS = {'model': 'model_bytes', 'vram': 'vram_bytes', 'ram': 'ram_bytes', 'api_rss': 'api_rss_bytes'}
 
 
+# 所有成功呼叫的記憶體取樣：次數、最小、平均、峰值。
 def memory_overview(rows, *, vram_capacity_mb=None, ram_capacity_mb=None):
     """Memory samples across all successful calls (the same model serves both agents).
 
@@ -264,6 +281,7 @@ def memory_overview(rows, *, vram_capacity_mb=None, ram_capacity_mb=None):
     return out
 
 
+# 模型放在 GPU VRAM 的比例（圖表副標題用）。
 def memory_note(memory):
     """Share of the model held in GPU VRAM, for chart subtitles."""
     model, vram = memory.get('peak_model_mb'), memory.get('peak_vram_mb')
@@ -272,6 +290,7 @@ def memory_note(memory):
     return f'{100 * vram / model:.0f}% 在 GPU'
 
 
+# CSV 單一欄位的格式化。
 def csv_cell(value):
     if value is None:
         return ''
@@ -281,6 +300,7 @@ def csv_cell(value):
     return value
 
 
+# 紀錄轉成 CSV 文字。
 def to_csv(rows, fields):
     buffer = io.StringIO()
     writer = csv.DictWriter(buffer, fieldnames=fields, extrasaction='ignore', lineterminator='\n')

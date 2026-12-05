@@ -1,3 +1,4 @@
+// 【測試內容】只公開 115-1：捨棄舊學期連結、初選時段顯示，以及代理誤回 HTML 時的錯誤處理。
 import { expect, test } from "@playwright/test";
 
 const mainTerm = "8abc15dd-c1b8-53ed-a570-ae723e17a762";

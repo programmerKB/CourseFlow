@@ -1,4 +1,6 @@
 """Consolidate published demo offerings into 115-1 and archive old demo terms."""
+# 【Migration 0004】把示範課程集中到 115-1，舊示範學期封存。
+
 from uuid import NAMESPACE_URL, uuid5
 
 import sqlalchemy as sa

@@ -1,3 +1,6 @@
+# 【測試內容】選課核心（AT-01–AT-09）：登入權限、查課、初選、分發、批次回滾、最後一個名額的併發、
+#   先修、Idempotency-Key 重送、衝堂與學分上限。老師需求 T-02、T-04、T-05。
+
 from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 import hashlib
@@ -12,7 +15,7 @@ from app.core.db import SessionLocal
 from app.core.models import (Application, Enrollment, AuditEvent, NotificationOutbox, IdempotencyKey,
                         AllocationRun, RegistrationPeriod, Section, StudentTerm, Term)
 from app.services import registration as reg
-from app.seed import uid, seed
+from app.cli.seed import uid, seed
 from conftest import signin, FIXED
 
 MAIN = uid('term/main')
@@ -54,6 +57,14 @@ def test_at02_catalog_filters_multimeeting_and_counts(client):
     assert client.get(f'/api/v1/terms/{INITIAL}/sections/{s["id"]}').status_code == 404
     assert client.get(f'/api/v1/terms/{MAIN}/sections?page_size=51').status_code == 422
     assert client.get('/api/v1/terms/not-a-uuid/sections').status_code == 422
+
+    departments = client.get('/api/v1/departments').json()
+    signin(client, 'admin')
+    editor = client.get('/api/v1/admin/catalog')
+    assert editor.status_code == 200
+    assert editor.json()['departments'] == departments
+    assert any(course['id'] == s['course_id'] for course in editor.json()['courses'])
+    assert any(instructor['id'] == s['instructor_id'] for instructor in editor.json()['instructors'])
 
 
 def test_at03_initial_boundaries_replay_cancel(client, monkeypatch):

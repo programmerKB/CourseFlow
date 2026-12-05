@@ -12,6 +12,10 @@ remote OpenAI-compatible server (vLLM, llama.cpp server, hosted Llama 3.2 3B Ins
 Only the student's message and fixed instructions are sent. Errors are reduced to fixed
 reason codes so provider responses never reach logs or students.
 """
+# 【檔案用途】Llama 3.2 3B 用戶端（老師需求 T-10），中文助理與英文 Agent 共用。
+#   支援 Ollama（/api/chat）與 OpenAI 相容端點；要求模型輸出符合 JSON Schema 的結構化資料。
+#   錯誤一律轉成固定代碼（LLAMA_TIMEOUT、LLAMA_UNREACHABLE…），並記錄伺服器回報的 token 數與耗時。
+
 import json
 import re
 import time
@@ -25,16 +29,20 @@ from ..core.config import settings
 COMPLIANT_MODEL = re.compile(r'llama[-_ .]?3\.2.*\b3b\b', re.I)
 
 
+# 模型呼叫失敗：只帶固定的原因代碼。
 class LlamaError(Exception):
+    # 保存原因代碼。
     def __init__(self, reason_code):
         self.reason_code = reason_code
         super().__init__(reason_code)
 
 
+# 設定的模型名稱是否為 Llama 3.2 3B（老師指定的模型）。
 def model_is_compliant(name=None):
     return bool(COMPLIANT_MODEL.search(name or settings.llama_model))
 
 
+# 模型服務的網址（Ollama 或 OpenAI 相容）；沒設定時回錯誤。
 def endpoint():
     base = settings.llama_base_url
     if not base:
@@ -42,6 +50,7 @@ def endpoint():
     return base + ('/api/chat' if settings.llama_api_style == 'ollama' else '/v1/chat/completions')
 
 
+# 組出送給模型的請求內容：系統提示詞、使用者訊息、JSON Schema、溫度 0。
 def request_body(system, message, schema, max_tokens=160):
     messages = [{'role': 'system', 'content': system}, {'role': 'user', 'content': message}]
     if settings.llama_api_style == 'ollama':
@@ -51,6 +60,7 @@ def request_body(system, message, schema, max_tokens=160):
             'response_format': {'type': 'json_object'}}
 
 
+# 從模型回應中取出文字內容。
 def response_text(data):
     try:
         if settings.llama_api_style == 'ollama':
@@ -60,6 +70,7 @@ def response_text(data):
         raise LlamaError('LLAMA_INVALID_OUTPUT') from None
 
 
+# HTTP 標頭（有設定 API key 時加上授權）。
 def auth_headers():
     headers = {'Accept': 'application/json'}
     key = settings.llama_api_key.get_secret_value().strip()
@@ -68,6 +79,7 @@ def auth_headers():
     return headers
 
 
+# 由 Ollama 回報的奈秒耗時計算 tokens/s。
 def per_second(tokens, ns):
     """Tokens per second from Ollama's nanosecond durations; None when either value is missing."""
     if not isinstance(tokens, (int, float)) or not isinstance(ns, (int, float)) or ns <= 0 or tokens < 0:
@@ -75,6 +87,7 @@ def per_second(tokens, ns):
     return round(tokens / (ns / 1e9), 1)
 
 
+# 只有模型伺服器能提供的證據：模型名稱、token 數、各階段耗時（證明真的有呼叫 Llama）。
 def server_evidence(data):
     """Values only the model server can produce: its model name, token counts and timings.
 
@@ -102,6 +115,7 @@ def server_evidence(data):
     return {key: value for key, value in evidence.items() if value is not None}
 
 
+# ★ 對外的主要函式：呼叫模型並回傳 JSON 物件；失敗時拋出 LlamaError。
 async def chat_json(system, message, schema, *, transport=None, meta=None, max_tokens=160, purpose=None):
     """Return the model's JSON object. Raise LlamaError with a fixed reason code.
 
@@ -127,6 +141,7 @@ async def chat_json(system, message, schema, *, transport=None, meta=None, max_t
     return value
 
 
+# 把這次呼叫的效能交給 llm_metrics 記錄。
 async def _observe(purpose, evidence, status, transport):
     if purpose is None:
         return
@@ -134,6 +149,7 @@ async def _observe(purpose, evidence, status, transport):
     await llm_metrics.observe(purpose, evidence, status, transport=transport)
 
 
+# 實際送出 HTTP 請求並解析回應（含逾時與錯誤分類）。
 async def _chat(system, message, schema, transport, max_tokens):
     url = endpoint()
     body = request_body(system, message, schema, max_tokens)
@@ -171,6 +187,7 @@ async def _chat(system, message, schema, transport, max_tokens):
     return value, data
 
 
+# Ollama /api/ps：目前載入記憶體的模型與占用的 VRAM。
 async def loaded_models(*, transport=None):
     """Ollama's /api/ps: the models in memory with their total size and the part held in VRAM."""
     if settings.llama_api_style != 'ollama' or not settings.llama_base_url:
@@ -182,10 +199,12 @@ async def loaded_models(*, transport=None):
     return models if isinstance(models, list) else []
 
 
+# 版本字串轉成數字組，方便比較。
 def version_tuple(value):
     return tuple(int(part) for part in re.findall(r'\d+', value or '')[:3])
 
 
+# 檢查模型服務是否正常、是否有設定的模型（不執行推論）；verify_llama 使用。
 async def server_status(*, transport=None):
     """Check that the model server answers and has the configured model, without running inference."""
     status = {'endpoint': settings.llama_base_url or None, 'api_style': settings.llama_api_style,

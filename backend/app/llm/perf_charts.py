@@ -8,6 +8,8 @@ scales get separate panels instead of a second axis. The palette was checked wit
 validator (lightness band, chroma, colour-blind separation); because the lighter hues are
 below 3:1 against white, every value is also printed as text and in the CSV files.
 """
+# 【檔案用途】不依賴繪圖套件，直接產生 SVG 長條圖：耗時、速度、記憶體三種圖。
+
 from html import escape
 import math
 
@@ -19,19 +21,23 @@ WIDTH, ROW, BAR = 760, 36, 20
 LATENCY_SERIES = ('模型載入', '提示處理', '生成輸出', '其他（網路、排程、JSON）')
 
 
+# 估計文字寬度（中文字較寬），用於排版。
 def text_width(text, size):
     return sum(size if ord(char) > 0x2E80 else size * (0.68 if char.isupper() or char.isdigit() else 0.56)
                for char in str(text))
 
 
+# 數字加上千分位與指定小數位數。
 def number(value, digits=0):
     return f'{value:,.{digits}f}'
 
 
+# 數字加上單位。
 def with_unit(value, unit):
     return f'{value}{unit}' if unit == '%' else f'{value} {unit}'
 
 
+# 算出好讀的座標刻度（1、2、2.5、5 乘以 10 的次方）。
 def nice_ticks(maximum, count=5):
     """Round axis ticks (1, 2, 2.5 or 5 times a power of ten) from 0 past ``maximum``."""
     if not maximum or maximum <= 0:
@@ -42,6 +48,7 @@ def nice_ticks(maximum, count=5):
     return [step * i for i in range(int(math.ceil(maximum / step - 1e-9)) + 1)]
 
 
+# 一根長條的 SVG 路徑（資料端可圓角）。
 def bar_path(x, y, width, height, rounded):
     """A bar from the baseline side (square) to the data end (4 px radius when ``rounded``)."""
     if width <= 0:
@@ -54,12 +61,14 @@ def bar_path(x, y, width, height, rounded):
             f'V{y + height - r:.1f}A{r},{r} 0 0 1 {right - r:.1f},{y + height:.1f}H{x:.1f}Z"/>')
 
 
+# 一段 SVG 文字。
 def text(x, y, value, *, size=12, fill=INK, anchor='start', weight=None):
     weight_attr = f' font-weight="{weight}"' if weight else ''
     return (f'<text x="{x:.1f}" y="{y:.1f}" font-size="{size}" fill="{fill}" text-anchor="{anchor}"'
             f'{weight_attr}>{escape(str(value))}</text>')
 
 
+# 一張長條圖（每列一根或多根長條）。
 def panel(rows, series, *, title, subtitle, unit, digits=0, y0=0, legend=True, missing='未回報'):
     """One bar chart. ``rows`` is [(label, [value per series])]; returns (svg elements, height)."""
     out = [text(24, y0 + 28, title, size=16, weight=600), text(24, y0 + 48, subtitle, size=12, fill=INK_2)]
@@ -113,6 +122,7 @@ def panel(rows, series, *, title, subtitle, unit, digits=0, y0=0, legend=True, m
     return out, top + height + 30 - y0
 
 
+# 分組橫條圖：每列各系列一根長條，共用同一座標軸。
 def grouped_panel(rows, series, *, title, subtitle, unit, digits=0, y0=0, maximum=None, missing='—'):
     """Grouped horizontal bars: one bar per series in each row, 2 px apart, on one shared axis.
 
@@ -162,6 +172,7 @@ def grouped_panel(rows, series, *, title, subtitle, unit, digits=0, y0=0, maximu
     return out, top + height + 30 - y0
 
 
+# 把多張圖組成一份完整的 SVG 檔案。
 def document(title, description, panels):
     elements, y = [], 0
     for build in panels:
@@ -175,7 +186,9 @@ def document(title, description, panels):
             f'<rect width="{WIDTH}" height="{height}" fill="{SURFACE}"/>\n' + '\n'.join(elements) + '\n</svg>\n')
 
 
+# 耗時圖：載入、提示處理、生成、其他四段堆疊。
 def latency_chart(summary, *, note='Ollama 回報各階段；其他 = API 實際等待時間減去三個階段'):
+    # 每組的四段平均耗時。
     def rows(items):
         return [(row['label'], [row.get('mean_load_ms'), row.get('mean_prompt_eval_ms'), row.get('mean_eval_ms'),
                                 row.get('mean_other_ms')]) for row in items]
@@ -191,6 +204,7 @@ def latency_chart(summary, *, note='Ollama 回報各階段；其他 = API 實際
                     '冷啟動另以獨立比例尺繪製。', panels)
 
 
+# 速度圖：輸出 tokens/s（全部完整處理提示詞時另畫提示處理速度）。
 def speed_chart(summary):
     """Output speed, then prompt speed when every group processed full prompts; otherwise the
     KV-cache hit rate (agents reuse the cached system prompt, leaving too few tokens to time)."""
@@ -215,11 +229,13 @@ def speed_chart(summary):
 TRACK = '#cce3fd'  # lighter step of the same blue ramp: a meter's unfilled capacity
 
 
+# 用量占容量的百分比文字。
 def percent(value, capacity):
     share = 100 * value / capacity
     return '<1%' if 0 < share < 1 else f'{share:.0f}%'
 
 
+# 取樣次數與最小 / 峰值的說明文字。
 def sample_text(stats):
     if stats['min_mb'] == stats['peak_mb']:
         return f'{stats["samples"]} 次取樣皆為 {number(stats["peak_mb"])} MB'
@@ -227,6 +243,7 @@ def sample_text(stats):
             f'峰值 {number(stats["peak_mb"])} MB')
 
 
+# 容量條：底條是容量，填色是峰值用量。
 def meter_list(rows, *, title, subtitles, y0=0):
     """A meter per row: the track is the row's capacity, the fill its peak use, the figure beside it.
 
@@ -287,6 +304,7 @@ def meter_list(rows, *, title, subtitles, y0=0):
     return out, top + height + 16 - y0
 
 
+# 記憶體圖：模型主機的 GPU VRAM、系統 RAM，以及 API 主機的 RAM 峰值。
 def memory_chart(memory, *, include_api=True, note=''):
     """Peak memory against each limit: the model host's GPU VRAM and system RAM, and the API host's RAM."""
     capacity = memory.get('capacity') or {}

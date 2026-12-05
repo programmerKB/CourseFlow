@@ -1,3 +1,5 @@
+// 【檔案用途】課程查詢頁：選課階段與時段、篩選條件（學校、系所、主題、教師、星期）、分頁的班別表。
+// 【對應老師需求】T-02 網頁加退選（班別旁的加選 / 退選按鈕由 App.tsx 的 sectionAction 提供）。
 /** Course search (課程查詢): summary tiles, registration periods, filters and the paged section table. */
 import type { Dispatch, SetStateAction } from "react";
 import {
@@ -15,6 +17,7 @@ import {
 import { Badge, Meetings, State } from "../components/common";
 import { EMPTY_FILTERS, type Filters, type SectionAction } from "../shared";
 
+// 課程查詢頁本體。
 export default function CoursesPage({
   catalog,
   student,
@@ -29,7 +32,7 @@ export default function CoursesPage({
   loading,
   error,
   refresh,
-  setSelectedId,
+  onOpenSection,
   sectionAction,
   page,
   setPage,
@@ -47,7 +50,7 @@ export default function CoursesPage({
   loading: boolean;
   error: string;
   refresh: () => void;
-  setSelectedId: Dispatch<SetStateAction<string | null>>;
+  onOpenSection: (id: string) => void;
   sectionAction: SectionAction;
   page: number;
   setPage: Dispatch<SetStateAction<number>>;
@@ -228,7 +231,7 @@ export default function CoursesPage({
                     <td>
                       <button
                         className="course-title"
-                        onClick={() => setSelectedId(s.id)}
+                        onClick={() => onOpenSection(s.id)}
                       >
                         {s.title}
                       </button>

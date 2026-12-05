@@ -1,9 +1,11 @@
+// 【檔案用途】我的課表頁：週課表（已選上與待分發）、總學分與上限、寄送課表按鈕、退選按鈕。
 /** My timetable (我的課表): weekly grid of enrolled and pending sections, credits and the email button. */
-import type { Dispatch, ReactNode, SetStateAction } from "react";
+import type { ReactNode } from "react";
 import { DAYS, short, type Section, type Timetable } from "../api";
 import { State } from "../components/common";
 import type { SectionAction } from "../shared";
 
+// 把班別依星期與時段排進週課表格。
 export default function TimetablePage({
   privateGate,
   personalLoading,
@@ -13,7 +15,7 @@ export default function TimetablePage({
   busy,
   emailTimetable,
   schedule,
-  setSelectedId,
+  onOpenSection,
   sectionAction,
 }: {
   privateGate: ReactNode;
@@ -24,7 +26,7 @@ export default function TimetablePage({
   busy: boolean;
   emailTimetable: () => Promise<void>;
   schedule: { section: Section; status: "ENROLLED" | "PENDING" }[];
-  setSelectedId: Dispatch<SetStateAction<string | null>>;
+  onOpenSection: (id: string) => void;
   sectionAction: SectionAction;
 }) {
   return (
@@ -77,7 +79,7 @@ export default function TimetablePage({
                       <button
                         className={status === "PENDING" ? "class-block pending" : "class-block"}
                         key={meeting.id ?? section.id + index}
-                        onClick={() => setSelectedId(section.id)}
+                        onClick={() => onOpenSection(section.id)}
                       >
                         <span>
                           {short(meeting.start_time)}–{short(meeting.end_time)}
@@ -97,7 +99,7 @@ export default function TimetablePage({
               <div key={section.id}>
                 <button
                   className="course-title"
-                  onClick={() => setSelectedId(section.id)}
+                  onClick={() => onOpenSection(section.id)}
                 >
                   {section.code} {section.title}
                 </button>

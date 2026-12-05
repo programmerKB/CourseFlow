@@ -1,15 +1,17 @@
 """v3.3.1: review of v3.3.0 against the teacher's Database.pdf: add/drop in the default deployment, rosters
 for every selectable section, and the conflict / 18-credit rules at initial registration."""
+# 【測試內容】v3.3.1 依老師 Database.pdf 審查後的修正：預設部署即可加退選、教師帳號、初選登記檢查。
+
 from uuid import uuid4
 
 from sqlalchemy import select
 
-from app import manage
+from app.cli import manage
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.core.models import (Application, AuditEvent, Enrollment, Instructor, NotificationOutbox, Section, Term,
                              User)
-from app.seed import reference_teacher_login, seed, uid
+from app.cli.seed import reference_teacher_login, seed, uid
 from app.services import registration as reg
 from conftest import signin
 

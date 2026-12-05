@@ -1,3 +1,5 @@
+# 【測試內容】區網登入：允許的來源網址與同源檢查。
+
 from urllib.parse import urlsplit
 
 import pytest

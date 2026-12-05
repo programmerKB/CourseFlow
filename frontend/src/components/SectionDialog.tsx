@@ -1,12 +1,13 @@
+// 【檔案用途】班別詳情對話框：上課時間、名額、課程大綱、先修，以及「檢查目前選課條件」。
 /** Section detail dialog: meetings, seats, syllabus, prerequisites and the eligibility check. */
-import type { Dispatch, SetStateAction } from "react";
 import { dateTime, type Eligibility, type Section } from "../api";
 import type { SectionAction } from "../shared";
 import { Badge, Meetings, Modal, State } from "./common";
 
+// 顯示班別詳情與資格檢查結果，並提供登記 / 加選等按鈕。
 export default function SectionDialog({
   detail,
-  setSelectedId,
+  onClose,
   detailError,
   refresh,
   student,
@@ -17,7 +18,7 @@ export default function SectionDialog({
   sectionAction,
 }: {
   detail: Section | null;
-  setSelectedId: Dispatch<SetStateAction<string | null>>;
+  onClose: () => void;
   detailError: string;
   refresh: () => void;
   student: boolean;
@@ -30,7 +31,7 @@ export default function SectionDialog({
   return (
     <Modal
       title={detail ? `${detail.title} · ${detail.section_no}` : "班別詳情"}
-      onClose={() => setSelectedId(null)}
+      onClose={onClose}
     >
       <State
         loading={!detail && !detailError}

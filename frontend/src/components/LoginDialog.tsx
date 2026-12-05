@@ -1,7 +1,9 @@
+// 【檔案用途】登入對話框（列出示範帳號）。
 /** Login dialog (demo accounts are listed in the dialog). */
 import type { Dispatch, FormEvent, SetStateAction } from "react";
 import { Modal } from "./common";
 
+// 帳號密碼表單，錯誤時顯示訊息。
 export default function LoginDialog({
   setLoginOpen,
   auth,

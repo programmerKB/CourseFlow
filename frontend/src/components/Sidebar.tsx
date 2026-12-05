@@ -1,7 +1,9 @@
+// 【檔案用途】左側導覽列：網站名稱、各頁面連結（含待分發登記數量）。
 /** Left navigation: brand, page links (with the pending-application count) and the footer note. */
 import type { Application } from "../api";
 import type { NavItem, View } from "../shared";
 
+// 依角色顯示可用的頁面連結。
 export default function Sidebar({
   navItems,
   view,

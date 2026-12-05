@@ -4,6 +4,8 @@ Existing terms, sections, selections and notifications keep their IDs. Student-t
 limits above 18 are capped and each change is recorded in audit_events. Enrollments that
 already exceed the effective limit are listed by v_credit_limit_overloads for maintenance.
 """
+# 【Migration 0006】老師規格：教師帳號關聯、成績表（T-07）、每學期 18 學分約束（T-05）、Gmail 訊息 ID（T-03）。
+
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import UUID

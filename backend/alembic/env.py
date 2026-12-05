@@ -1,3 +1,5 @@
+# 【檔案用途】Alembic 設定：用 DATABASE_URL 連線並依序執行 versions/ 內的 migration（資料庫升級腳本）。
+
 from alembic import context
 from sqlalchemy import create_engine
 from app.core.config import settings

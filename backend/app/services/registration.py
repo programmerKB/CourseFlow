@@ -3,26 +3,32 @@
 Lock order: term (share for students / update for administrators), student_term,
 selection plan (batch only), sections by ID. These transactions perform database operations exclusively.
 """
+# 【檔案用途】選課核心規則與交易（網頁、英文 Agent、中文助理、語音全部共用這一份）。
+# 【對應老師需求】T-02 網頁加退選、T-04 不得衝堂、T-05 每學期最多 18 學分、T-03 加選成功排入確認信、T-13 共用資料庫
+# 【最重要的函式】add_enrollment / drop_enrollment（加選 / 退選）、allocate（初選分發）；
+#   資格的 7 項檢查 evaluate_admission 在 admission.py，這裡匯入後在交易內使用。
+# 【注意】會修改資料的函式都要在呼叫者開的同一個交易內執行，失敗就整筆回滾。
+
 import hashlib
 import json
 from datetime import timezone
-from dataclasses import dataclass
 from decimal import Decimal
 from typing import NamedTuple
 from urllib.parse import urlencode
 from uuid import uuid4
 
 from fastapi.encoders import jsonable_encoder
-from sqlalchemy import select, func, or_, exists
+from sqlalchemy import func, select
 
-from ..data.catalog_data import normalize_name
-from ..core.config import settings
+from ..core.db import database_now as now
 from ..core.errors import DomainError
-from ..core.models import (Term, RegistrationPeriod, StudentTerm, Section, Course, CourseAlias, CourseTopic, Topic, School,
-                     Instructor, Department, SectionMeeting, SectionPrerequisite,
-                     CourseCompletion, Enrollment, Application, AllocationRun,
-                     AuditEvent, IdempotencyKey, NotificationOutbox, Student,
-                     SelectionPlan, SelectionPlanItem)
+from ..core.models import (AllocationRun, Application, AuditEvent, Course, CourseCompletion, Enrollment,
+                           IdempotencyKey, NotificationOutbox, RegistrationPeriod, Section, SelectionPlan,
+                           SelectionPlanItem, Student, StudentTerm, Term)
+# 匯入純規則，讓既有的選課與推薦呼叫者共用相同判定。
+from .admission import (AdmissionState, MAX_TERM_CREDITS, baseline_credits, effective_credit_limit,
+                        evaluate_admission, within_availability)
+from .catalog import get_section, get_term, section_dict, section_rows
 
 REASONS = {
     'SECTION_UNAVAILABLE': '此班別目前未開放選課。',
@@ -34,47 +40,17 @@ REASONS = {
     'SECTION_FULL': '此班別已額滿。',
     'REGISTRATION_CLOSED': '目前不在可操作的選課階段。',
 }
-# Teacher specification: no student may exceed 18 credits per term. A lower
-# individual student_terms.credit_limit still applies (SRS §4.2 rule 5).
-MAX_TERM_CREDITS = Decimal('18.0')
 CONFIRMATION_TYPE = 'REGISTRATION_CONFIRMATION'
 
 
-def effective_credit_limit(limit):
-    return min(Decimal(limit), MAX_TERM_CREDITS)
-
-
-def now(db):
-    return db.scalar(select(func.clock_timestamp()))
-
-
-def active_terms_query():
-    return select(Term).where(Term.archived_at.is_(None))
-
-
-def public_terms_query():
-    stmt = active_terms_query().where(Term.catalog_published_at.is_not(None))
-    if settings.public_initial_term_id:
-        stmt = stmt.where(Term.id == settings.public_initial_term_id)
-    return stmt
-
-
-def get_term(db, term_id, lock=None, public=True):
-    stmt = (public_terms_query() if public else active_terms_query()).where(Term.id == term_id)
-    if lock:
-        stmt = stmt.with_for_update(read=(lock == 'share'))
-    term = db.scalar(stmt.execution_options(populate_existing=True))
-    if term is None:
-        raise DomainError(404, 'TERM_NOT_FOUND', '找不到公開學期。')
-    return term
-
-
+# 目前是哪個階段：UPCOMING 未開始、INITIAL 初選、AWAITING_ALLOCATION 待分發、RESULTS 已公布、ADD_DROP 加退選、CLOSED 已結束。
 def phase(db, term, at=None):
     periods = list(db.scalars(select(RegistrationPeriod).where(RegistrationPeriod.term_id == term.id)))
     published = db.scalar(select(AllocationRun.id).where(AllocationRun.term_id == term.id)) is not None
     return phase_from_rows(term, at or now(db), periods, published)
 
 
+# 依時段資料與是否已分發推算階段（每學期依序：初選 → 分發 → 加退選）。
 def phase_from_rows(term, at, periods, published):
     """Every term, the public 115-1 term included, runs initial registration, allocation and then
     formal add/drop (teacher specification: students add and drop on the web and in English)."""
@@ -95,6 +71,7 @@ def phase_from_rows(term, at, periods, published):
     return 'ADD_DROP'
 
 
+# 學期的選課狀態（各時段起訖、目前階段、分發結果），給前端顯示。
 def registration_status(db, term):
     periods = list(db.scalars(select(RegistrationPeriod).where(RegistrationPeriod.term_id == term.id).order_by(RegistrationPeriod.starts_at)))
     run = db.scalar(select(AllocationRun).where(AllocationRun.term_id == term.id))
@@ -106,83 +83,7 @@ def registration_status(db, term):
             'allocation': run_dict(run) if run else None}
 
 
-def section_rows(db, ids):
-    if not ids:
-        return []
-    counts = select(Enrollment.section_id, func.count().label('n')).where(
-        Enrollment.status == 'ENROLLED', Enrollment.section_id.in_(ids),
-    ).group_by(Enrollment.section_id).subquery()
-    rows = db.execute(select(Section, Course, Instructor, Department, School, func.coalesce(counts.c.n, 0))
-                      .join(Course, Section.course_id == Course.id)
-                      .join(Instructor, Section.instructor_id == Instructor.id)
-                      .join(Department, Course.department_id == Department.id)
-                      .join(School, Department.school_id == School.id)
-                      .outerjoin(counts, Section.id == counts.c.section_id).where(Section.id.in_(ids))).all()
-    meetings = {}
-    for m in db.scalars(select(SectionMeeting).where(SectionMeeting.section_id.in_(ids)).order_by(SectionMeeting.weekday, SectionMeeting.start_time)):
-        meetings.setdefault(m.section_id, []).append({'id': m.id, 'weekday': m.weekday, 'start_time': m.start_time,
-                                                     'end_time': m.end_time, 'room': m.room})
-    prerequisites = {}
-    for sid, c in db.execute(select(SectionPrerequisite.section_id, Course).join(Course, SectionPrerequisite.required_course_id == Course.id).where(SectionPrerequisite.section_id.in_(ids))):
-        prerequisites.setdefault(sid, []).append({'id': c.id, 'code': c.code, 'title': c.title})
-    topics = {}
-    course_ids = {course.id for _, course, *_ in rows}
-    for cid, topic in db.execute(select(CourseTopic.course_id, Topic).join(Topic, CourseTopic.topic_id == Topic.id)
-                                 .where(CourseTopic.course_id.in_(course_ids)).order_by(Topic.code)):
-        topics.setdefault(cid, []).append({'code': topic.code, 'label': topic.label})
-    at = now(db)
-    result = {}
-    for s, c, i, d, school, n in rows:
-        result[s.id] = {'id': s.id, 'term_id': s.term_id, 'course_id': c.id, 'code': c.code, 'title': c.title,
-                        'description': c.description, 'section_no': s.section_no, 'department_id': d.id,
-                        'department_name': d.name, 'school_code': school.code, 'school_name': school.name,
-                        'catalog_origin': c.catalog_origin, 'source_url': c.source_url, 'topics': topics.get(c.id, []),
-                        'instructor_id': i.id, 'instructor_name': i.name,
-                        'credits': s.credits, 'capacity': s.capacity, 'enrolled_count': n,
-                        'remaining': s.capacity - n, 'is_selectable': s.is_selectable,
-                        'meetings': meetings.get(s.id, []), 'prerequisites': prerequisites.get(s.id, []), 'as_of': at}
-    return [result[sid] for sid in ids if sid in result]
-
-
-def get_section(db, term_id, section_id, lock=False):
-    stmt = select(Section).where(Section.id == section_id, Section.term_id == term_id)
-    if lock:
-        stmt = stmt.with_for_update()
-    section = db.scalar(stmt.execution_options(populate_existing=True))
-    if not section:
-        raise DomainError(404, 'SECTION_NOT_FOUND', '找不到此學期的班別。')
-    return section
-
-
-def section_dict(db, section):
-    return section_rows(db, [section.id])[0]
-
-
-def list_sections(db, term_id, q=None, department_id=None, instructor=None, weekday=None, page=1, page_size=20,
-                  *, school_code=None, topic_code=None):
-    stmt = select(Section.id).join(Course, Course.id == Section.course_id).join(Instructor, Instructor.id == Section.instructor_id).where(Section.term_id == term_id)
-    if q and (q := q.strip()):
-        stmt = stmt.where(or_(Course.code.icontains(q, autoescape=True), Course.title.icontains(q, autoescape=True),
-                              exists(select(CourseAlias.course_id).where(
-                                  CourseAlias.course_id == Course.id,
-                                  CourseAlias.normalized_alias == normalize_name(q)))))
-    if department_id:
-        stmt = stmt.where(Course.department_id == department_id)
-    if instructor and (instructor := instructor.strip()):
-        stmt = stmt.where(Instructor.name.icontains(instructor, autoescape=True))
-    if school_code:
-        stmt = stmt.join(Department, Course.department_id == Department.id).join(
-            School, School.id == Department.school_id).where(School.code == school_code)
-    if topic_code:
-        stmt = stmt.where(exists(select(CourseTopic.course_id).join(Topic, Topic.id == CourseTopic.topic_id)
-                                 .where(CourseTopic.course_id == Course.id, Topic.code == topic_code)))
-    if weekday:
-        stmt = stmt.where(exists(select(SectionMeeting.id).where(SectionMeeting.section_id == Section.id, SectionMeeting.weekday == weekday)))
-    total = db.scalar(select(func.count()).select_from(stmt.subquery()))
-    ids = list(db.scalars(stmt.order_by(Course.code, Section.section_no, Section.id).offset((page - 1) * page_size).limit(page_size)))
-    return {'items': section_rows(db, ids), 'total': total, 'page': page, 'page_size': page_size, 'as_of': now(db)}
-
-
+# 取得學生在該學期的設定（含學分上限）。
 def student_term(db, student_id, term_id, lock=False):
     stmt = select(StudentTerm).where(StudentTerm.student_id == student_id, StudentTerm.term_id == term_id)
     if lock:
@@ -193,15 +94,18 @@ def student_term(db, student_id, term_id, lock=False):
     return st
 
 
+# 學生本學期所有「已選上」的紀錄。
 def active_enrollments(db, student_id, term_id):
     return list(db.scalars(select(Enrollment).where(Enrollment.student_id == student_id, Enrollment.term_id == term_id, Enrollment.status == 'ENROLLED')))
 
 
+# 我的課表。
 def get_timetable(db, student_id, term_id):
     get_term(db, term_id)
     return timetable_snapshot(db, student_term(db, student_id, term_id))
 
 
+# 課表內容：已選上的班別、待分發登記、總學分與上限。
 def timetable_snapshot(db, st):
     # Read both statuses together so publishing cannot move a section between reads.
     enrolled = select(Enrollment.section_id, Enrollment.status).where(
@@ -219,14 +123,7 @@ def timetable_snapshot(db, st):
             'credit_limit': effective_credit_limit(st.credit_limit), 'as_of': now(db)}
 
 
-@dataclass(frozen=True)
-class AdmissionState:
-    enrolled: list[dict]
-    pending: list[dict]
-    passed_courses: set[str]
-    credit_limit: Decimal
-
-
+# 從資料庫載入學生現況（初選期間也把待分發的登記算進去）。
 def load_admission_state(db, st, term, *, include_pending=True):
     enrolled_ids = [row.section_id for row in active_enrollments(db, st.student_id, term.id)]
     pending_ids = list(db.scalars(select(Application.section_id).where(
@@ -241,48 +138,7 @@ def load_admission_state(db, st, term, *, include_pending=True):
                           effective_credit_limit(st.credit_limit))
 
 
-def baseline_credits(baseline, phase):
-    rows = baseline.enrolled + (baseline.pending if phase == 'INITIAL' else [])
-    return sum({row['id']: row['credits'] for row in rows}.values(), Decimal('0.0'))
-
-
-def within_availability(meetings, availability):
-    return not availability or all(any(
-        meeting['weekday'] == slot.weekday and slot.start_time <= meeting['start_time'] and meeting['end_time'] <= slot.end_time
-        for slot in availability
-    ) for meeting in meetings)
-
-
-def evaluate_admission(term_id, section, baseline, phase, planned=(), *, keep_existing_pending=False):
-    """Use the same ordered constraints for one course, a draft, and a batch."""
-    if section['term_id'] != term_id or not section['is_selectable']:
-        return 'SECTION_UNAVAILABLE', None
-    if any(row['course_id'] == section['course_id'] for row in baseline.enrolled):
-        return 'ALREADY_ENROLLED', None
-    pending = [row for row in baseline.pending if not keep_existing_pending or row['id'] != section['id']] if phase == 'INITIAL' else []
-    if any(row['course_id'] == section['course_id'] for row in pending):
-        return 'APPLICATION_EXISTS', None
-    if any(row['course_id'] == section['course_id'] for row in planned):
-        return ('APPLICATION_EXISTS' if phase == 'INITIAL' else 'ALREADY_ENROLLED'), None
-    missing = {row['id'] for row in section['prerequisites']} - baseline.passed_courses
-    if missing:
-        return 'PREREQUISITE_MISSING', {'missing_course_ids': sorted(missing)}
-    existing = {row['id']: row for row in [*baseline.enrolled, *pending, *planned]}
-    conflicts = sorted({
-        row['id'] for row in existing.values() for meeting in row['meetings'] for target in section['meetings']
-        if target['weekday'] == meeting['weekday'] and target['start_time'] < meeting['end_time']
-        and meeting['start_time'] < target['end_time']
-    })
-    if conflicts:
-        return 'TIME_CONFLICT', {'conflicting_section_ids': conflicts}
-    credits = section['credits'] + sum((row['credits'] for row in existing.values()), Decimal('0.0'))
-    if credits > baseline.credit_limit:
-        return 'CREDIT_LIMIT_EXCEEDED', {'total_credits': str(credits), 'credit_limit': str(baseline.credit_limit)}
-    if phase != 'INITIAL' and section['remaining'] <= 0:
-        return 'SECTION_FULL', None
-    return None, None
-
-
+# 正式選課（加退選、分發）的資格檢查。
 def admission_error(db, st, term, section):
     """Check a formal enrollment under the rules used by allocation and add/drop."""
     if section.term_id != term.id or not section.is_selectable:
@@ -297,6 +153,7 @@ ELIGIBLE_MESSAGES = {
 }
 
 
+# 初選登記的資格檢查：同樣規則，但把待分發登記算進去；名額不檢查（等分發時才決定）。
 def initial_admission_error(db, st, term, section):
     """Initial registration: the same checks with pending registrations counted (seats come at allocation)."""
     if section.term_id != term.id or not section.is_selectable:
@@ -305,6 +162,7 @@ def initial_admission_error(db, st, term, section):
                               'INITIAL', keep_existing_pending=True)
 
 
+# 「檢查目前選課條件」按鈕：回傳是否符合資格與原因。
 def eligibility(db, student_id, term_id, section_id):
     term = get_term(db, term_id)
     st = student_term(db, student_id, term_id)
@@ -322,6 +180,7 @@ def eligibility(db, student_id, term_id, section_id):
             'message': message, 'details': details, 'as_of': at}
 
 
+# 寫一筆稽核紀錄。
 def audit(db, actor_user_id, term_id, action, target_type, target_id, payload=None):
     event = AuditEvent(actor_user_id=actor_user_id, term_id=term_id, action=action,
                        target_type=target_type, target_id=target_id, payload=jsonable_encoder(payload or {}))
@@ -330,12 +189,14 @@ def audit(db, actor_user_id, term_id, action, target_type, target_id, payload=No
     return event
 
 
+# 初選登記的顯示資料（班別 + 狀態 + 原因）。
 def application_dict(db, a):
     return {**section_dict(db, get_section(db, a.term_id, a.section_id)), 'application_id': a.id,
             'status': a.status, 'reason_code': a.reason_code, 'reason': REASONS.get(a.reason_code),
             'submitted_at': a.submitted_at, 'decided_at': a.decided_at}
 
 
+# 學生本學期所有初選登記。
 def applications(db, student_id, term_id):
     get_term(db, term_id)
     student_term(db, student_id, term_id)
@@ -348,6 +209,7 @@ def applications(db, student_id, term_id):
                        'submitted_at': a.submitted_at, 'decided_at': a.decided_at} for a in rows], 'as_of': now(db)}
 
 
+# 提交（或保留）一筆初選登記（待分發）。
 def apply(db, student_id, term_id, section_id, actor_user_id, *, channel=None, extra=None):
     """Submit (or keep) the student's PENDING initial registration for one section."""
     term = get_term(db, term_id, 'share')
@@ -367,6 +229,7 @@ def apply(db, student_id, term_id, section_id, actor_user_id, *, channel=None, e
     return application_dict(db, application)
 
 
+# 寫入（或重新啟用）一筆待分發的初選登記並寫稽核；同一門課已登記其他班時回 409。
 def save_application(db, student_id, section, actor_user_id, at, plan_id=None, *, channel=None, extra=None):
     term_id, section_id = section.term_id, section.id
     pending = db.scalar(select(Application).where(Application.student_id == student_id, Application.term_id == term_id,
@@ -394,6 +257,7 @@ def save_application(db, student_id, section, actor_user_id, at, plan_id=None, *
     return a
 
 
+# 取消一筆待分發的初選登記；沒有時回 None。
 def cancel_application(db, student_id, term_id, section_id, actor_user_id, *, channel=None, extra=None):
     """Cancel the student's PENDING application for a section; returns its ID, or None if there was none."""
     term = get_term(db, term_id, 'share')
@@ -410,6 +274,7 @@ def cancel_application(db, student_id, term_id, section_id, actor_user_id, *, ch
     return None
 
 
+# 新增正式選課紀錄；同一班曾有紀錄（例如退選過）就改回 ENROLLED。
 def enroll(db, student_id, term_id, section, source):
     e = db.scalar(select(Enrollment).where(Enrollment.student_id == student_id, Enrollment.term_id == term_id, Enrollment.section_id == section.id))
     if e:
@@ -422,11 +287,13 @@ def enroll(db, student_id, term_id, section, source):
     return e
 
 
+# 請求內容的雜湊（方法 + 路徑 + 內容），判斷重送是不是同一個請求。
 def request_fingerprint(method, path, body):
     payload = {'method': method, 'path': path, 'body': body}
     return hashlib.sha256(json.dumps(payload, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
+# 同一個 Idempotency-Key 已處理過：內容相同就回傳上次結果；內容不同回 409。
 def replay_response(db, student_id, term_id, request_key, fingerprint):
     old = db.get(IdempotencyKey, (student_id, term_id, request_key))
     if not old:
@@ -436,11 +303,13 @@ def replay_response(db, student_id, term_id, request_key, fingerprint):
     return old.response_status, old.response_body
 
 
+# 保存這次的回應，供之後重送時使用。
 def record_response(db, student_id, term_id, request_key, fingerprint, status, body):
     db.add(IdempotencyKey(student_id=student_id, term_id=term_id, request_key=request_key,
                           request_fingerprint=fingerprint, response_status=status, response_body=body))
 
 
+# 「寄送課表」：把課表信排入寄送佇列。
 def queue_timetable_email(db, student_id, term_id, user_id, request_key):
     term = get_term(db, term_id, 'share')
     st = student_term(db, student_id, term_id, True)
@@ -463,6 +332,7 @@ def queue_timetable_email(db, student_id, term_id, user_id, request_key):
     return 201, body
 
 
+# 加選 / 退選的稽核紀錄（含來源：網頁、英文助理、中文助理、語音）。
 def audit_enrollment(db, actor_user_id, enrollment, action, plan_id=None, *, channel=None, extra=None):
     payload = {'section_id': enrollment.section_id, 'source': 'ADD_DROP', **(extra or {})}
     if plan_id:
@@ -472,6 +342,7 @@ def audit_enrollment(db, actor_user_id, enrollment, action, plan_id=None, *, cha
     return audit(db, actor_user_id, enrollment.term_id, action, 'enrollment', enrollment.id, payload)
 
 
+# 學生本學期已選上的總學分。
 def enrolled_credits(db, student_id, term_id):
     return db.scalar(select(func.coalesce(func.sum(Section.credits), Decimal('0.0')))
         .join(Enrollment, Enrollment.section_id == Section.id).where(
@@ -479,6 +350,7 @@ def enrolled_credits(db, student_id, term_id):
             Enrollment.status == 'ENROLLED'))
 
 
+# 在同一個加選交易內排入 Gmail 確認信（老師需求 T-03）：選課成功才會寄，失敗就一起回滾。
 def queue_registration_confirmation(db, term, student_id, sections, operation, operation_id, *, credit_limit,
                                     submitted_at, channel=None):
     """Add the Gmail confirmation event in the caller's enrollment transaction (FR-24).
@@ -503,6 +375,7 @@ def queue_registration_confirmation(db, term, student_id, sections, operation, o
     return notification_id
 
 
+# 鎖住班別並確認目前是加退選期間。
 def lock_add_drop_section(db, term, section_id):
     section = get_section(db, term.id, section_id, True)
     registration = registration_status(db, term)
@@ -512,6 +385,7 @@ def lock_add_drop_section(db, term, section_id):
     return section
 
 
+# 加選 / 退選的結果（選課紀錄、剩餘名額、總學分、確認信 ID）。
 class EnrollmentResult(NamedTuple):
     enrollment: Enrollment
     section: dict
@@ -519,6 +393,7 @@ class EnrollmentResult(NamedTuple):
     notification_id: str | None
 
 
+# ★ 唯一的加選路徑：網頁、英文 Agent、中文指令都呼叫這裡（老師需求 T-02、T-11、T-13）。
 def add_enrollment(db, term, st, section_id, actor_user_id, *, channel=None, extra=None):
     """The single add path shared by the web, the English agent and Chinese commands."""
     section = lock_add_drop_section(db, term, section_id)
@@ -534,6 +409,7 @@ def add_enrollment(db, term, st, section_id, actor_user_id, *, channel=None, ext
     return EnrollmentResult(enrollment, details, enrolled_credits(db, st.student_id, term.id), notification_id)
 
 
+# ★ 退選：把已選上的課改為 DROPPED（退選不寄確認信）。
 def drop_enrollment(db, term, st, section_id, actor_user_id, *, channel=None, extra=None):
     """Drop the student's active enrollment. Drops never queue a confirmation email."""
     section = lock_add_drop_section(db, term, section_id)
@@ -548,6 +424,7 @@ def drop_enrollment(db, term, st, section_id, actor_user_id, *, channel=None, ex
     return EnrollmentResult(enrollment, section_dict(db, section), enrolled_credits(db, st.student_id, term.id), None)
 
 
+# 學期和學生學期先加鎖，重送檢查與選課異動在同一個交易內完成。
 def enrollment_change(db, student_id, term_id, section_id, actor_user_id, request_key, method, path):
     term = get_term(db, term_id, 'share')
     st = student_term(db, student_id, term_id, True)
@@ -570,6 +447,7 @@ def enrollment_change(db, student_id, term_id, section_id, actor_user_id, reques
     return status, body
 
 
+# 確認試排草案：選定的班別重新檢查資格後一次送出，任一班失敗就整批回滾。
 def confirm_selection_plan(db, student_id, term_id, plan_id, section_ids, actor_user_id, request_key):
     """Revalidate and submit the selected part of an owned draft atomically."""
     try:
@@ -645,10 +523,12 @@ def confirm_selection_plan(db, student_id, term_id, plan_id, section_ids, actor_
     return 200, body
 
 
+# 分發結果的顯示資料。
 def run_dict(run):
     return {'run_id': run.id, 'published_at': run.published_at.astimezone(timezone.utc), 'accepted_count': run.accepted_count, 'rejected_count': run.rejected_count}
 
 
+# ★ 初選分發：初選截止後，依 SHA-256（種子 + 學生 + 班別）的固定順序逐筆檢查，錄取者寫入正式選課並寄通知。
 def allocate(db, term_id, actor_user_id):
     term = get_term(db, term_id, 'update')
     previous = db.scalar(select(AllocationRun).where(AllocationRun.term_id == term_id))
@@ -658,6 +538,7 @@ def allocate(db, term_id, actor_user_id):
     if not initial or now(db) < initial.ends_at:
         raise DomainError(409, 'ALLOCATION_NOT_READY', '初選尚未截止。')
     pending = list(db.scalars(select(Application).where(Application.term_id == term_id, Application.status == 'PENDING')))
+    # 用 SHA-256 雜湊決定處理順序：固定種子 → 結果可重現，也不會因登記先後而不公平
     pending.sort(key=lambda a: (hashlib.sha256(f'v1|{term.allocation_seed}|{a.student_id}|{a.section_id}'.encode('utf-8')).hexdigest(), a.student_id, a.section_id))
     run = AllocationRun(term_id=term_id, algorithm_version='v1', seed=term.allocation_seed, published_at=now(db), accepted_count=0, rejected_count=0)
     db.add(run)
@@ -666,6 +547,7 @@ def allocate(db, term_id, actor_user_id):
     for a in pending:
         st = student_term(db, a.student_id, term_id, True)
         section = get_section(db, term_id, a.section_id, True)
+        # 逐筆用和加退選相同的規則檢查，通過就錄取
         code, _ = admission_error(db, st, term, section)
         a.status, a.reason_code, a.decided_at, a.allocation_run_id = ('REJECTED' if code else 'ACCEPTED'), code, now(db), run.id
         if code:
@@ -677,6 +559,7 @@ def allocate(db, term_id, actor_user_id):
         summaries.setdefault(a.student_id, []).append({'section_id': a.section_id, 'code': course.code, 'title': course.title,
                                                        'status': a.status, 'reason': REASONS.get(code)})
         db.flush()
+    # 每位學生一封分發結果通知；有錄取的另外寄選課確認信
     for sid, results in summaries.items():
         student = db.get(Student, sid)
         db.add(NotificationOutbox(event_key=f'allocation:{run.id}:{sid}', term_id=term_id, recipient_user_id=student.user_id,

@@ -49,7 +49,7 @@ Agent 層每題跑兩次：一次用**理想模型**（oracle，直接回傳正�
 
 ### 函式文件
 
-依 Agent 實際的工具撰寫為 BFCL 格式（`backend/app/bfcl/functions.py`），共 8 個：
+依 Agent 實際的工具撰寫為 BFCL 格式（`backend/app/cli/bfcl/functions.py`），共 8 個：
 
 | 函式 | 參數 | 對應 Agent 工具 |
 |---|---|---|
@@ -230,15 +230,15 @@ Agent 層每題跑兩次：一次用**理想模型**（oracle，直接回傳正�
 ```bash
 cd backend
 # 1. 產生測試集（固定種子，結果與本目錄相同）
-python -m app.bfcl generate --out ../eval/bfcl
+python -m app.cli.bfcl generate --out ../eval/bfcl
 # 2. 模型・提示模式（只需要 LLAMA_BASE_URL）
-LLAMA_BASE_URL=http://192.168.169.1:11434 python -m app.bfcl run --out ../eval/bfcl --tier prompt
+LLAMA_BASE_URL=http://192.168.169.1:11434 python -m app.cli.bfcl run --out ../eval/bfcl --tier prompt
 # 3. Agent 端到端與結構化模式：需要一個名稱以 _test 結尾、已用 add-drop 示範種子建立的資料庫
 #    seed('add-drop', recommendation_demo=True, university_demo=True, include_demo_terms=True, teacher_demo=True)
 DATABASE_URL=.../courses_bfcl_test PUBLIC_DATABASE_URL=.../courses_bfcl_test PUBLIC_INITIAL_TERM_ID= CHAT_STUB=false \
-LLAMA_BASE_URL=http://192.168.169.1:11434 python -m app.bfcl run --out ../eval/bfcl --tier agent
+LLAMA_BASE_URL=http://192.168.169.1:11434 python -m app.cli.bfcl run --out ../eval/bfcl --tier agent
 # 4. 評分（可重算：評分規則改變時不需重跑模型）
-python -m app.bfcl report --out ../eval/bfcl
+python -m app.cli.bfcl report --out ../eval/bfcl
 ```
 
 - **Agent 層會改寫示範學生的選課紀錄**，程式拒絕在名稱不以 `_test` 結尾的資料庫執行。
@@ -256,4 +256,4 @@ python -m app.bfcl report --out ../eval/bfcl
 | `score/table.csv`、`score/summary.csv` | 表 1 格式的正確率，以及各類別、各評估層的題數與答對數 |
 | `score/errors.csv`、`score/agent_breakdown.csv`、`score/agreement.csv`、`score/latency.csv` | 錯誤類型、理想模型對照、AST 與執行結果一致性、延遲 |
 | `score/*.svg`、`score/report.md`、`score/scores.json` | 長條圖、自動產生的摘要與機器可讀的分數 |
-| `backend/app/bfcl/` | 產生、執行與評分程式；`backend/tests/test_bfcl.py` 驗證 AST 規則、資料一致性與評分 |
+| `backend/app/cli/bfcl/` | 產生、執行與評分程式；`backend/tests/test_bfcl.py` 驗證 AST 規則、資料一致性與評分 |

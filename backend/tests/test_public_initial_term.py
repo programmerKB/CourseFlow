@@ -1,11 +1,13 @@
+# 【測試內容】公開學期 115-1：只有它是公開學期，並依序經過初選 → 分發 → 加退選。
+
 from datetime import timedelta
 
 from conftest import FIXED, signin
-from app.assistant import chat, voice
+from app.agent import chat, voice
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.core.models import Application, RegistrationPeriod
-from app.seed import uid
+from app.cli.seed import uid
 
 
 MAIN = uid('term/main')

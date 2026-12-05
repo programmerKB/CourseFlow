@@ -1,4 +1,6 @@
 """Opt-in end-to-end SMTP failure/retry/recovery against a local Mailpit (no Gmail account needed)."""
+# 【檔案用途】選填的寄信測試：用本機 Mailpit 模擬寄信失敗 → 重試 → 成功；結果寫到 docs/results/。
+
 import json
 import os
 from pathlib import Path
@@ -9,7 +11,7 @@ from app import worker
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.core.models import NotificationOutbox
-from app.seed import uid
+from app.cli.seed import uid
 
 settings.gmail_transport='smtp'
 tid=uid('term/main');sid=uid('section/main/CS101/A')
@@ -47,6 +49,6 @@ worker.run_once()
 report={'timestamp':datetime.now(timezone.utc).isoformat(),'timetable_email_status':201,'smtp_failure':'SMTP_UNREACHABLE',
         'retry_attempt':2,'final_status':'SENT','mailpit_message_count':messages['total'],
         'message_id':f'<{message_id}>'}
-out=Path(__file__).resolve().parents[2]/'docs'/'mailpit-verification.json'
+out=Path(__file__).resolve().parents[2]/'docs'/'results'/'mailpit-verification.json'
 out.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
 print(json.dumps(report,ensure_ascii=False,indent=2))

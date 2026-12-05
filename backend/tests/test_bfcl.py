@@ -1,11 +1,13 @@
 """BFCL-style evaluation: decoding, AST matching (Appendix H), dataset integrity, agent checks and report."""
+# 【測試內容】BFCL 評估工具本身：解析、AST 比對、題目一致性與評分（app/cli/bfcl/）。
+
 import json
 
 import pytest
 
-from app.bfcl import checker, dataset, report
-from app.bfcl.functions import FUNCTIONS, intent_call, plan_call
-from app.bfcl.runner import compare_results, meets, score_prompt
+from app.cli.bfcl import checker, dataset, report
+from app.cli.bfcl.functions import FUNCTIONS, intent_call, plan_call
+from app.cli.bfcl.runner import compare_results, meets, score_prompt
 
 
 def docs(*names):
@@ -178,7 +180,7 @@ def test_report_rescoring_and_files(tmp_path):
 
 
 def test_runs_check_settings_per_tier_and_record_unreadable_replies(monkeypatch, tmp_path):
-    from app.bfcl import runner
+    from app.cli.bfcl import runner
     from app.core.config import settings
     out = tmp_path / 'bfcl'
     dataset.write(out)

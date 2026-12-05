@@ -1,6 +1,6 @@
 # LLM 推論效能報表
 
-選課助理兩個 Agent 呼叫本機 Llama 3.2 3B 的耗時、速度與記憶體實測，每一組都是 100 筆。檔案由 `python -m app.llm_perf` 產生，數值來自 Ollama 自己的量測（`/api/chat` 的各階段耗時與 token 數、`/api/ps` 的模型記憶體）。所有檔案都不含學生訊息、回覆或身分。產生方式與欄位說明見 [README「LLM 推論效能統計」](../README.md#llm-推論效能統計)。
+選課助理兩個 Agent 呼叫本機 Llama 3.2 3B 的耗時、速度與記憶體實測，每一組都是 100 筆。檔案由 `python -m app.cli.llm_perf` 產生，數值來自 Ollama 自己的量測（`/api/chat` 的各階段耗時與 token 數、`/api/ps` 的模型記憶體）。所有檔案都不含學生訊息、回覆或身分。產生方式與欄位說明見 [README「LLM 推論效能統計」](../../README.md#llm-推論效能統計)。
 
 ## 量測環境（2026-12-02）
 
@@ -65,8 +65,8 @@
 部署環境（Docker Compose）：
 
 ```bash
-sudo docker compose exec api python -m app.llm_perf export --days 30 --out /tmp/llm-perf
-sudo docker compose exec api python -m app.llm_perf benchmark --runs 100 --cold 100 --out /tmp/llm-perf
+sudo docker compose exec api python -m app.cli.llm_perf export --days 30 --out /tmp/llm-perf
+sudo docker compose exec api python -m app.cli.llm_perf benchmark --runs 100 --cold 100 --out /tmp/llm-perf
 sudo docker compose cp api:/tmp/llm-perf/. docs/perf/
 ```
 

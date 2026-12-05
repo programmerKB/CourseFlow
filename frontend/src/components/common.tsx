@@ -1,7 +1,9 @@
+// 【檔案用途】各頁面共用的小元件：狀態標籤、載入 / 錯誤 / 空白提示、對話框外框、上課時間。
 /** Small UI pieces shared by every page: status badge, loading / error / empty state, modal dialog and meeting times. */
 import { useEffect, useRef, type ReactNode } from "react";
 import { DAYS, STATUS, short, type Meeting } from "../api";
 
+// 狀態標籤（例如「已選上」「待分發」）。
 export function Badge({
   status,
   children,
@@ -16,6 +18,7 @@ export function Badge({
   );
 }
 
+// 依狀態顯示：載入中、錯誤（可重試）、沒有資料，或正常內容。
 export function State({
   loading,
   error,
@@ -51,6 +54,7 @@ export function State({
   );
 }
 
+// 對話框外框：標題、關閉按鈕，按 Esc 可關閉並把焦點留在對話框內。
 export function Modal({
   title,
   children,
@@ -129,6 +133,7 @@ export function Modal({
   );
 }
 
+// 上課時間列表，例如「週三 09:10–12:00」。
 export function Meetings({ items }: { items: Meeting[] }) {
   return (
     <div className="meetings">

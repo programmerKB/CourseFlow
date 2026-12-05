@@ -1,3 +1,4 @@
+// 【測試內容】瀏覽器主流程：訪客查課、學生加退選、課表、初選登記與助理；管理員分發與容量；手機版畫面。
 import { readFileSync } from "node:fs";
 import { test, expect, type Page } from "@playwright/test";
 async function login(page: Page, name = "student01") {

@@ -2,20 +2,26 @@
 
 Every query is scoped by the signed-in instructor's ID. A section taught by someone else,
 or an enrollment outside the instructor's section, is reported as not found (404) so that
-other classes are not disclosed. Grade writes lock in the shared order: term (share), then
-the enrollment row, then the grade row.
+other classes are not disclosed. Grade writes lock the term and section in share mode,
+then take an exclusive lock on the enrollment row and, when present, its grade row.
 """
+# 【檔案用途】授課教師功能：查自己的授課班別、學生名單、登錄 / 修改成績。
+# 【對應老師需求】T-06 查詢選課學生名單、T-07 新增 / 更新成績、T-12 權限分開（只能看自己的班）。
+# 【呼叫者】api/instructor.py
+
 from decimal import Decimal
 
 from sqlalchemy import select, func
 
 from ..core.errors import DomainError
 from ..core.models import Course, Enrollment, Grade, Section, SectionMeeting, Student, Department, School
-from .registration import audit, get_term, now
+from .catalog import get_term
+from .registration import audit, now
 
 SCORE_STEP = Decimal('0.01')
 
 
+# 取得「這位老師自己教的」班別；不是他的班一律回 404（不洩漏班別是否存在）。
 def owned_section(db, instructor_id, term_id, section_id, *, lock=False):
     stmt = select(Section).where(Section.id == section_id, Section.term_id == term_id,
                                  Section.instructor_id == instructor_id)
@@ -27,6 +33,7 @@ def owned_section(db, instructor_id, term_id, section_id, *, lock=False):
     return section
 
 
+# 授課班別的摘要（課程、時段、正式選課人數）。
 def section_summaries(db, section_ids):
     if not section_ids:
         return []
@@ -54,12 +61,14 @@ def section_summaries(db, section_ids):
             for section, course, department, school, enrolled in rows]
 
 
+# 老師在該學期的所有授課班別。
 def teaching_sections(db, instructor_id, term_id):
     term = get_term(db, term_id)
     ids = list(db.scalars(select(Section.id).where(Section.term_id == term.id, Section.instructor_id == instructor_id)))
     return {'term_id': term.id, 'term_code': term.code, 'items': section_summaries(db, ids), 'as_of': now(db)}
 
 
+# 學生名單：本班所有「已選上」的學生（學號、姓名、目前成績）。
 def roster(db, instructor_id, term_id, section_id):
     term = get_term(db, term_id)
     section = owned_section(db, instructor_id, term.id, section_id)
@@ -77,6 +86,7 @@ def roster(db, instructor_id, term_id, section_id):
             'as_of': now(db)}
 
 
+# 新增或修改一位學生的成績時寫入稽核紀錄；相同分數重送只回傳原成績。
 def set_grade(db, user, term_id, section_id, enrollment_id, score):
     """Assign or update one current score; an identical resend returns the stored grade."""
     score = Decimal(score).quantize(SCORE_STEP)
@@ -108,6 +118,7 @@ def set_grade(db, user, term_id, section_id, enrollment_id, score):
     return grade_dict(grade, changed=True)
 
 
+# 成績的顯示資料。
 def grade_dict(grade, *, changed):
     return {'enrollment_id': grade.enrollment_id, 'score': str(grade.score), 'graded_at': grade.updated_at,
             'changed': changed}

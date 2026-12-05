@@ -7,6 +7,12 @@ results) uses one transport chosen by GMAIL_TRANSPORT:
 * ``smtp``: Gmail SMTP with an app password (smtp.gmail.com:587, STARTTLS), or the bundled Mailpit
   inbox when SMTP_HOST=mailpit and no account is set.
 """
+# 【檔案用途】寄信背景程式（Outbox Worker）。
+# 【對應老師需求】T-03 選課成功後以 Gmail API 寄確認信。
+# 【運作方式】選課交易只「寫一筆待寄信」到 notification_outbox 表；本程式另外一個容器不斷取出待寄的信寄出。
+#   好處：寄信失敗不會讓選課失敗，也不會重複寄；失敗會依 1 分鐘、5 分鐘重試，最多 3 次。
+# 【執行方式】python -m app.worker（Docker 的 worker 容器）
+
 import argparse
 import json
 import logging
@@ -40,23 +46,28 @@ SMTP_HINTS = {
 }
 
 
+# SMTP 設定或登入錯誤：只保存固定的錯誤代碼，不保存郵件伺服器回傳的原文（可能含個資）。
 class SMTPConfigurationError(smtplib.SMTPNotSupportedError):
     """Only predefined codes/hints are stored; provider responses may contain private data."""
+    # 記錄錯誤代碼與是否為「永久錯誤」（永久錯誤不重試）。
     def __init__(self, code, *, permanent=True):
         self.code = code
         self.permanent = permanent
         super().__init__(SMTP_HINTS[code])
 
 
+# 例外轉成要存進資料庫的錯誤代碼。
 def error_code(error):
     return error.code if isinstance(error, (SMTPConfigurationError, GmailError)) else type(error).__name__
 
 
+# 讀取 Gmail 應用程式密碼（去掉複製時夾帶的空白）。
 def smtp_password():
     # Google shows app passwords in four groups ("abcd efgh ijkl mnop"); the spaces are not part of it.
     return settings.smtp_password.get_secret_value().replace(' ', '').strip()
 
 
+# 取出一封待寄的信並「租用」60 秒（FOR UPDATE SKIP LOCKED：多個 Worker 也不會搶到同一封）。
 def claim_one():
     with SessionLocal.begin() as db:
         at = now(db)
@@ -76,6 +87,7 @@ def claim_one():
                 'email': user.email, 'type': row.type, 'payload': row.payload}
 
 
+# 把課表內容排成信件內文的文字行。
 def timetable_email_lines(payload):
     lines = ['上課時間以臺北時間顯示。']
     groups = (
@@ -101,6 +113,7 @@ NOTICE_LABELS = {'ENROLLED': '加選成功', 'DROPPED': '退選成功', 'ALLOCAT
                  'INITIAL_RECEIPT': '初選登記確認', 'TIMETABLE': '每週課表'}
 
 
+# 組出課表信、初選登記回條或分發結果通知的信件內容。
 def build_notice(job):
     """Render a timetable, initial-registration receipt or allocation notice."""
     p = job['payload']
@@ -132,10 +145,12 @@ def build_notice(job):
     return msg
 
 
+# 依信件類型選擇：選課確認信（gmail.build_confirmation）或其他通知（build_notice）。
 def build_message(job):
     return build_confirmation(job) if job['type'] == CONFIRMATION_TYPE else build_notice(job)
 
 
+# 連線 SMTP → 升級 TLS → 登入；絕不使用明文登入。
 def open_smtp():
     """Connect, upgrade to TLS and log in. Never falls back to plaintext login."""
     if settings.smtp_host.strip().lower() == 'smtp.gmail.com' and not (settings.smtp_user.strip() and smtp_password()):
@@ -169,6 +184,7 @@ def open_smtp():
     return smtp
 
 
+# 用 SMTP 寄出一封信。
 def deliver_smtp(msg, event_id):
     with closing(open_smtp()) as smtp:
         smtp.send_message(msg)
@@ -182,6 +198,7 @@ def deliver_smtp(msg, event_id):
             log.warning('SMTP_QUIT_FAILED event_id=%s error_class=%s', event_id, type(error).__name__)
 
 
+# 寄出一封信（依 GMAIL_TRANSPORT 選 Gmail API 或 SMTP），回傳寄送憑證（訊息 ID）。
 def deliver(job, *, transport=None):
     """Send one outbox event and return the message ID kept as delivery evidence."""
     message = build_message(job)
@@ -191,6 +208,7 @@ def deliver(job, *, transport=None):
     return 'smtp:' + message['Message-ID'].strip('<>')
 
 
+# 寄送結束後更新狀態：成功 → SENT；失敗 → 排定重試或標成 FAILED。只有持有租用憑證的 Worker 能更新。
 def finish(job, error=None, provider_message_id=None):
     with SessionLocal.begin() as db:
         at = now(db)
@@ -207,6 +225,7 @@ def finish(job, error=None, provider_message_id=None):
             NotificationOutbox.claim_token == job['claim_token'], NotificationOutbox.status == 'PROCESSING').values(**values)).rowcount == 1
 
 
+# 處理一封信：取出 → 寄送 → 更新狀態 → 記錄日誌（不記錄信件內容）。
 def process_one():
     job = claim_one()
     if not job:
@@ -228,12 +247,14 @@ def process_one():
     return True
 
 
+# 連續處理最多 limit 封信，沒有待寄的信就停止（測試與手動執行用）。
 def run_once(limit=100):
     for _ in range(limit):
         if not process_one():
             break
 
 
+# 命令列入口：--once 只跑一輪；否則持續輪詢待寄的信。
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--once', action='store_true')

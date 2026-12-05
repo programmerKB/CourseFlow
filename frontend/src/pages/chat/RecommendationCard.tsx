@@ -1,3 +1,4 @@
+// 【檔案用途】助理的推薦卡片：候選班別、試排草案（勾選後一次確認送出）、研究路徑。
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   api,
@@ -18,6 +19,7 @@ import {
   type Section,
 } from "../../api";
 
+// 不能加入試排的原因代碼 → 中文說明。
 const REASONS: Record<string, string> = {
   ALREADY_ENROLLED: "已選上同課程",
   APPLICATION_EXISTS: "已有同課程的待分發登記",
@@ -35,10 +37,12 @@ const REASONS: Record<string, string> = {
   TIME_PREFERENCE_MISMATCH: "上課時間不符指定時段",
 };
 
+// 原因代碼轉中文（沒有對應時顯示預設文字）。
 function reason(code: string | null | undefined) {
   return (code && REASONS[code]) || "目前無法加入試排";
 }
 
+// 上課時間清單。
 function MeetingList({ meetings }: { meetings: Meeting[] }) {
   return (
     <ul className="recommend-meetings">
@@ -52,6 +56,7 @@ function MeetingList({ meetings }: { meetings: Meeting[] }) {
   );
 }
 
+// 目前已選 / 已登記的班別清單（試排時的基準）。
 function BaselineList({
   title,
   sections,
@@ -85,6 +90,7 @@ function BaselineList({
 type Attempt = { key: string; sectionIds: string[] };
 type SubmissionError = { message: string; sectionId?: string; sectionIds: string[] };
 
+// 試排草案確認：勾選要送出的班別、顯示學分合計，按確認後整批送出（任一失敗就整批不送）。
 function PlanReview({
   recommendation,
   plan,
@@ -119,6 +125,7 @@ function PlanReview({
   }, [plan.expires_at]);
 
   const byId = new Map(recommendation.candidates.map((entry) => [entry.section_id, entry]));
+  // 草案中的班別。
   const planned = plan.section_ids.flatMap((id) => {
     const entry = byId.get(id);
     return entry ? [entry] : [];
@@ -127,12 +134,14 @@ function PlanReview({
   const initial = plan.phase === "INITIAL";
   const baseline = recommendation.baseline;
   const currentTenths = Math.round(Number(baseline?.considered_credits ?? 0) * 10);
+  // 勾選班別的學分合計（以 0.1 學分為單位計算，避免小數誤差）。
   const additionalTenths = planned.reduce(
     (total, item) => total + (selected.has(item.section_id) ? Math.round(Number(item.credits) * 10) : 0),
     0,
   );
   const projected = ((currentTenths + additionalTenths) / 10).toFixed(1);
 
+  // 送出試排草案（POST …/selection-plans/{id}/confirm）。
   async function submit() {
     if (inFlight.current || result) return;
     if (!attempt && (!selected.size || expired || !enrollmentOpen)) return;
@@ -177,6 +186,7 @@ function PlanReview({
     }
   }
 
+  // 勾選 / 取消一個班別。
   function toggle(id: string) {
     if (attempt || result || submitting) return;
     setError(null);
@@ -262,6 +272,7 @@ function PlanReview({
   );
 }
 
+// 一張候選課程卡片（推薦原因、先修、是否納入試排）。
 function CourseCard({ course, onOpenSection }: { course: Candidate; onOpenSection: (id: string) => void }) {
   const prerequisites = course.prerequisites;
   const placement = course.selected ? "已納入試排" : course.reason_code && reason(course.reason_code);
@@ -290,7 +301,9 @@ function CourseCard({ course, onOpenSection }: { course: Candidate; onOpenSectio
   );
 }
 
+// 研究路徑的階段名稱。
 const STAGES = { FOUNDATION: "基礎", SPECIALIZATION: "進階", RESEARCH: "研究專題" };
+// 開課狀態的中文。
 const AVAILABILITY = {
   OFFERED: "本期有公開班別",
   NO_PUBLIC_SECTION: "本期無公開班別",
@@ -298,6 +311,7 @@ const AVAILABILITY = {
   TERM_NOT_SELECTED: "選擇學期後查看班別",
 };
 
+// 研究路徑：依階段列出課程、開課狀態與修課進度。
 function ResearchRoadmap({ roadmap, onOpenSection }: { roadmap: Roadmap; onOpenSection: (id: string) => void }) {
   const nextSections = new Set(roadmap.next_section_ids);
   return (
@@ -349,6 +363,7 @@ function ResearchRoadmap({ roadmap, onOpenSection }: { roadmap: Roadmap; onOpenS
   );
 }
 
+// 推薦卡片本體。
 export default function RecommendationCard({
   recommendation,
   currentRegistration,

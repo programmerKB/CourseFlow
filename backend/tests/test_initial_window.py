@@ -1,3 +1,5 @@
+# 【測試內容】.env 的初選 / 加退選時段設定：格式檢查、套用後保留既有登記、分發後的處理。
+
 from datetime import timedelta
 
 import pytest
@@ -5,10 +7,10 @@ from pydantic import ValidationError
 from sqlalchemy import select
 
 from app.core.config import Settings, settings
-from app.configure_initial import configure_initial_window
+from app.cli.configure_initial import configure_initial_window
 from app.core.db import SessionLocal
 from app.core.models import AllocationRun, Application, AuditEvent, RegistrationPeriod
-from app.seed import uid
+from app.cli.seed import uid
 from conftest import FIXED, signin
 
 
@@ -103,6 +105,6 @@ def test_add_drop_window_settings_are_validated(dates):
     with pytest.raises(ValidationError):
         Settings(_env_file=None, **dates)
     # Settings never compare the two windows: a stale INITIAL_END_AT must not stop the API from
-    # starting after an allocation; app.configure_initial checks the period actually in effect.
+    # starting after an allocation; app.cli.configure_initial checks the period actually in effect.
     Settings(_env_file=None, initial_start_at='2026-11-24T09:00:00+08:00', initial_end_at='2026-12-31T09:00:00+08:00',
              add_drop_start_at='2026-12-06T09:00:00+08:00', add_drop_end_at='2027-01-06T09:00:00+08:00')

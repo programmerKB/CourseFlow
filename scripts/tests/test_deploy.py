@@ -47,7 +47,7 @@ if action == 'run' and options[-3:] == ['https', 'nginx', '-t'] and failure == '
     sys.exit(11)
 if action == 'exec' and any('http://frontend/api/v1/terms' in value for value in options) and failure == 'http':
     sys.exit(1)
-if action == 'exec' and 'app.verify_llama' in options and failure == 'llama':
+if action == 'exec' and 'app.cli.verify_llama' in options and failure == 'llama':
     sys.exit(1)
 if action == 'exec' and 'verify-email' in options and failure == 'gmail':
     sys.exit(1)
@@ -97,7 +97,7 @@ class DeployTests(unittest.TestCase):
         validation = next(i for i, c in enumerate(calls) if 'initial-period' in c and '--check' in c)
         migration = next(i for i, c in enumerate(calls) if 'run' in c and 'migrate' in c)
         stopping = next(i for i, c in enumerate(calls) if 'stop' in c)
-        seeding = next(i for i, c in enumerate(calls) if 'app.seed' in c)
+        seeding = next(i for i, c in enumerate(calls) if 'app.cli.seed' in c)
         applying = next(i for i, c in enumerate(calls) if 'initial-period' in c and 'exec' in c)
         self.assertLess(validation, stopping)
         self.assertLess(stopping, migration)
@@ -112,7 +112,7 @@ class DeployTests(unittest.TestCase):
         result = self.run_deploy()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         calls = self.calls()
-        seeding = next(c for c in calls if 'app.seed' in c)
+        seeding = next(c for c in calls if 'app.cli.seed' in c)
         # Teacher specification: a default deployment can add and drop courses right away.
         self.assertEqual(seeding[seeding.index('--scenario') + 1], 'add-drop')
         period = next(c for c in calls if 'initial-period' in c and 'exec' in c)
@@ -133,7 +133,7 @@ class DeployTests(unittest.TestCase):
         calls = self.calls()
         self.assertEqual(sum('run' in c and 'migrate' in c for c in calls), 2)
         self.assertEqual(sum('exec' in c and 'initial-period' in c for c in calls), 2)
-        self.assertFalse(any('app.seed' in c or 'build' in c for c in calls))
+        self.assertFalse(any('app.cli.seed' in c or 'build' in c for c in calls))
         self.assertFalse(any(set(c) & {'down', 'prune', 'volume', 'volumes', '-v'} for c in calls))
 
     def test_custom_env_resolves_relative_to_invoking_directory(self):
@@ -150,7 +150,7 @@ class DeployTests(unittest.TestCase):
         self.assertEqual(result.returncode, 9)
         self.assertIn('資料庫 migration', result.stderr)
         calls = self.calls()
-        self.assertFalse(any('app.seed' in c or '--force-recreate' in c for c in calls))
+        self.assertFalse(any('app.cli.seed' in c or '--force-recreate' in c for c in calls))
         self.assertTrue(any('ps' in c and '--all' in c for c in calls))
 
     def test_database_failure_keeps_existing_application_running(self):
@@ -200,7 +200,7 @@ class DeployTests(unittest.TestCase):
         self.assertIn('部署完成。', result.stdout)
         self.assertIn('連不到 Llama 模型服務', result.stderr)
         calls = self.calls()
-        check = next(i for i, call in enumerate(calls) if 'app.verify_llama' in call)
+        check = next(i for i, call in enumerate(calls) if 'app.cli.verify_llama' in call)
         frontend = next(i for i, call in enumerate(calls) if 'up' in call and 'frontend' in call)
         self.assertLess(frontend, check)
         self.assertIn('--server-only', calls[check])

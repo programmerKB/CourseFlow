@@ -5,6 +5,8 @@ counts, the wall time the API waited, the model's memory as Ollama /api/ps repor
 size and the part in GPU VRAM; the remainder is in system RAM) and the API process's resident
 memory. No message text, answer or user identifier is stored.
 """
+# 【Migration 0007】新增 llm_inference_metrics 表：每次 Agent 推論的耗時、token 數與記憶體。
+
 import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import UUID

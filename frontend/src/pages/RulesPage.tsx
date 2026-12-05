@@ -1,5 +1,7 @@
+// 【檔案用途】選課規則頁：說明各階段與資格檢查（衝堂、18 學分、先修、名額…）。
 /** Registration rules (選課規則): static explanation of the phases and the admission checks. */
 
+// 固定內容的規則說明。
 export default function RulesPage() {
   return (
     <section className="panel rules">

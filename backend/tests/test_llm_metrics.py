@@ -1,4 +1,6 @@
 """LLM inference performance statistics: recording, privacy, admin views, CSV and bar charts."""
+# 【測試內容】LLM 推論效能統計：紀錄、隱私（不存訊息）、管理頁、CSV 與長條圖。
+
 import csv
 import io
 import json
@@ -9,14 +11,14 @@ import httpx
 import pytest
 from sqlalchemy import func, select, text
 
-from app.assistant import chat as chat_module, english_agent
+from app.agent import chat as chat_module, english_agent
 from app.llm import llama, llm_metrics
-from app import llm_perf
+from app.cli import llm_perf
 from app.llm import perf_charts
 from app.core.config import settings
 from app.core.db import SessionLocal, engine
 from app.core.models import LlmInferenceMetric
-from app.seed import uid
+from app.cli.seed import uid
 from conftest import signin
 
 MAIN = uid('term/main')
