@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import exists, select, text
 
 from ..services import registration as reg
-from . import roadmap
+from . import i18n, roadmap
 from ..core.catalog_data import department_names, normalize_name, school_prefix
 from ..core.db import SessionLocal
 from ..core.errors import DomainError
@@ -168,8 +168,20 @@ DEPARTMENT_SECTIONS = text('''
 ''')
 
 
-# 說明為什麼推薦這門課（主題標籤、課名關鍵字…）。
-def match_reason(row):
+# 說明為什麼推薦這門課（主題標籤、課名關鍵字…）；英文回覆用英文說明（課程大綱只有中文，不引用原文）。
+def match_reason(row, language='zh'):
+    if language == 'en':
+        reasons = []
+        if row['direct_labels']:
+            reasons.append('Topic tags: ' + ', '.join(i18n.topic_label(label, language) for label in row['direct_labels']))
+        if row['related_labels']:
+            reasons.append('Related tags: ' + ', '.join(i18n.topic_label(label, language) for label in row['related_labels']))
+        if row['roadmap_match'] and not reasons:
+            reasons.append('Part of the research study path')
+        if row['keyword_hit']:
+            reasons.append('The course title matches your keyword' if row['keyword_hit'] in row['title'].lower()
+                           else 'The syllabus mentions your keyword')
+        return '; '.join(reasons) + '.'
     reasons = []
     if row['direct_labels']:
         reasons.append('主題標籤：' + '、'.join(row['direct_labels']))
@@ -190,14 +202,22 @@ def match_reason(row):
 
 
 # LLM 方向額外列出的延伸學習資源。
-def learning_extensions(code, matches):
+EXTENSIONS = {
+    'zh': (('語言模型與檢索增強生成', '比較不同文件檢索策略對回答正確率的影響。'),
+           ('模型效率與服務部署', '比較量化前後的推論延遲與回答品質。')),
+    'en': (('Language models and retrieval-augmented generation',
+            'Compare how different document retrieval strategies affect answer accuracy.'),
+           ('Model efficiency and serving', 'Compare inference latency and answer quality before and after quantization.')),
+}
+
+
+def learning_extensions(code, matches, language='zh'):
     if code != 'llm':
         return []
     extensions = []
-    for title, next_step, tag_order in (
-        ('語言模型與檢索增強生成', '比較不同文件檢索策略對回答正確率的影響。', ('nlp', 'retrieval', 'llm')),
-        ('模型效率與服務部署', '比較量化前後的推論延遲與回答品質。', ('deep_learning', 'ml_systems', 'llm')),
-    ):
+    for (title, next_step), tag_order in zip(EXTENSIONS[language], (
+        ('nlp', 'retrieval', 'llm'), ('deep_learning', 'ml_systems', 'llm'),
+    )):
         relevant = [str(row['section_id']) for tag in tag_order for row in matches if tag in row['topic_codes']]
         if any(any(tag in row['topic_codes'] for tag in tag_order[:-1]) for row in matches):
             extensions.append({'title': title, 'next_step': next_step, 'section_ids': list(dict.fromkeys(relevant))})
@@ -205,16 +225,18 @@ def learning_extensions(code, matches):
 
 
 # 推薦主流程：搜尋候選班別 → 逐一檢查資格（衝堂、學分、先修…）→ 挑出 N 門 → 存成學生自己的試排草案。
+# language='en' 時課名、學校、系所、推薦原因與研究路徑都用英文（agent/i18n.py）。
 def build_selection_plan(engine, student_id, term_id, topic, keywords, target_count, availability,
-                         *, department=None, has_seats=False, school=None, track_code=None, create_draft=True):
+                         *, department=None, has_seats=False, school=None, track_code=None, create_draft=True,
+                         language='zh'):
     track = TRACKS.get(track_code)
     if track and not term_id:
         with SessionLocal() as db:
-            return {
+            return i18n.localize_recommendation({
                 'topic': track.title, 'target_count': target_count, 'candidates': [], 'learning_extensions': [],
                 'baseline': None, 'registration': None, 'plan': None, 'plan_unavailable_reason': None,
-                'roadmap': roadmap.build_roadmap(db, student_id, track_code, school=school),
-            }
+                'roadmap': roadmap.build_roadmap(db, student_id, track_code, school=school, language=language),
+            }, language)
     if department is None:
         planned_codes = (*track.foundation, *track.specialization) if track else ()
         if track_code == 'llm' and create_draft:
@@ -280,7 +302,10 @@ def build_selection_plan(engine, student_id, term_id, topic, keywords, target_co
                 'department_name': section['department_name'], 'catalog_origin': section['catalog_origin'],
                 'source_url': section['source_url'],
                 'score': row['score'], 'selected': create_draft and reason is None, 'reason_code': reason,
-                'match_reason': (f'開課系所：{row["department_name"]}。' if department is not None else match_reason(row)),
+                'match_reason': (
+                    i18n.pick(language, f'開課系所：{row["department_name"]}。',
+                              f'Offered by {i18n.department_name(row["department_name"], language)}.')
+                    if department is not None else match_reason(row, language)),
             }
 
         plan = None
@@ -318,7 +343,7 @@ def build_selection_plan(engine, student_id, term_id, topic, keywords, target_co
         result = {
             'topic': label, 'target_count': target_count,
             'candidates': [candidates[str(row['section_id'])] for row in matches if str(row['section_id']) in candidates],
-            'learning_extensions': learning_extensions(code, matches), 'plan': plan,
+            'learning_extensions': learning_extensions(code, matches, language), 'plan': plan,
             'baseline': None if baseline is None else {
                 'enrolled': baseline.enrolled, 'pending': baseline.pending,
                 'considered_credits': str(baseline_credits), 'credit_limit': str(baseline.credit_limit),
@@ -327,9 +352,10 @@ def build_selection_plan(engine, student_id, term_id, topic, keywords, target_co
         }
         if track:
             result['roadmap'] = roadmap.build_roadmap(db, student_id, track_code, term=term, baseline=baseline,
-                                                      phase=phase, school=school, availability=availability)
+                                                      phase=phase, school=school, availability=availability,
+                                                      language=language)
             result['roadmap']['next_section_ids'] = [section['id'] for section in selected]
-        return result
+        return i18n.localize_recommendation(result, language)
 
 
 # 兩種語言共用試排結果，依輸入語言組成摘要。
@@ -337,12 +363,12 @@ def describe_plan(recommendation, *, english=False):
     candidates, plan, target = (recommendation[key] for key in ('candidates', 'plan', 'target_count'))
     count = len(plan['section_ids']) if plan else 0
     if english:
-        from .english_agent import ENGLISH_REASONS
+        from .i18n import REASONS
 
         if not candidates:
             return 'No sections match in this term. Try another department or keyword.'
         reasons = {
-            **ENGLISH_REASONS,
+            **REASONS['en'],
             'TIME_PREFERENCE_MISMATCH': 'The meeting times are outside your availability.',
             'TARGET_COUNT_REACHED': 'The plan already has the requested number of courses.',
             'TERM_INELIGIBLE': 'You cannot register for courses in this term.',

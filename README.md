@@ -1,6 +1,6 @@
 # CourseFlow 大學選課與課程推薦系統
 
-**版本 3.4.0**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用中英文對話加選、退選與取消初選登記（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail API 寄出確認信。授課教師可查本班名單並登錄成績。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型；每次 Agent 推論的耗時、速度與 RAM/VRAM 用量會自動統計。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
+**版本 3.5.0**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用中英文對話加選、退選與取消初選登記（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail API 寄出確認信。授課教師可查本班名單並登錄成績。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型；每次 Agent 推論的耗時、速度與 RAM/VRAM 用量會自動統計。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
 
 介面使用繁體中文，時間以臺北時間顯示。示範班別的時間、容量、學分及教師均為虛構資料。系統使用 React、FastAPI、PostgreSQL、LangGraph、Llama 3.2 3B、faster-whisper、Gmail API 與 Docker Compose。 [需求說明書](Course_Registration_SRS.md)
 
@@ -9,6 +9,21 @@
 [選課助理指令](#選課助理指令速查) · [Gmail API 寄信設定](#gmail-api-寄信設定) · [部署設定](#部署設定) · [區網與語音](#區網登入與語音) · [本機模型](#本機模型中文查詢與語音) · [LLM 推論效能](#llm-推論效能統計) · [選課與課表](#115-1-選課與課表)
 
 ![115-1 待分發課表與寄送課表按鈕](docs/images/timetable.png)
+
+### v3.5.0 主要變更：中文與英文功能一致
+
+修正英文回覆夾雜中文的問題（例如英文加選遇到衝堂時，回覆出現「操作未完成」「射頻與微波積體電路」「朗讀回覆」），並讓中文擁有和英文相同的自然語言加退選。資料庫仍為 migration `0007`，API 路徑不變。
+
+- **同一個選課 Agent**：中文與英文的加選、退選、初選登記與取消，都走 LangGraph `registration_agent`（原 `english_agent.py` 改名為 `agent/registration_agent.py`），經同一組防護（問句、否定、條件、引述、多門課、替他人操作、課名不明都不寫入）與同一組指定工具 `add_course`／`drop_course`／`register_initial`／`cancel_registration`。中文自由句（例如「幫我把 CS101 A 班加進課表」「可以幫我退掉 CS101 嗎？」）由 Llama 3.2 3B 解析；完整指令（「我要加選 CS101 A 班」）由本機規則判讀，未設定模型時也能用。
+- **回覆只用一種語言**：英文回覆的課名、學校、系所、教師、衝堂班別、研究路徑、推薦原因、學期名稱與來源連結都是英文（對照表在 `agent/i18n.py`、`core/catalog_data.py`、`agent/roadmap_data.py`）；中文回覆不顯示 `INITIAL`、`ADD_DROP` 這類代碼。
+- **畫面標籤跟著回覆語言**：每則訊息的作者、「朗讀回覆」、加選／退選結果、候選班別按鈕、上課時間與推薦卡片，依該則回覆的語言顯示（`frontend/src/pages/chat/chatText.ts`）。
+- **成功訊息寫出開課學校與系所**：三校有同名課程，兩種語言的加選、退選、登記與取消訊息都附學校與系所。
+- **不會異動學生沒有要求的課**（複審修正）：提到「初選」「登記」或 “initial registration” 的請求，在加退選期間不會改成正式加選或退掉已選上的課；指定不存在的班別（例如 “CS201 section AB”、「班號 AB」）時列出這門課的班別請學生選，不會改加另一班。
+- **試排照學生的條件**：「兩門、週二上午與週四下午」每天使用自己的時段，門數與星期以學生原句為準，模型漏填也不會改回預設值。
+- **個資遮蔽一致**：選課 Agent 和查詢助理一樣，送給模型前先遮蔽學生本人的姓名、帳號、電子郵件、電話與密碼（`agent/privacy.py`）。
+- **英文失敗訊息也是英文**：試排逾期與英文錄音聽不清楚時，英文畫面顯示英文說明。
+
+驗收方式與結果見 [v3.5.0 驗證報告](docs/verification-v3.5.0.md)。
 
 ### v3.4.0 主要變更
 
@@ -26,7 +41,7 @@
   - 部署文件改為從本版目錄首次部署；升級指令依來源版本區分（v3.3.0 或更早需執行種子程式補建教師帳號）。
 - **程式再拆分**：選課資格規則移到 `services/admission.py`、學期與班別查詢移到 `services/catalog.py`，`registration.py` 只留交易；前端對話狀態移到 `pages/chat/useConversation.ts`，`ChatPage` 的屬性由 22 個減為 12 個。
 
-驗收方式與結果見 [v3.4.0 驗證報告](docs/verification-v3.4.0.md)。
+驗收方式與結果見 [v3.4.0 驗證報告](docs/history/verification-v3.4.0.md)。
 
 此前的功能更新與驗收紀錄見 [v3.3.1](docs/history/verification-v3.3.1.md)、[v3.3.0](docs/history/verification-v3.3.0.md)、[v3.2.0](docs/history/verification-v3.2.0.md) 與 [v3.1.0](docs/history/verification-v3.1.0.md)。
 
@@ -49,13 +64,13 @@ sudo docker compose version
 
 ### 首次部署
 
-以下指令在含有本 README 的 v3.4.0 專案目錄執行。若使用已發布的 v3.3.1 標籤，請依該版本的 README 操作。 [v3.3.1 README](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/README.md)
+以下指令在含有本 README 的 v3.5.0 專案目錄執行。若使用已發布的 v3.4.0 標籤，請依該版本的 README 操作。 [v3.4.0 README](https://github.com/programmerKB/CourseFlow/blob/v3.4.0/README.md)
 
 ```bash
 sudo ./deploy.sh --llm
 ```
 
-部署腳本會建立缺少的 `.env`、建置映像檔、套用 migration、初始化示範資料，再啟動 API、前端及通知 Worker。帶 `--llm` 會啟動內附的 Ollama 並下載 Llama 3.2 3B（約 2 GB）。已有模型服務時，先依模型設定填寫 `LLAMA_BASE_URL`，再執行 `sudo ./deploy.sh`。 [deploy.sh](deploy.sh) · [英文選課助理與模型設定](#英文選課助理langgraph--llama-32-3b)
+部署腳本會建立缺少的 `.env`、建置映像檔、套用 migration、初始化示範資料，再啟動 API、前端及通知 Worker。帶 `--llm` 會啟動內附的 Ollama 並下載 Llama 3.2 3B（約 2 GB）。已有模型服務時，先依模型設定填寫 `LLAMA_BASE_URL`，再執行 `sudo ./deploy.sh`。 [deploy.sh](deploy.sh) · [選課助理與模型設定](#選課助理中英文langgraph--llama-32-3b)
 
 預設公開 115-1，進入正式加退選階段。只執行 `sudo ./deploy.sh` 即可操作網頁及教師頁。展示英文助理前須確認模型就緒，展示 Gmail 確認信收件前須完成 OAuth 與收件地址設定。展示初選登記時加上 `--scenario initial`。 [Gmail API 寄信設定](#gmail-api-寄信設定) · [初始化情境](#初始化情境與展示流程)
 
@@ -69,10 +84,11 @@ sudo ./deploy.sh --llm
 
 ### 更新既有部署
 
-將既有部署的程式更新至含有本 README 的 v3.4.0，保留原有 `.env` 與資料庫 volume。在既有專案目錄依來源版本執行以下指令，讓容器使用搬移後的命令列工具。原本使用 `--https` 的部署，更新時一併帶上該選項。
+將既有部署的程式更新至含有本 README 的 v3.5.0，保留原有 `.env` 與資料庫 volume。在既有專案目錄依來源版本執行以下指令（v3.3.1 或更早的部署會一併改用 v3.4.0 起搬移後的命令列工具）。原本使用 `--https` 的部署，更新時一併帶上該選項。
 
 | 來源版本 | 部署指令 | 資料處理 |
 |---|---|---|
+| v3.4.0 | `sudo ./deploy.sh --skip-seed` | 沿用既有示範資料；沒有新的 migration，`.env` 不變 |
 | v3.3.1，且已補齊示範教師帳號 | `sudo ./deploy.sh --skip-seed` | 沿用既有示範資料 |
 | v3.3.0 或更早，或尚未補齊示範教師帳號 | `sudo ./deploy.sh` | 保留既有資料並補建三校課庫 9 位示範教師的帳號 |
 
@@ -80,7 +96,7 @@ sudo ./deploy.sh --llm
 
 從 v3.1.0 升級：migration `0007` 會自動建立 `llm_inference_metrics`，之後每次 Agent 推論自動記錄。若要在記憶體圖畫出模型主機的容量，在 `.env` 加上 `LLM_HOST_VRAM_MB`、`LLM_HOST_RAM_MB`（見 [LLM 推論效能統計](#llm-推論效能統計)），其餘設定不變。
 
-從 v2.1.0 升級到 v3.4.0 時另需：
+從 v2.1.0 升級到 v3.5.0 時另需：
 
 1. **編輯 `.env`**（可對照 [.env.example](.env.example)）：刪除 `GEMINI_MODEL`、`GEMINI_AUDIO_MODEL`、`GEMINI_API_KEY`；設定 `LLAMA_BASE_URL`（中文與英文助理都需要，Windows 主機的 Ollama 見[教師規格](#使用-windows-本機的-ollamavm-透過-vmware-nat-連線)）；依 [Gmail API 寄信設定](#gmail-api-寄信設定) 用 `scripts/gmail-oauth.py` 寫入 `GMAIL_*`（舊的 `SMTP_USER`、`SMTP_PASSWORD` 等可刪除）。
 2. **重新建置映像**：不要加 `--no-build`。建置時會下載 Whisper 語音模型（`base` 約 145 MB），之後容器不需連外。
@@ -102,20 +118,20 @@ sudo ./deploy.sh --llm
 
 ## 教師規格（SRS 4.0）
 
-依教師提供的 `Database.pdf` 第 1–4 節提供下列功能（自 3.1.0 起，3.3.1 依審查補強，3.4.0 補上程式位置）。Web 與英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
+依教師提供的 `Database.pdf` 第 1–4 節提供下列功能（自 3.1.0 起，3.3.1 依審查補強，3.4.0 補上程式位置，3.5.0 讓中文與英文功能一致）。Web 與中英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
 
 | 教師項目 | 實作 | 程式位置 | 驗收測試 |
 |---|---|---|---|
-| 英文自然語言加選、退選（T-01、T-09–T-11） | LangGraph 流程 `english_registration`：Llama 3.2 3B 解析意圖，後端檢查明確性後，經指定工具 `add_course`／`drop_course` 寫入 | `backend/app/agent/english_agent.py`、`backend/app/llm/llama.py` | `test_at37_*`、`test_at38_*` |
+| 英文自然語言加選、退選（T-01、T-09–T-11），中文功能相同 | LangGraph 流程 `registration_agent`（中英文共用）：Llama 3.2 3B 解析意圖，後端檢查明確性後，經指定工具 `add_course`／`drop_course` 寫入；回覆只用學生使用的語言 | `backend/app/agent/registration_agent.py`、`backend/app/agent/i18n.py`、`backend/app/llm/llama.py` | `test_at37_*`、`test_at38_*`、`test_bilingual_agent.py` |
 | Web 加選、退選（T-02） | 課程查詢、我的課表 | `frontend/src/App.tsx`（`mutate`、`sectionAction`）、`backend/app/api/student.py` | `test_at39_*`、`e2e.spec.ts` |
 | Gmail API 選課確認信（T-03） | 正式加選交易內建立 `REGISTRATION_CONFIRMATION`，Worker 呼叫 Gmail API `users.messages.send` 並保存 Gmail 訊息 ID；課表信與分發通知同樣經 Gmail API。設定步驟見 [Gmail API 寄信設定](#gmail-api-寄信設定) | `backend/app/services/registration.py`（`queue_registration_confirmation`）、`backend/app/worker.py`、`backend/app/services/gmail.py` | `test_at40_*`、`test_at41_*` |
 | 衝堂、每學期 18 學分（T-04、T-05） | `evaluate_admission` 的上限為 `min(個人上限, 18)`；`student_terms` 另有 `CHECK (credit_limit BETWEEN 0 AND 18)` | `backend/app/services/admission.py`（`evaluate_admission`）、`backend/app/core/models.py`（`StudentTerm`） | `test_at39_*` |
 | 教師名單、成績（T-06、T-07、T-12） | `INSTRUCTOR` 角色、「我的授課」頁、`grades` 表與成績稽核 | `backend/app/services/instructor.py`、`backend/app/api/instructor.py`、`backend/app/core/auth.py`、`frontend/src/pages/TeachingPage.tsx` | `test_at42_*`、`test_at43_*` |
 | PostgreSQL、資料一致（T-08、T-13） | migration `0006` 從 `0005` 升級並保留原 ID | `backend/app/core/models.py`、`backend/alembic/versions/` | `test_at44_*`、`test_at45_*` |
 
-### 英文選課助理（LangGraph + Llama 3.2 3B）
+### 選課助理（中英文，LangGraph + Llama 3.2 3B）
 
-在選課助理輸入英文即進入英文流程。只提到研究方向而沒有要加退選的英文訊息（例如 “My research topic is Edge AI, 2 courses only”）改走研究路徑流程，見[本機模型：中文查詢與語音](#本機模型中文查詢與語音)；兩者使用同一個 Llama 端點。例句：
+在選課助理用中文或英文要求加選、退選、初選登記或取消，都進入同一個 LangGraph 選課 Agent（`registration_agent`），回覆使用同一種語言。以下以英文例句說明，中文例句見[選課助理指令速查](#選課助理指令速查)。只提到研究方向而沒有要加退選的英文訊息（例如 “My research topic is Edge AI, 2 courses only”）改走研究路徑流程，見[本機模型：中文查詢與語音](#本機模型中文查詢與語音)；兩者使用同一個 Llama 端點。例句：
 
 ```text
 Please enroll me in CS101, section A.      I'd like to add CS101 A.
@@ -184,8 +200,8 @@ VM 不跑模型，改連 Windows 上的 Ollama。VMware NAT 下，VM 的預設�
 #### 確認助理真的呼叫 Llama，而非固定規則
 
 - **畫面**：每則助理回覆（英文加退選、中文查課與研究路徑，含被拒絕的加選）下方顯示「LangGraph · llama3.2:3b 伺服器回報 798+41 tokens · 468 ms · 工具」。token 數與耗時由 Ollama 回傳，程式無法自行產生；若顯示「固定測試規則（CHAT_STUB），未呼叫 LLM」，代表 `.env` 的 `CHAT_STUB=true`；「完整句型由本機規則判讀，未呼叫 LLM」表示問題符合固定句型（例如「找星期二還有空位的電子系課」），直接查資料庫。
-- **API 回應**：`agent.llm` 含 `server_model`、`prompt_tokens`、`output_tokens`、`total_ms` 與模型輸出；`agent.tools` 第一個工具為英文的 `llama.parse_intent` 或中文的 `llama.plan_query`（測試替身為 `stub.*`，固定句型為 `rules.plan_query`）。
-- **API 日誌**：`sudo docker compose logs api | grep -E "english_registration|course_assistant"` 每筆都有 `"llm": {"server_model": ...}`，不含學生訊息內容。`CHAT_STUB=true` 時 API 啟動會先印出警告。
+- **API 回應**：`agent.llm` 含 `server_model`、`prompt_tokens`、`output_tokens`、`total_ms` 與模型輸出；`agent.tools` 第一個工具為中英文加退選的 `llama.parse_intent` 或查詢的 `llama.plan_query`（測試替身為 `stub.*`，固定句型為 `rules.plan_query`，完整中文加退選指令為 `rules.parse_command`）。
+- **API 日誌**：`sudo docker compose logs api | grep -E "registration_agent|course_assistant"` 每筆都有 `"llm": {"server_model": ...}`，不含學生訊息內容。`CHAT_STUB=true` 時 API 啟動會先印出警告。
 - **Windows 端**：`%LOCALAPPDATA%\Ollama\server.log` 會出現來自 VM（例如 `192.168.169.128`）的 `POST "/api/chat"`。
 - **指令**：`sudo docker compose exec api python -m app.cli.verify_llama` 會顯示 `chat_stub`、伺服器版本、已安裝模型，以及每個探測句由伺服器回報的 token 數與耗時。
 
@@ -653,7 +669,7 @@ sudo ./deploy.sh --scenario short
 
 ### 中英文助理一致性驗收
 
-以下為中英文文字與語音的一致性驗收範圍。以相同學期、課程資料和學生身分比對查詢結果與資料庫異動。完整測試結果另見版本驗收報告。 [v3.4.0 驗證報告](docs/verification-v3.4.0.md)
+以下為中英文文字與語音的一致性驗收範圍。以相同學期、課程資料和學生身分比對查詢結果與資料庫異動。完整測試結果另見版本驗收報告。 [v3.5.0 驗證報告](docs/verification-v3.5.0.md)
 
 | 功能 | 中英文共通的驗收結果 |
 |---|---|
@@ -661,7 +677,7 @@ sudo ./deploy.sh --scenario short
 | 個人查詢 | 登入後可查本人課表、正式選課、初選待分發登記、分發結果及課程資格。選課規則、階段及截止時間以同一學期為準 |
 | 加選、退選與取消登記 | 清楚要求本人操作時，兩種語言使用相同的階段與資格檢查。課名或班別只部分符合或有多筆候選時，須選定後才提交。疑問、否定、條件、引述、代他人操作或欠缺必要資訊時，查詢或請求澄清，保留原選課資料 |
 | 推薦、修課路徑與試排 | 可依系所或研究方向推薦，沿用已確認的方向並套用空堂等限制。提交試排使用相同的確認 API，依提交當下的學期、課表與班別狀態重新檢查 |
-| 語音與回覆 | 自動辨識中文或英文語音，再交給同語言的助理流程。狀態、操作結果與說明使用對應語言，前端朗讀沿用回覆指定的語言。課程名稱及修課資料保留課庫原文 |
+| 語音與回覆 | 自動辨識中文或英文語音，再交給同語言的助理流程。一則回覆只用一種語言：英文回覆的課名、學校、系所、衝堂班別、研究路徑與畫面標籤都是英文，中文回覆不顯示階段代碼。前端朗讀沿用回覆指定的語言 |
 
 ## 本機模型：中文查詢與語音
 
@@ -701,7 +717,7 @@ sudo docker compose cp api:/tmp/assistant-verification.json docs/assistant-verif
 
 ### LLM 推論效能統計
 
-兩個 Agent 每次呼叫 Llama（英文加退選意圖 `english_intent`、中文查詢計畫 `course_plan`）都會自動記錄一筆效能資料到 `llm_inference_metrics`（migration `0007`），不記錄學生訊息、回覆或身分。資料來源是 Ollama 本身的量測：
+兩個 Agent 每次呼叫 Llama（加退選意圖：英文 `english_intent`、中文 `chinese_intent`；查詢計畫 `course_plan`）都會自動記錄一筆效能資料到 `llm_inference_metrics`（migration `0007`），不記錄學生訊息、回覆或身分。資料來源是 Ollama 本身的量測：
 
 | 項目 | 來源 |
 |---|---|
@@ -850,7 +866,7 @@ PUBLIC_DATABASE_URL=postgresql+psycopg://course_public:course_public@127.0.0.1:5
 | 想追蹤的流程 | 依執行順序閱讀 |
 |---|---|
 | 網頁加選 | [前端頁面與送出](frontend/src/App.tsx) → [學生 API](backend/app/api/student.py) → [選課交易](backend/app/services/registration.py) → [共用資格規則](backend/app/services/admission.py) |
-| 英文助理加退選 | [對話 API](backend/app/api/chat.py) → [對話分流](backend/app/agent/chat.py) → [英文 LangGraph](backend/app/agent/english_agent.py) → [選課交易](backend/app/services/registration.py) |
+| 助理加退選（中英文） | [對話 API](backend/app/api/chat.py) → [對話分流](backend/app/agent/chat.py) → [選課 LangGraph](backend/app/agent/registration_agent.py)（回覆語言與英文名稱：[i18n.py](backend/app/agent/i18n.py)）→ [選課交易](backend/app/services/registration.py) |
 | 中英文查詢與研究試排 | [選課助理頁面](frontend/src/pages/chat/ChatPage.tsx) → [查詢 LangGraph](backend/app/agent/chat.py) → [課庫服務](backend/app/services/catalog.py)／[試排服務](backend/app/agent/recommendation.py) |
 | Gmail 確認信 | [選課交易建立 Outbox](backend/app/services/registration.py) → [通知 Worker](backend/app/worker.py) → [Gmail API](backend/app/services/gmail.py) |
 | 教師名單與成績 | [教師頁](frontend/src/pages/TeachingPage.tsx) → [教師 API](backend/app/api/instructor.py) → [名單與成績服務](backend/app/services/instructor.py) |
@@ -859,4 +875,4 @@ API 由 [main.py](backend/app/main.py) 掛載路由。資料表與約束見 [mod
 
 [架構、核心 ERD 與交易設計](docs/architecture.md)、[SQL 與 EXPLAIN ANALYZE BUFFERS](docs/results/explain.txt)、[效能數據](docs/results/performance.json)、[LLM 推論效能報表](docs/perf/README.md)、[課程查詢畫面](docs/images/desktop.png)、[手機畫面](docs/images/mobile.png)。
 
-本版驗收紀錄見 [v3.4.0 驗證報告](docs/verification-v3.4.0.md)。歷史驗收紀錄在 [docs/history/](docs/history/)：[v3.3.1](docs/history/verification-v3.3.1.md)、[v3.3.0](docs/history/verification-v3.3.0.md)、[v3.2.0](docs/history/verification-v3.2.0.md)、[v3.1.0](docs/history/verification-v3.1.0.md)、[v2.0.0](docs/history/verification-v2.md) 與 [v1.0.0](docs/history/verification.md)。
+本版驗收紀錄見 [v3.5.0 驗證報告](docs/verification-v3.5.0.md)。歷史驗收紀錄在 [docs/history/](docs/history/)：[v3.4.0](docs/history/verification-v3.4.0.md)、[v3.3.1](docs/history/verification-v3.3.1.md)、[v3.3.0](docs/history/verification-v3.3.0.md)、[v3.2.0](docs/history/verification-v3.2.0.md)、[v3.1.0](docs/history/verification-v3.1.0.md)、[v2.0.0](docs/history/verification-v2.md) 與 [v1.0.0](docs/history/verification.md)。

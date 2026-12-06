@@ -37,11 +37,11 @@ flowchart LR
 
 ## Agent、框架與資料庫的分工
 
-FastAPI 驗證登入身分並提供文字、語音和正式選課入口。選課 Agent 依學生的輸入及本學期狀態查詢、推薦或執行允許的操作。LangGraph 定義英文加退選和共用查詢的節點與執行順序。Llama 3.2 3B 提供結構化意圖或查詢計畫，後端核對模型輸出與原句後才會呼叫指定工具。
+FastAPI 驗證登入身分並提供文字、語音和正式選課入口。選課 Agent 依學生的輸入及本學期狀態查詢、推薦或執行允許的操作。LangGraph 定義中英文加退選和共用查詢的節點與執行順序。Llama 3.2 3B 提供結構化意圖或查詢計畫，後端核對模型輸出與原句後才會呼叫指定工具。
 
 查詢工具受登入身分與公開課庫權限限制。寫入工具呼叫與網頁共用的選課交易，由應用程式檢查資格並讀寫 PostgreSQL。正式加選確認事件在交易中建立，由通知 Worker 於提交後處理。
 
-## 圖中元件對應的程式（v3.4.0）
+## 圖中元件對應的程式（v3.5.0）
 
 | 圖中元件 | 程式位置（`backend/app/`） |
 |---|---|
@@ -50,8 +50,10 @@ FastAPI 驗證登入身分並提供文字、語音和正式選課入口。選課
 | 共同選課交易服務 | `services/registration.py`（`add_enrollment`、`drop_enrollment`、`allocate`） |
 | 共用資格規則與課庫查詢 | `services/admission.py`（`evaluate_admission`）、`services/catalog.py` |
 | 對話分流、共用查詢 LangGraph 與欄位核對 | `api/chat.py`、`agent/chat.py` |
-| 英文 LangGraph | `agent/english_agent.py` |
-| 中文單門加退選指令辨識 | `agent/chat_enrollment.py` |
+| 選課 LangGraph（中英文加退選） | `agent/registration_agent.py` |
+| 回覆語言、英文課名／校系／研究路徑名稱 | `agent/i18n.py`、`agent/roadmap_data.py` |
+| 完整中文指令的本機規則（不需模型） | `agent/chat_enrollment.py`（`parse_command`） |
+| 送給模型前的個資遮蔽（查詢助理與選課 Agent 共用） | `agent/privacy.py`（`redact`） |
 | 研究推薦與試排 | `agent/recommendation.py`、`agent/roadmap.py` |
 | FFmpeg 及 faster-whisper | `agent/voice.py` |
 | Llama 3.2 3B | `llm/llama.py` |

@@ -121,7 +121,7 @@ async def chat_json(system, message, schema, *, transport=None, meta=None, max_t
 
     When ``meta`` is a dict it receives the server's own evidence of the inference plus
     ``client_ms``, the wall time this process waited. With ``purpose`` (english_intent,
-    course_plan) the call is also recorded for the performance statistics in llm_metrics,
+    chinese_intent, course_plan) the call is also recorded for the performance statistics in llm_metrics,
     whether it succeeded or failed. The message itself is never recorded.
     """
     evidence, begin = {}, time.perf_counter()

@@ -1,7 +1,7 @@
 // 【檔案用途】各頁面共用的小元件：狀態標籤、載入 / 錯誤 / 空白提示、對話框外框、上課時間。
 /** Small UI pieces shared by every page: status badge, loading / error / empty state, modal dialog and meeting times. */
 import { useEffect, useRef, type ReactNode } from "react";
-import { DAYS, STATUS, short, type Meeting } from "../api";
+import { DAYS, ENGLISH_DAYS, STATUS, short, type Meeting } from "../api";
 
 // 狀態標籤（例如「已選上」「待分發」）。
 export function Badge({
@@ -133,16 +133,17 @@ export function Modal({
   );
 }
 
-// 上課時間列表，例如「週三 09:10–12:00」。
-export function Meetings({ items }: { items: Meeting[] }) {
+// 上課時間列表，例如「週三 09:10–12:00」；英文回覆中的班別顯示 "Wed 09:10–12:00"。
+export function Meetings({ items, language = "zh" }: { items: Meeting[]; language?: "zh" | "en" }) {
+  const english = language === "en";
   return (
     <div className="meetings">
       {items.map((m, i) => (
         <div key={m.id || i}>
           <span>
-            週{DAYS[m.weekday]} {short(m.start_time)}–{short(m.end_time)}
+            {english ? ENGLISH_DAYS[m.weekday] : `週${DAYS[m.weekday]}`} {short(m.start_time)}–{short(m.end_time)}
           </span>
-          <small>{m.room || "教室待公告"}</small>
+          <small>{m.room || (english ? "Room TBA" : "教室待公告")}</small>
         </div>
       ))}
     </div>

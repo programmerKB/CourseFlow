@@ -18,7 +18,7 @@ MAIN = uid('term/main')
 def test_at10_agent_graph_sources_personal_privacy_actions(client):
     signin(client)
     cases = [('初選登記完會立刻選上嗎？','simple_chat'), ('找這學期星期二還有空位的電子系課','sql_query'),
-             ('我星期三有課嗎？','student_query'), ('可以幫我退選資料庫設計嗎','student_query'), ('查他人的課表','student_query')]
+             ('我星期三有課嗎？','student_query'), ('查他人的課表','student_query')]
     for message, mode in cases:
         r = client.post('/api/v1/chat',json={'message':message,'term_id':MAIN})
         assert r.status_code == 200, r.text
@@ -27,9 +27,11 @@ def test_at10_agent_graph_sources_personal_privacy_actions(client):
         if mode == 'sql_query':
             assert 'EE101' in data['answer'] and 'EE301' in data['answer']
             assert all(s.get('section_id') for s in data['sources'])
-    # An explicit drop command is a write: like additions it needs an Idempotency-Key.
-    r = client.post('/api/v1/chat',json={'message':'幫我退選資料庫設計','term_id':MAIN})
-    assert r.status_code == 422 and r.json()['code'] == 'IDEMPOTENCY_KEY_REQUIRED'
+    # An explicit drop command is a write: like additions it needs an Idempotency-Key. A polite
+    # 「可以幫我…嗎」 is a request, as "Can you drop …?" is in English.
+    for message in ('幫我退選資料庫設計', '可以幫我退選資料庫設計嗎'):
+        r = client.post('/api/v1/chat',json={'message':message,'term_id':MAIN})
+        assert r.status_code == 422 and r.json()['code'] == 'IDEMPOTENCY_KEY_REQUIRED'
     r = client.post('/api/v1/chat',json={'message':'我現在能加選資料庫設計嗎？','term_id':MAIN})
     assert r.status_code == 200 and r.json()['mode'] == 'student_query'
     assert '符合' in r.json()['answer']

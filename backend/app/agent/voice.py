@@ -83,10 +83,15 @@ def unavailable():
     return DomainError(503, 'VOICE_UNAVAILABLE', '語音辨識暫時無法使用。你可以重新錄音或改用文字輸入。')
 
 
-# 聽不清楚時回 422 VOICE_UNCLEAR，附上轉寫文字與狀態。
+# 聽不清楚時回 422 VOICE_UNCLEAR，附上轉寫文字與狀態；聽到的是英文就用英文說明（畫面標籤也會是英文）。
 def unclear(transcript='', status='UNCLEAR'):
-    return DomainError(422, 'VOICE_UNCLEAR', '沒有聽清楚。請重新錄音或改用文字輸入。',
-                       {'transcript': transcript, 'transcript_status': status})
+    from .i18n import language_of  # i18n imports the catalog; load it only when needed
+
+    language = language_of(transcript) if transcript else None
+    message = ('I could not hear that clearly. Please record again or type your question.' if language == 'en'
+               else '沒有聽清楚。請重新錄音或改用文字輸入。')
+    return DomainError(422, 'VOICE_UNCLEAR', message, {'transcript': transcript, 'transcript_status': status,
+                                                       **({'language': language} if language else {})})
 
 
 # 從請求讀出音訊檔與 term_id，檢查格式與大小上限。

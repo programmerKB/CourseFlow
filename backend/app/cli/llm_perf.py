@@ -65,9 +65,11 @@ BENCHMARK_FIELDS = ('run', 'scenario', 'label', 'cache_mode', *llm_metrics.RAW_F
 
 # 取得某個 Agent 用的系統提示詞、JSON Schema 與最大 token 數。
 def prompts(purpose):
-    from ..agent import chat, english_agent  # imported lazily: they load LangGraph
+    from ..agent import chat, registration_agent  # imported lazily: they load LangGraph
     if purpose == 'english_intent':
-        return english_agent.SYSTEM_PROMPT, english_agent.INTENT_SCHEMA, 160
+        return registration_agent.SYSTEM_PROMPT, registration_agent.INTENT_SCHEMA, 160
+    if purpose == 'chinese_intent':
+        return registration_agent.CHINESE_PROMPT, registration_agent.INTENT_SCHEMA, 160
     return chat.planner_prompt({}), chat.PLAN_SCHEMA, 320
 
 

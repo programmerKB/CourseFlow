@@ -4,8 +4,8 @@ Free-form questions are planned by the local Llama 3.2 3B model (see ``llama``).
 proposes a structured plan; every field it fills must be grounded in the student's message, and
 the read-only tools below run the plan against PostgreSQL.
 """
-# 【檔案用途】中文選課助理，也是 /api/v1/chat 的總入口（handle_chat）。
-#   英文訊息 → english_agent；中文明確加退選指令 → chat_enrollment；其他問題 → 本檔的 LangGraph。
+# 【檔案用途】查詢助理（中英文共用），也是 /api/v1/chat 的總入口（handle_chat）。
+#   中文或英文的加退選請求 → registration_agent（選課 Agent）；其他問題 → 本檔的 LangGraph，用學生的語言回答。
 # 【LangGraph 流程】intent（classify：產生查詢計畫）→ read_tools（execute：只讀工具查資料庫）→ 結束
 # 【安全設計】Llama 只「提議」計畫；學生原句沒提到的欄位一律刪除（ground_plan），查詢用唯讀帳號。
 # 【呼叫者】api/chat.py 的 chat()、chat_voice()
@@ -27,14 +27,15 @@ from sqlalchemy import select, text
 from starlette.concurrency import run_in_threadpool
 from ..core.catalog_data import (DEPARTMENTS, ENGLISH_ALIASES, ENGLISH_DEPARTMENTS, SCHOOLS, department_names, normalize_name,
                                  school_code, school_prefix)
-from .chat_enrollment import CLASS_NUMBER, existing_response, fingerprint, handle_command, parse_command
+from .chat_enrollment import CLASS_NUMBER, existing_response, fingerprint, parse_command
 from .chat_sources import source
+from .privacy import redact
 from ..core.config import settings
 from ..core.db import SessionLocal, public_engine
 from ..core.errors import DomainError
-from ..core.models import CourseAlias, Department, Student, User
+from ..core.models import CourseAlias, Department, Student
 from .roadmap_data import TRACKS
-from . import english_agent
+from . import i18n, registration_agent
 from ..llm import llama
 from . import recommendation, roadmap
 from ..services import registration as reg
@@ -42,20 +43,13 @@ from ..services import registration as reg
 log = logging.getLogger('courses.agent')
 GRAPH_NAME = 'course_assistant'
 RULES_VERSION = 'SRS-4.0'
-RULES = ('初選登記是待分發，並不代表立即選上。初選截止後，管理員依固定種子的 SHA-256 順序分發並公布。'
-         '錄取依序檢查班別開放、同課重複、先修通過、衝堂、學分上限（每學期最多 18 學分）與名額。'
-         '相鄰時段不算衝堂。即時加退選只在開放期間受理。助理可依明確中文指令加選或退選唯一班別，初選期間可取消登記；'
-         '英文助理可依明確指令加選或退選，例如 “Please drop CS101 A.”，也可到我的課表退選。')
-UNAVAILABLE_MESSAGES = {
-    'LLAMA_NOT_CONFIGURED': '選課助理尚未啟用：管理員尚未設定本機語言模型（LLAMA_BASE_URL）。',
-    'LLAMA_UNREACHABLE': '選課助理連不到本機語言模型服務，請聯絡管理員檢查 Ollama 與網路設定。',
-    'LLAMA_TIMEOUT': '選課助理連線逾時，請稍後重試。',
-    'LLAMA_MODEL_UNAVAILABLE': '本機語言模型服務上沒有設定的模型，請聯絡管理員。',
-    'LLAMA_AUTH_FAILED': '本機語言模型服務拒絕存取，請聯絡管理員檢查設定。',
-    'LLAMA_RATE_LIMITED': '本機語言模型服務忙碌中，請稍後再試。',
-    'LLAMA_UNAVAILABLE': '本機語言模型服務暫時無法完成請求，請稍後再試。',
-    'LLAMA_INVALID_OUTPUT': '本機語言模型回傳的查詢計畫無法使用，請換個說法再試。',
-    'CHAT_FAILED': '選課助理暫時無法使用。',
+# 選課規則與「助理無法使用」的中文說明（文字放在 i18n.py，中英文一起維護）。
+RULES = i18n.RULES_TEXT['zh']
+UNAVAILABLE_MESSAGES = i18n.UNAVAILABLE['zh']
+# 初選登記狀態的顯示名稱（不在回覆中直接顯示 ACCEPTED 這類代碼）。
+APPLICATION_STATUS = {
+    'zh': {'PENDING': '待分發', 'ACCEPTED': '錄取', 'REJECTED': '未錄取', 'CANCELLED': '已取消'},
+    'en': {'PENDING': 'pending', 'ACCEPTED': 'accepted', 'REJECTED': 'not accepted', 'CANCELLED': 'cancelled'},
 }
 
 
@@ -127,24 +121,6 @@ def failure_reason(error):
     return 'CHAT_FAILED'
 
 
-# 送給模型前，遮蔽訊息中學生本人的帳號、姓名、學號等個資。
-def redact(db, user, message):
-    identifiers = [user.get('login'), user.get('display_name')]
-    account = db.get(User, user['id'])
-    student = db.get(Student, user['student_id'])
-    identifiers += [account.email if account else None, student.student_no if student else None, student.name if student else None]
-    for value in identifiers:
-        if value:
-            message = re.sub(re.escape(value), '[個資]', message, flags=re.I)
-    patterns = [r'[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}', r'(?i)bearer\s+\S+',
-                r'(?i)(?:password|密碼|token|api[_ -]?key|session)\s*[:=：]?\s*\S+',
-                r'\b[A-Za-z]\d{9}\b', r'\b\d{7,}\b', r'\b[A-Za-z0-9_-]{24,}\b',
-                r'\b[0-9a-fA-F]{8}-[0-9a-fA-F-]{27,}\b', r'\b09\d{2}[- ]?\d{3}[- ]?\d{3}\b']
-    for pattern in patterns:
-        message = re.sub(pattern, '[個資]', message)
-    return message
-
-
 # 從中文訊息找出「星期X / 週X」，回傳 1（週一）到 7（週日）。
 def mentioned_weekday(message):
     match = re.search(r'(?:星期|[週周])([一二三四五六日天])', message)
@@ -197,7 +173,7 @@ ENGLISH_QUERIES = (
 
 
 def english_query_tool(message):
-    if english_agent.EXPLICIT.search(message) or english_agent.QUESTION.search(message) and re.search(
+    if registration_agent.EXPLICIT.search(message) or registration_agent.QUESTION.search(message) and re.search(
             r'\b(?:add|drop|cancel|enroll|take|register|withdraw)\b', message, re.I):
         return None
     if roadmap.wants_plan(message):
@@ -235,9 +211,6 @@ def local_plan(message):
 # 讀出「推薦 N 門」的門數；沒寫時預設 3 門。
 def requested_count(message):
     counts = named_counts(message)
-    count = re.search(r'([一二三四五六七八九十])\s*門', message)
-    if count:
-        return '一二三四五六七八九十'.index(count[1]) + 1
     return min(counts) if counts else 3
 
 
@@ -247,26 +220,9 @@ def local_roadmap_plan(message, code):
     count = requested_count(message)
     if not 1 <= count <= 5:
         return Plan(mode='clarify', tool='clarify')
-    windows = []
-    pattern = r'(?:星期|[週周])[一二三四五六日天]|\b(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\b'
-    for week, start, end in re.findall(
-            rf'({pattern})\s*(?:from\s+)?(\d{{1,2}}:\d{{2}})\s*(?:[-~～–—到至]|to)\s*(\d{{1,2}}:\d{{2}})',
-            message, re.I):
-        try:
-            windows.append(recommendation.AvailableTime(
-                weekday=next(iter(named_weekdays(week))),
-                start_time=local_time.fromisoformat(start.zfill(5)), end_time=local_time.fromisoformat(end.zfill(5)),
-            ))
-        except (ValueError, StopIteration):
-            return Plan(mode='clarify', tool='clarify')
-    if len(windows) > 14:
+    windows = message_windows(message)
+    if windows is None or len(windows) > 14:
         return Plan(mode='clarify', tool='clarify')
-    if not windows:
-        ranges = next(((start, end) for pattern, start, end in PART_OF_DAY if pattern.search(message)),
-                      ('00:00', '23:59'))
-        windows = [recommendation.AvailableTime(weekday=day, start_time=local_time.fromisoformat(ranges[0]),
-                                                end_time=local_time.fromisoformat(ranges[1]))
-                   for day in sorted(named_weekdays(message))]
     return Plan(mode='recommendation', tool='recommend', track_code=code, target_count=count,
                 available_times=windows, has_seats=bool(SEATS.search(message)))
 
@@ -274,10 +230,10 @@ def local_roadmap_plan(message, code):
 # 測試替身（CHAT_STUB=true）：用關鍵字規則代替 Llama 產生計畫，讓測試結果固定。
 def stub_plan(message):
     # Test-only deterministic replacement for the model; execution uses the same graph/tools.
-    if english_agent.is_english(message):
+    if registration_agent.is_english(message):
         tool = english_query_tool(message) or 'rules'
         department = mentioned_department(message)
-        course = english_agent.COURSE_CODE.search(message)
+        course = registration_agent.COURSE_CODE.search(message)
         keyword = course[1] if course else next((name for name in ENGLISH_COURSE_NAMES
                                                  if re.search(rf'\b{re.escape(name)}\b', message, re.I)), None)
         topic = re.search(r'\b(?:about|related to|topic is) ([^,.?]+)', message, re.I)
@@ -405,11 +361,22 @@ Examples (keys not shown are null, false, "code", 3 or []):
 CHINESE_DAY = re.compile(r'(?:星期|禮拜|[週周])([一二三四五六日天])')
 ENGLISH_DAY = re.compile(r'\b(mon|tue|wed|thu|fri|sat|sun)(?:day|s|nesday|sday|rsday|urday)?\b', re.I)
 ENGLISH_DAYS = ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')
-COUNT = re.compile(r'(\d+|[一兩二三四五])\s*(?:門|堂|個|courses?|classes?)|\b(one|two|three|four|five)\s+(?:courses?|classes?)',
-                   re.I)
-NUMBERS = {'一': 1, '兩': 2, '二': 2, '三': 3, '四': 4, '五': 5, 'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5}
+# 門數：「兩門」「3 堂」「一個 RF 的課」，英文 "two courses"、"two Edge AI courses"（數字和 courses 之間可夾幾個字）。
+COUNT = re.compile(r'(\d+|[一兩二三四五六七八九十])\s*(?:門|堂|個(?=[^，,。、；;？?！!]{0,10}課))|'
+                   r'\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\s+(?:[A-Za-z][\w/&+-]*\s+){0,4}?'
+                   r'(?:courses?|classes|subjects?)\b', re.I)
+NUMBERS = {'一': 1, '兩': 2, '二': 2, '三': 3, '四': 4, '五': 5, '六': 6, '七': 7, '八': 8, '九': 9, '十': 10,
+           'one': 1, 'two': 2, 'three': 3, 'four': 4, 'five': 5, 'six': 6, 'seven': 7, 'eight': 8, 'nine': 9,
+           'ten': 10}
+# 時段的子句：「週二上午與週四下午」拆成「週二上午」「週四下午」，每個星期用自己子句裡的時段。
+CLAUSE = re.compile(r'[，,。;；、/]|以及|還有|與|和|跟|及|或|\b(?:and|or|plus|but)\b', re.I)
+CLOCK_RANGE = re.compile(r'(\d{1,2}:\d{2})\s*(?:[-~～–—到至]|to)\s*(\d{1,2}:\d{2})', re.I)
+SPOKEN_HOUR = re.compile(r'\d{1,2}\s*[點时時]')
+BUSY_DAY = re.compile(r"沒空|沒時間|不行|不能|不要|不方便|有事|除了|以外|\b(?:not|except|busy|no\s+time|cannot|can'?t|"
+                      r"unavailable)\b", re.I)
+WHOLE_DAY = ('00:00', '23:59')
 PART_OF_DAY = ((re.compile(r'上午|早上|morning', re.I), '08:00', '12:00'),
-               (re.compile(r'中午|noon', re.I), '12:00', '13:30'),
+               (re.compile(r'中午|\bnoon\b', re.I), '12:00', '13:30'),  # not the noon in afternoon
                (re.compile(r'下午|afternoon', re.I), '13:00', '18:00'),
                (re.compile(r'晚上|夜間|evening|night', re.I), '18:00', '22:00'))
 SEATS = re.compile(r'空位|名額|餘額|seats?|vacanc', re.I)
@@ -466,24 +433,73 @@ def clock(value):
         return None
 
 
-# 時段條件：只保留學生提到的星期，時間也必須來自學生原句。
+# 一個子句裡的時段：明確的時間（09:00-12:00）優先，否則是上午、下午、晚上這類時段。
+def clause_times(clause):
+    ranges = CLOCK_RANGE.findall(clause)
+    if ranges:
+        return [(start.zfill(5), end.zfill(5)) for start, end in ranges]
+    return [(start, end) for pattern, start, end in PART_OF_DAY if pattern.search(clause)]
+
+
+# 學生原句裡的可上課時段：每個星期配上「同一個子句」裡的時段。
+#   「週二上午與週四下午」→ 週二 08:00-12:00、週四 13:00-18:00；
+#   「週二、週四上午」→ 兩天都是上午（還沒有時段的星期沿用下一個子句的時段）；
+#   全句只有一種時段時套用到每一天；沒寫時段的星期是整天；「週五沒空」的星期不列入。
+def message_windows(message):
+    """The available times the student named, one entry per day and time. None if a time is invalid."""
+    found, pending, last, seen = {}, [], [], []
+
+    def assign(days, times):
+        for day in days:
+            for window in times:
+                if window not in found.setdefault(day, []):
+                    found[day].append(window)
+
+    for clause in CLAUSE.split(message):
+        days = [day for day in sorted(named_weekdays(clause)) if day not in pending]
+        times = clause_times(clause)
+        seen += [window for window in times if window not in seen]
+        if days and BUSY_DAY.search(clause):
+            continue
+        if days and times:
+            assign(pending + days, times)
+            pending, last = [], days
+        elif days:
+            pending += days
+        elif times:
+            assign(pending or last, times)
+            last, pending = pending or last, []
+    assign(pending, seen if len(seen) == 1 else [WHOLE_DAY])
+    windows = []
+    for day in sorted(found):
+        for start, end in found[day]:
+            try:
+                start_time, end_time = local_time.fromisoformat(start), local_time.fromisoformat(end)
+            except ValueError:
+                return None
+            if start_time >= end_time:
+                return None
+            windows.append(recommendation.AvailableTime(weekday=day, start_time=start_time, end_time=end_time))
+    return windows
+
+
+# 時段條件：星期與時段都取自學生原句（每一天用自己的時段，模型漏掉的星期也會補上）。
+# 只有「9點到12點」這類口語時間才採用模型換算的時段，而且時數必須出現在原句裡。
 def grounded_windows(windows, message):
-    """Keep time windows for days the student named; times come from the student's own words."""
+    """Available times from the student's own words. A spoken hour such as 9點 is read by the model,
+    and then kept only for a named day and when both hours appear in the message."""
+    if not SPOKEN_HOUR.search(message):
+        return (message_windows(message) or [])[:14]
     days = named_weekdays(message)
-    part = next(((start, end) for pattern, start, end in PART_OF_DAY if pattern.search(message)), None)
     hours = {int(hour) for hour in re.findall(r'(\d{1,2})\s*(?::\d{2}|[點时時])', message)}
+    hours |= {hour + 12 for hour in hours if hour < 12}  # 「下午 2 點」is 14:00
     result = []
     for window in windows if isinstance(windows, list) else []:
         if not isinstance(window, dict) or as_int(window.get('weekday')) not in days:
             continue
         start, end = clock(window.get('start_time')), clock(window.get('end_time'))
-        if hours:
-            if start is None or end is None or start.hour not in hours or end.hour not in hours:
-                continue
-        elif part:
-            start, end = map(local_time.fromisoformat, part)
-        else:
-            start, end = local_time.min, local_time(23, 59)
+        if start is None or end is None or start.hour not in hours or end.hour not in hours:
+            continue
         if start < end:
             entry = recommendation.AvailableTime(weekday=window['weekday'], start_time=start, end_time=end)
             if entry not in result:
@@ -524,7 +540,7 @@ def course_filter(keyword, message):
         if keyword:
             keyword = CLASS_NUMBER.sub('', keyword).strip()
         return keyword, section
-    signals = english_agent.analyze(message)
+    signals = registration_agent.analyze(message)
     if len(signals.codes) == 1:
         keyword = signals.codes[0]
         if len(signals.sections) == 0 and len(keyword) >= 6 and keyword[-1].isalpha():
@@ -569,7 +585,13 @@ def ground_plan(raw, message):
         topic = None
     if track and not (topic or track in roadmap.identify_tracks(message)):
         track = None
+    # 門數以學生原句為準：模型漏填或填錯時改用原句的門數；原句的門數超出 1–5 則請學生重說。
+    named = named_counts(message)
+    counts = sorted(value for value in named if 1 <= value <= 5)
+    if tool == 'recommend' and named and not counts:
+        return Plan(mode='clarify', tool='clarify')
     count = as_int(raw.get('target_count'))
+    count = count if count in counts else (counts[0] if len(counts) == 1 else 3)
     sort = as_text(raw.get('sort')) if as_text(raw.get('sort')) in ('remaining', 'title') else query_sort(message)
     if sort == 'remaining' and not re.search(r'剩餘|最多|most|remaining', message, re.I):
         sort = 'code'
@@ -581,7 +603,7 @@ def ground_plan(raw, message):
                 weekday=weekday, has_seats=bool(OPEN_SEATS.search(message) or (
                     raw.get('has_seats') is True and SEATS.search(message))), sort=sort,
                 topic=topic, track_code=track,
-                target_count=count if count in named_counts(message) and 1 <= count <= 5 else 3,
+                target_count=count,
                 available_times=grounded_windows(raw.get('available_times'), message) if tool == 'recommend' else [])
 
 
@@ -608,7 +630,7 @@ async def classify(state):
     # End all lookup transactions before waiting for the model. Only the masked question and
     # public track names leave the application, and only to the configured local model server.
     with SessionLocal() as lookup:
-        clean = redact(lookup, state['user'], state['message'])
+        clean = redact(lookup, state['user'], state['message'], state.get('language', 'zh'))
     evidence = {}
     raw = await request_plan(clean, system_instruction=planner_prompt(state), meta=evidence)
     plan = ground_plan(raw, state['message'])
@@ -619,7 +641,7 @@ async def classify(state):
 def agent_trace(state, tools, plan):
     """What planned the answer, the tool that finally ran, and the model server's own evidence."""
     llm = state.get('llm') or {'local_rules': True}
-    model = 'local rules' if llm.get('local_rules') else english_agent.model_label()
+    model = 'local rules' if llm.get('local_rules') else registration_agent.model_label()
     step = 'rules.plan_query' if llm.get('local_rules') else 'stub.plan_query' if llm.get('stub') else 'llama.plan_query'
     return {'graph': GRAPH_NAME, 'model': model, 'intent': plan.tool, 'tools': [step, *tools], 'llm': llm}
 
@@ -664,6 +686,7 @@ def query_public_courses(db, term_id, plan):
 def execute(state):
     db, user, plan = state['db'], state['user'], state['plan']
     english = state.get('language') == 'en'
+    language = 'en' if english else 'zh'
 
     def localized(zh, en):
         return en if english else zh
@@ -686,7 +709,7 @@ def execute(state):
     registration = None
     # Local privacy/action guards cannot be overridden by a model's query plan.
     if (re.search('他人|別人|其他同學|student\\d', state['message'], re.I)
-            or (english and english_agent.THIRD_PARTY.search(state['message']))):
+            or (english and registration_agent.THIRD_PARTY.search(state['message']))):
         plan = Plan(mode='student_query', tool='privacy')
     elif (re.search('幫我.*(退選|取消登記)|替我.*(退選|取消登記)', state['message'])
           or (plan.tool != 'recommend' and re.search('幫我.*(加選|登記)|替我.*加選', state['message']))):
@@ -708,7 +731,7 @@ def execute(state):
     elif plan.tool == 'action':
         answer = localized('助理可以直接處理明確的單門指令：加選請輸入「我要加選 課名或課號」，'
                            '退選或取消初選登記請輸入「我要退選 課名或課號」或「幫我取消登記 課名」。也可以到我的課表或我的選課操作。',
-                           english_agent.HELP_TEXT)
+                           registration_agent.HELP_TEXT)
         sources = [course_source(tid), source(tid, title=localized('我的課表', 'My timetable'),
                                               url='/timetable' + ('?' + urlencode({'term': tid}) if tid else ''))]
         mode = 'student_query'
@@ -719,7 +742,7 @@ def execute(state):
         mode, sources = 'clarify', [course_source(tid)]
     elif plan.tool in ('rules', 'greeting'):
         greeting = localized('你好！我可以幫你查課程、課表、選課條件與選課規則。\n', 'Hello! I can help with your courses and registration.\n')
-        answer = (greeting if plan.tool == 'greeting' else '') + localized(RULES, english_agent.RULES_TEXT)
+        answer = (greeting if plan.tool == 'greeting' else '') + localized(RULES, registration_agent.RULES_TEXT)
         sources = [source(title=localized(f'選課規則 {RULES_VERSION}', 'Registration rules'), url='/rules')]
         mode = 'simple_chat'
     elif not tid and not (plan.tool == 'recommend' and track_code):
@@ -748,19 +771,22 @@ def execute(state):
             preview = recommendation.build_selection_plan(
                 public_engine(), user['student_id'], tid, plan.topic or '', plan.additional_keywords,
                 plan.target_count, plan.available_times, department=department, has_seats=plan.has_seats,
-                school=school, track_code=track_code, create_draft=create_draft,
+                school=school, track_code=track_code, create_draft=create_draft, language=language,
             )
             mode, count = 'recommendation', len(preview['candidates'])
             tools.extend(('search_department_sections' if department is not None else 'search_related_sections',
                           'build_selection_plan'))
-            sources = [course_source(tid, c['section_id'], f'{c["course_code"]} {c["course_title"]} {c["section_no"]}')
+            sources = [course_source(tid, c['section_id'], f'{c["course_code"]} '
+                                     f'{i18n.course_title(c["course_code"], c["course_title"], language)} {c["section_no"]}')
                        for c in preview['candidates']] or [course_source(tid)]
             if track_code and not create_draft:
                 next_sections = set(preview['roadmap'].get('next_section_ids', ()))
                 next_courses = localized('、', ', ').join(
-                    c['course_title'] for c in preview['candidates'] if c['section_id'] in next_sections)
-                answer = localized(f'{TRACKS[track_code].title}的基礎、進階及研究專題如下。',
-                                   f'Here are the foundation courses, advanced courses, and project for {TRACKS[track_code].title}.')
+                    i18n.course_title(c['course_code'], c['course_title'], language)
+                    for c in preview['candidates'] if c['section_id'] in next_sections)
+                track_name = i18n.track_title(track_code, TRACKS[track_code].title, language)
+                answer = localized(f'{track_name}的基礎、進階及研究專題如下。',
+                                   f'Here are the foundation courses, advanced courses, and project for {track_name}.')
                 if next_courses:
                     answer += localized(f'這學期可優先考慮 {next_courses}。', f' Consider {next_courses} this term.')
                 elif not tid:
@@ -778,7 +804,9 @@ def execute(state):
             status = registration = reg.registration_status(db, term)
             tools.append('get_registration_status')
             names = (('初選', '加退選') if not english else ('Initial registration', 'Add/drop'))
-            heading = localized(f'{term.code} 目前階段：{status["phase"]}。', f'{term.code}: current phase is {status["phase"]}.')
+            phase = i18n.phase_name(status['phase'], language)
+            heading = localized(f'{term.code} 目前階段：{phase}。',
+                                f'{i18n.term_name(term.code, language)}: current phase is {phase}.')
             zone = ZoneInfo('Asia/Taipei')
             lines = [heading]
             for period in status['periods']:
@@ -790,7 +818,7 @@ def execute(state):
             answer, sources = '\n'.join(lines), [course_source(tid)]
             mode = 'simple_chat'
         elif plan.tool in ('courses', 'eligibility'):
-            rows = query_public_courses(db, tid, plan)
+            rows = [i18n.localize_row(row, language) for row in query_public_courses(db, tid, plan)]
             tools.append('query_public_courses')
             count = len(rows)
             sources = [course_source(tid, r['section_id'], f'{r["code"]} {r["title"]} {r["section_no"]}') for r in rows]
@@ -806,11 +834,12 @@ def execute(state):
                     result = reg.eligibility(db, user['student_id'], tid, str(rows[0]['section_id']))
                     tools.append('check_my_eligibility')
                     if english:
-                        message = ('You are eligible now.' if result['eligible'] else english_agent.english_error(
+                        message = ('You are eligible now.' if result['eligible'] else registration_agent.english_error(
                             result['reason_code'], tid, None, result['details'], db)['message'])
-                        answer = f'{rows[0]["code"]} {rows[0]["title"]}: {message} Phase: {result["phase"]}.'
+                        answer = (f'{rows[0]["code"]} {rows[0]["title"]}: {message} '
+                                  f'Phase: {i18n.phase_name(result["phase"], language)}.')
                     else:
-                        answer = f'{rows[0]["title"]}：{result["message"]} 查詢階段：{result["phase"]}。'
+                        answer = f'{rows[0]["title"]}：{result["message"]} 查詢階段：{i18n.phase_name(result["phase"], language)}。'
                     mode = 'student_query'
             else:
                 heading = localized(f'找到 {len(rows)} 個班別（最多顯示 {plan.limit} 筆）：',
@@ -838,10 +867,11 @@ def execute(state):
                     meetings = [meeting for meeting in row['meetings'] if not day or meeting['weekday'] == day]
                     if day and not meetings:
                         continue
-                    times = english_agent.meeting_text(meetings) if english else '、'.join(
+                    times = registration_agent.meeting_text(meetings) if english else '、'.join(
                         f'星期{"一二三四五六日"[m["weekday"] - 1]} {m["start_time"]:%H:%M}-{m["end_time"]:%H:%M}'
                         for m in meetings)
-                    lines.append(f'• {row["code"]} {row["title"]} ' + (times or localized('上課時間尚未安排', 'Time TBA')))
+                    title = i18n.course_title(row['code'], row['title'], language)
+                    lines.append(f'• {row["code"]} {title} ' + (times or localized('上課時間尚未安排', 'Time TBA')))
                     matches.append(row)
                 if lines:
                     parts.append(heading + '\n' + '\n'.join(lines))
@@ -853,7 +883,8 @@ def execute(state):
                                    f'Registered total: {data["total_credits"]} of {data["credit_limit"]} credits.'))
             answer = '\n'.join(parts)
             count = len(matches)
-            sources = [course_source(tid, row['id'], row['title']) for row in matches] + [
+            sources = [course_source(tid, row['id'], i18n.course_title(row['code'], row['title'], language))
+                       for row in matches] + [
                 source(tid, title=localized('我的課表', 'My timetable'), url='/timetable?' + urlencode({'term': tid}))]
             mode = 'student_query'
         elif plan.tool == 'applications':
@@ -862,12 +893,15 @@ def execute(state):
             count = len(data['items'])
             lines = []
             for row in data['items']:
-                reason = (english_agent.ENGLISH_REASONS.get(row['reason_code'], row['reason']) if english
+                reason = (registration_agent.ENGLISH_REASONS.get(row['reason_code'], row['reason']) if english
                           else row['reason'])
-                lines.append(f'• {row["code"]} {row["title"]} {row["section_no"]}: {row["status"]} {reason or ""}'.rstrip())
+                title = i18n.course_title(row['code'], row['title'], language)
+                status = APPLICATION_STATUS[language].get(row['status'], row['status'])
+                lines.append(f'• {row["code"]} {title} {row["section_no"]}: {status} {reason or ""}'.rstrip())
             answer = ('\n'.join([localized('你的初選紀錄：', 'Your initial registration results:'), *lines]) if lines
                       else localized('本學期尚無初選登記紀錄。', 'You have no initial registration records this term.'))
-            sources = [course_source(tid, r['id'], r['title']) for r in data['items']] + [
+            sources = [course_source(tid, r['id'], i18n.course_title(r['code'], r['title'], language))
+                       for r in data['items']] + [
                 source(tid, title=localized('我的選課', 'My course selections'), url='/applications?' + urlencode({'term': tid}))]
             mode = 'student_query'
         elif plan.tool == 'my_selections':
@@ -876,7 +910,8 @@ def execute(state):
             tools.append('get_my_timetable')
             count = len(pending) + len(enrolled)
             answer = '\n\n'.join(f'{heading}:\n' + ('\n'.join(
-                f'• {r["code"]} {r["title"]} {r["section_no"]}' for r in rows) or localized('目前沒有紀錄。', 'No records yet.'))
+                f'• {r["code"]} {i18n.course_title(r["code"], r["title"], language)} {r["section_no"]}' for r in rows)
+                or localized('目前沒有紀錄。', 'No records yet.'))
                 for heading, rows in ((localized('初選待分發', 'Pending initial registrations'), pending),
                                       (localized('正式選課', 'Enrolled courses'), enrolled)))
             sources = [source(tid, title=localized('我的選課', 'My course selections'), url='/applications?' + urlencode({'term': tid})),
@@ -909,8 +944,8 @@ async def handle_chat(db, user, message, term_id, request_id, *, request_key=Non
     if not message:
         raise DomainError(422, 'EMPTY_MESSAGE', '請輸入選課問題。')
     term_id = resolve_term_id(term_id)
-    english = english_agent.is_english(message)
-    language = 'en' if english else 'zh'
+    language = i18n.language_of(message)
+    english = language == 'en'
     if digest is None and request_key:
         digest = fingerprint(term_id, channel, message.encode('utf-8'), selected_section)
         replay = await run_in_threadpool(existing_response, user, term_id, request_key, digest)
@@ -919,21 +954,25 @@ async def handle_chat(db, user, message, term_id, request_id, *, request_key=Non
     query_tool = english_query_tool(message) if english else None
     tracks = roadmap.identify_tracks(message) if not query_tool or query_tool == 'recommend' else []
     continuation = track_context in TRACKS and roadmap.wants_plan(message)
-    if (english and not query_tool and not continuation
-            and english_agent.handles(message, lambda _: tracks)):
-        # Teacher specification: English add/drop through LangGraph and Llama 3.2 3B.
-        return await english_agent.handle(user, message, term_id, request_id, request_key=request_key,
-                                          digest=digest, selected_section=selected_section, channel=channel, deadline=deadline)
+    # 中文提到其他同學的訊息先由隱私防護回覆，不送給模型；英文由選課 Agent 自己把關。
     privacy = bool(re.search(r'他人|別人|其他同學|student\d', message, re.I)
-                   or (english and english_agent.THIRD_PARTY.search(message)))
+                   or (english and registration_agent.THIRD_PARTY.search(message)))
     command = None if english or privacy else parse_command(message)
-    if selected_section and (command is None or not (command.target or command.choose_own)):
+    # Teacher specification: add/drop in natural language through LangGraph and Llama 3.2 3B. Chinese
+    # and English use the same agent; a complete Chinese command is read by local rules, so it also
+    # works when no model is configured.
+    if not continuation and (
+            (english and not query_tool and registration_agent.handles(message, lambda _: tracks))
+            or (not english and not privacy and (
+                (command is not None and (command.target or command.choose_own or not registration_agent.model_ready()))
+                or (registration_agent.model_ready() and registration_agent.handles(message, lambda _: tracks, 'zh'))))):
+        return await registration_agent.handle(user, message, term_id, request_id, request_key=request_key,
+                                               digest=digest, selected_section=selected_section, channel=channel,
+                                               deadline=deadline, language=language, command=command)
+    if selected_section:
         raise DomainError(422, 'INVALID_CHAT_CHOICE',
                           'Choose a section using the original registration request.' if english
                           else '選擇班別時須提供原本的加退選指令。')
-    if command is not None:
-        return await run_in_threadpool(handle_command, user, command, term_id, request_key, digest, request_id,
-                                       channel, selected_section, deadline)
 
     plan = Plan(mode='student_query', tool='privacy') if privacy else local_plan(message) if not english else None
     if plan is not None or re.search(r'^(?:請)?(?:查詢|查|列出)|剩餘名額|能加選|可加選', message):
@@ -944,8 +983,10 @@ async def handle_chat(db, user, message, term_id, request_id, *, request_key=Non
         return {'mode': 'clarify', 'language': language,
                 'answer': 'Choose one research direction to see its study path.' if english
                 else '請選擇一個研究方向，我會依方向提供修課路徑。',
-                'track_choices': [{'track_code': code, 'title': TRACKS[code].title} for code in tracks],
-                'sources': [source(term_id)], 'request_id': request_id, 'as_of': datetime.now(timezone.utc)}
+                'track_choices': [{'track_code': code, 'title': i18n.track_title(code, TRACKS[code].title, language)}
+                                  for code in tracks],
+                'sources': [source(term_id, title=i18n.pick(language, '課程查詢', 'Course search'))],
+                'request_id': request_id, 'as_of': datetime.now(timezone.utc)}
     track = tracks[0] if tracks else None
     if track and plan is None and (roadmap.is_quick_plan_request(message)
                                    or settings.chat_stub or not settings.llama_base_url):
@@ -956,7 +997,8 @@ async def handle_chat(db, user, message, term_id, request_id, *, request_key=Non
         plan = Plan(mode='clarify', tool='clarify')
     if plan is None and not settings.chat_stub and not settings.llama_base_url:
         log.warning(json.dumps({'request_id': request_id, 'mode': 'unavailable', 'reason_code': 'LLAMA_NOT_CONFIGURED'}))
-        raise (english_agent.unavailable if english else unavailable)(term_id, 'LLAMA_NOT_CONFIGURED')
+        raise (registration_agent.unavailable(term_id, 'LLAMA_NOT_CONFIGURED', 'en') if english
+               else unavailable(term_id, 'LLAMA_NOT_CONFIGURED'))
     begin = time.monotonic()
     state: State = {'db': db, 'user': user, 'message': message, 'term_id': term_id, 'request_id': request_id,
                     'track_code': track, 'language': language}
@@ -978,4 +1020,5 @@ async def handle_chat(db, user, message, term_id, request_id, *, request_key=Non
         reason_code = failure_reason(error)
         log.warning(json.dumps({'request_id': request_id, 'graph': GRAPH_NAME, 'mode': 'unavailable',
                                 'reason_code': reason_code, 'error_class': type(error).__name__}))
-        raise (english_agent.unavailable if english else unavailable)(term_id, reason_code) from None
+        raise (registration_agent.unavailable(term_id, reason_code, 'en') if english
+               else unavailable(term_id, reason_code)) from None

@@ -1,9 +1,10 @@
 // 【檔案用途】選課助理的對話狀態：同一帳號與學期的訊息、送出、失敗重送與取消。
-// 【對應老師需求】T-01 英文對話加退選（文字與語音都經由 /chat、/chat/voice）
+// 【對應老師需求】T-01 自然語言加退選（中文或英文；文字與語音都經由 /chat、/chat/voice）
 // 【呼叫者】pages/chat/ChatPage.tsx
 import { useLayoutEffect, useRef, useState } from "react";
 import { api, ApiError, newRequestKey, type ChatResponse } from "../../api";
 import { message } from "../../shared";
+import { CLIENT_ERRORS, hasChinese, languageOf } from "./chatText";
 
 // 一次送出的內容（文字或語音），失敗可用同一個 Idempotency-Key 重送。
 type ChatAttempt =
@@ -11,12 +12,21 @@ type ChatAttempt =
   | { kind: "voice"; audio: Blob; trackCode?: string; key: string };
 
 // 對話畫面上的一則訊息（學生提問或助理回覆）。
+// language 決定這則訊息的標籤用中文或英文；語音提問在回覆送達後才知道語言。
 export type ChatMessage = Partial<ChatResponse> & {
   role: "user" | "assistant";
   answer: string;
   prompt?: string;
   retry?: ChatAttempt;
+  voice?: boolean;
+  key?: string;
 };
+
+// 請求失敗時的語言：伺服器有回報就用它，否則依學生送出的文字（或語音辨識文字）判斷。
+function attemptLanguage(attempt: ChatAttempt, details?: Record<string, any>) {
+  const text = attempt.kind === "text" ? attempt.text : details?.transcript;
+  return details?.language ?? (text ? languageOf(text) : undefined);
+}
 
 // ★ 選課助理的對話狀態：訊息、送出中、重送與取消；換帳號或學期時 ChatPage 重新掛載，對話清空。
 export function useConversation({
@@ -57,7 +67,9 @@ export function useConversation({
     }
     setMessages((current) => [
       ...current.map((item) => item.retry?.key === attempt.key ? { ...item, retry: undefined } : item),
-      { role: "user", answer: attempt.kind === "text" ? attempt.text : "語音提問" },
+      attempt.kind === "text"
+        ? { role: "user", answer: attempt.text, language: languageOf(attempt.text) }
+        : { role: "user", answer: "", voice: true, key: attempt.key },
     ]);
     setBusy(true);
     try {
@@ -77,7 +89,7 @@ export function useConversation({
       });
       if (control.signal.aborted) return;
       if (attempt.kind === "text") keys.current.delete(attempt.signature);
-      setMessages((current) => [...current, {
+      setMessages((current) => [...labelVoice(current, attempt, result.language), {
         role: "assistant",
         ...result,
         prompt: attempt.kind === "text" ? attempt.text : result.transcript,
@@ -88,16 +100,22 @@ export function useConversation({
       const details = error instanceof ApiError ? error.details : undefined;
       const retry = error instanceof ApiError && (error.status === 0 || error.status === 408 || error.status >= 500);
       if (attempt.kind === "text" && !retry) keys.current.delete(attempt.signature);
-      setMessages((current) => [...current, {
+      const language = attemptLanguage(attempt, details);
+      const code = error instanceof ApiError && error.status === 413 && attempt.kind === "voice"
+        && error.code !== "VOICE_TOO_LONG" ? "VOICE_TOO_LARGE" : error instanceof ApiError ? error.code : "";
+      const text = message(error);
+      setMessages((current) => [...labelVoice(current, attempt, language), {
         role: "assistant",
-        answer: error instanceof ApiError && error.status === 413 && attempt.kind === "voice"
-          ? (error.code === "VOICE_TOO_LONG" ? error.message : "每段音訊最多 5 MiB，請縮短後重試。")
-          : message(error),
+        // 前端產生的錯誤（連線中斷等）依提問語言顯示；伺服器的錯誤訊息通常已是提問的語言，
+        // 英文提問若仍收到中文說明（例如錄音錯誤），改用英文對照或通用的英文說明。
+        answer: language === "en" && (!(error instanceof ApiError && error.details) || hasChinese(text))
+          ? CLIENT_ERRORS[code] ?? (hasChinese(text) ? CLIENT_ERRORS.REQUEST_FAILED : text)
+          : code === "VOICE_TOO_LARGE" ? "每段音訊最多 5 MiB，請縮短後重試。" : text,
         mode: retry ? "unavailable" : "error",
         sources: details?.sources,
         registration: details?.registration,
         transcript: details?.transcript,
-        language: details?.language,
+        language,
         agent: details?.agent,
         retry: retry ? attempt : undefined,
       }]);
@@ -105,6 +123,12 @@ export function useConversation({
       if (request.current === control) request.current = null;
       if (!control.signal.aborted) setBusy(false);
     }
+  }
+
+  // 語音提問送出時還不知道語言，回覆送達後標上語言（標籤顯示「語音提問」或 "Voice question"）。
+  function labelVoice(current: ChatMessage[], attempt: ChatAttempt, language?: "en" | "zh") {
+    if (attempt.kind !== "voice" || !language) return current;
+    return current.map((item) => item.voice && item.key === attempt.key ? { ...item, language } : item);
   }
 
   // 送出文字：相同內容沿用上次的請求編號，避免重送時重複加選。

@@ -21,7 +21,7 @@ import json
 import sys
 import time
 
-from ..agent import english_agent
+from ..agent import registration_agent
 from ..llm import llama
 from ..core.config import settings
 
@@ -52,16 +52,16 @@ HINTS = {
 }
 
 
-# 用英文 Agent 的提示詞實際送出測試句，記錄模型回應與耗時。
+# 用選課 Agent 的英文提示詞實際送出測試句，記錄模型回應與耗時。
 async def probe(messages):
     results = []
     for message in messages:
         begin = time.monotonic()
         evidence = {}
         try:
-            raw = await llama.chat_json(english_agent.SYSTEM_PROMPT, message, english_agent.INTENT_SCHEMA,
+            raw = await llama.chat_json(registration_agent.SYSTEM_PROMPT, message, registration_agent.INTENT_SCHEMA,
                                         meta=evidence)
-            intent = english_agent.Intent.model_validate(raw)
+            intent = registration_agent.Intent.model_validate(raw)
             outcome = {'intent': intent.intent, 'course': intent.course, 'section': intent.section,
                        'negated': intent.negated, 'other_person': intent.other_person,
                        'explicit_request': intent.explicit_request, 'server': evidence}

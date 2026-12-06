@@ -177,11 +177,145 @@ test("英文語音用英文朗讀，對話跨頁保留並在切換學期時清�
   await page.getByRole("button", { name: "送出音檔" }).click();
   const expectedReply = page.getByText("You selected CS101 程式設計.");
   await expect(expectedReply).toBeVisible();
-  await page.getByRole("button", { name: "朗讀回覆" }).click();
+  await expect(page.locator(".message.user").last()).toContainText("You");
+  await expect(page.locator(".message.user").last()).toContainText("Voice question");
+  await page.getByRole("button", { name: "Read aloud" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-spoken-language", "en-US");
   await page.getByRole("button", { name: "我的課表" }).click();
   await page.getByRole("button", { name: "選課助理" }).click();
   await expect(expectedReply).toBeVisible();
   await page.getByLabel("選擇學期").selectOption("term-two");
   await expect(expectedReply).toHaveCount(0);
+});
+
+test("英文回覆的標籤、班別、推薦卡片與錯誤都用英文，中文回覆維持中文", async ({ page }) => {
+  const meetings = [{ id: "m1", weekday: 1, start_time: "09:00:00", end_time: "12:00:00", room: "NTNU-DEMO-02" }];
+  const registration = { phase: "INITIAL", periods, as_of: now };
+  const choice = {
+    section_id: "section-one", code: "NTNU-CS-002", title: "Advanced Computer Architecture", section_no: "A",
+    school_code: "NTNU", school_name: "National Taiwan Normal University",
+    department_name: "Department of Computer Science and Information Engineering (Master's Program)",
+    credits: 3, instructor_name: "National Taiwan Normal University - demo instructor", meetings,
+    remaining: 20, is_selectable: true,
+  };
+  const candidate = {
+    section_id: "section-one", course_code: "NTU-CS-001", course_title: "Natural Language Processing", section_no: "A",
+    school_code: "NTU", school_name: "National Taiwan University",
+    department_name: "Graduate Institute of Computer Science and Information Engineering", source_url: null,
+    catalog_origin: "UNIVERSITY_REFERENCE", credits: "3.0", meetings, remaining: 20, score: 9,
+    match_reason: "Topic tags: Large Language Models.", selected: true, reason_code: null,
+    prerequisites: [{ id: "c1", code: "CS101", title: "Programming" }], is_selectable: true,
+    eligibility: { eligible: true, reason_code: null },
+  };
+  const recommendation = {
+    topic: "Large Language Models", candidates: [candidate], learning_extensions: [], target_count: 1,
+    baseline: { enrolled: [], pending: [], considered_credits: "0.0", credit_limit: "18.0" },
+    registration,
+    plan: {
+      plan_id: "plan-one", term_id: "term-one", phase: "INITIAL", as_of: now,
+      // Like a real draft (at most 15 minutes); browser timers cannot wait longer than about 24 days.
+      expires_at: new Date(Date.now() + 10 * 60_000).toISOString(), section_ids: ["section-one"], projected_credits: "3.0",
+    },
+    plan_unavailable_reason: null,
+    roadmap: {
+      track_code: "llm", title: "Large Language Models", next_section_ids: ["section-one"],
+      stages: [{
+        stage: "RESEARCH", goals: ["Fix the test conditions, reproduce a baseline and compare the results."], courses: [],
+        milestone: { project: "Compare retrieval strategies.", deliverable: "The question set.", metrics: ["Latency"] },
+      }],
+    },
+  };
+  await mockApi(page, "STUDENT", async (route, path) => {
+    // The confirm API and the voice API answer in Chinese; English replies must not show it.
+    if (path === "/me/terms/term-one/selection-plans/plan-one/confirm") {
+      await route.fulfill({ status: 409, json: {
+        code: "PLAN_EXPIRED", message: "試排已過期或選課階段已切換，請重新試排。", details: null,
+      } });
+      return true;
+    }
+    if (path === "/chat/voice") {
+      await route.fulfill({ status: 422, json: {
+        code: "VOICE_UNCLEAR", message: "沒有聽清楚。請重新錄音或改用文字輸入。",
+        details: { transcript: "Please enroll me", transcript_status: "UNCLEAR" },
+      } });
+      return true;
+    }
+    if (path !== "/chat") return false;
+    const message = route.request().postDataJSON().message as string;
+    if (message.startsWith("Please enroll me in NTUST-CS-003")) {
+      await route.fulfill({ status: 409, json: {
+        code: "TIME_CONFLICT",
+        message: "This section overlaps with a class in your timetable or another pending registration. "
+          + "Conflicts with: NTNU-EE-005 RF and Microwave Integrated Circuits, section A.",
+        details: { language: "en", sources: [] },
+      } });
+    } else if (message.startsWith("我要加選")) {
+      await route.fulfill({ status: 409, json: {
+        code: "TIME_CONFLICT", message: "衝堂的班別：NTNU-EE-005 射頻與微波積體電路 A 班",
+        details: { language: "zh", sources: [] },
+      } });
+    } else if (message.startsWith("Recommend")) {
+      await route.fulfill({ json: {
+        mode: "recommendation", language: "en", answer: "Found 1 related section.", sources: [], as_of: now,
+        request_id: "r3", recommendation,
+      } });
+    } else {
+      await route.fulfill({ json: {
+        mode: "clarify", language: "en", answer: "Please choose the section.", sources: [], as_of: now,
+        request_id: "r2", choices: [choice], choice_action: "add", registration,
+        agent: { graph: "registration_agent", model: "llama3.2:3b", intent: "add_course", tools: ["parse_intent"],
+          llm: { server_model: "llama3.2:3b", prompt_tokens: 10, output_tokens: 5, total_ms: 99 } },
+      } });
+    }
+    return true;
+  });
+  const cjk = /[\u4e00-\u9fff]/;
+  await page.goto("/chat");
+  const ask = async (text: string) => {
+    await page.getByLabel("輸入選課問題").fill(text);
+    await page.getByRole("button", { name: "送出", exact: true }).click();
+    await expect(page.locator(".message[role=status]")).toHaveCount(0);
+    return page.locator(".message.assistant").last();
+  };
+
+  // The bug report: an English request answered "操作未完成" with a "朗讀回覆" button.
+  let reply = await ask("Please enroll me in NTUST-CS-003, section A.");
+  await expect(reply).toContainText("Not completed");
+  await expect(reply.getByRole("button", { name: "Read aloud" })).toBeVisible();
+  expect(await reply.innerText()).not.toMatch(cjk);
+  await expect(page.locator(".message.user").last()).toContainText("You");
+
+  reply = await ask("Please enroll me in Advanced Computer Architecture.");
+  await expect(reply).toContainText("section A");
+  await expect(reply).toContainText("20 seats left");
+  await expect(reply).toContainText("Mon 09:00–12:00");
+  await expect(reply).toContainText("Initial registration open");
+  await expect(reply).toContainText("server reported 10+5 tokens");
+  await expect(reply.getByRole("list", { name: "Sections to choose" })).toBeVisible();
+  await expect(reply.getByRole("button", { name: "Register for this section" })).toBeVisible();
+  expect(await reply.innerText()).not.toMatch(cjk);
+
+  reply = await ask("Recommend courses for large language models.");
+  await expect(reply).toContainText("Large Language Models study path");
+  await expect(reply).toContainText("Trial schedule");
+  await expect(reply).toContainText("Courses related to Large Language Models");
+  await expect(reply.getByRole("button", { name: "Confirm initial registration" })).toBeVisible();
+  expect(await reply.innerText()).not.toMatch(cjk);
+  // Review: an expired trial schedule showed the server's Chinese message on the English card.
+  await reply.getByRole("button", { name: "Confirm initial registration" }).click();
+  await expect(reply).toContainText("This draft has expired or the registration phase changed; refresh the plan.");
+  expect(await reply.innerText()).not.toMatch(cjk);
+
+  reply = await ask("我要加選 NTUST-CS-003 A 班");
+  await expect(reply).toContainText("操作未完成");
+  await expect(reply.getByRole("button", { name: "朗讀回覆" })).toBeVisible();
+  await expect(page.locator(".message.user").last()).toContainText("你");
+
+  // Review: an unclear English recording showed a Chinese error under English labels.
+  await page.getByLabel("音檔").setInputFiles({ name: "request.wav", mimeType: "audio/wav", buffer: Buffer.from("audio") });
+  await page.getByRole("button", { name: "送出音檔" }).click();
+  await expect(page.locator(".message[role=status]")).toHaveCount(0);
+  reply = page.locator(".message.assistant").last();
+  await expect(reply).toContainText("I could not hear that clearly. Please record again or type your question.");
+  expect(await reply.innerText()).not.toMatch(cjk);
 });

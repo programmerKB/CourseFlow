@@ -24,7 +24,7 @@ import pytest
 from sqlalchemy import func, select, text
 from sqlalchemy.exc import IntegrityError
 
-from app.agent import english_agent
+from app.agent import registration_agent
 from app.services import gmail
 from app.llm import llama
 from app import worker
@@ -135,7 +135,7 @@ def test_database_rejects_personal_limits_above_18_and_lower_limits_still_apply(
 # ---- AT-37 / AT-38: English add and drop through LangGraph ----------------------------------
 def test_at37_english_add_and_drop_with_two_phrasings_each(client, caplog):
     signin(client)
-    caplog.set_level('INFO', logger='courses.agent.english')
+    caplog.set_level('INFO', logger='courses.agent.registration')
     for add_text, drop_text in [('Please enroll me in CS101, section A.', 'Please drop CS101, section A.'),
                                 ("I'd like to add CS101 A.", 'Remove CS101 A from my schedule.')]:
         added = chat(client, add_text)
@@ -143,7 +143,7 @@ def test_at37_english_add_and_drop_with_two_phrasings_each(client, caplog):
         body = added.json()
         assert body['mode'] == 'add_course' and body['action']['status'] == 'ENROLLED'
         assert body['action']['section_id'] == sec('CS101') and body['action']['notification_id']
-        assert body['agent']['graph'] == 'english_registration'
+        assert body['agent']['graph'] == 'registration_agent'
         assert body['agent']['tools'] == ['stub.parse_intent', 'resolve_section', 'add_course']  # no LLM in stub mode
         assert body['agent']['llm']['stub'] is True
         assert 'Gmail' in body['answer']
@@ -155,14 +155,14 @@ def test_at37_english_add_and_drop_with_two_phrasings_each(client, caplog):
         assert dropped.json()['agent']['tools'][-1] == 'drop_course'
         assert active_sections('student01') == set()
     # The request log names the graph, model and tools without the message text.
-    raw = [r.getMessage() for r in caplog.records if r.name == 'courses.agent.english']
+    raw = [r.getMessage() for r in caplog.records if r.name == 'courses.agent.registration']
     records = [json.loads(line) for line in raw]
     assert [r['tools'][-1] for r in records] == ['add_course', 'drop_course'] * 2
-    assert all(r['model'] and r['graph'] == 'english_registration' for r in records)
+    assert all(r['model'] and r['graph'] == 'registration_agent' for r in records)
     assert not any('CS101' in line for line in raw)  # message text is never logged
     with SessionLocal() as db:
         events = list(db.scalars(select(AuditEvent).where(AuditEvent.action.in_(('ENROLLED', 'DROPPED')))))
-        assert len(events) == 4 and all(e.payload['agent'] == 'english_registration'
+        assert len(events) == 4 and all(e.payload['agent'] == 'registration_agent'
                                         and e.payload['channel'] == 'CHAT_TEXT' for e in events)
     assert len(confirmations('student01')) == 2  # one per successful add, none for drops
 
@@ -177,7 +177,7 @@ def test_at38_questions_negations_others_and_ambiguity_never_write(client):
     for message in ('Enroll student02 in CS101 A.', 'Add CS201 for my friend.', "Show me Alice's timetable."):
         assert 'only act on your own' in chat(client, message).json()['answer']
     assert chat(client, 'If CS101 A has seats, add it.').json()['mode'] == 'clarify'
-    assert english_agent.analyze('Please enroll me in CS101 A if possible.').conditional is False
+    assert registration_agent.analyze('Please enroll me in CS101 A if possible.').conditional is False
     assert chat(client, 'Add CS101 A and CS201 A.').json()['answer'].startswith('I can add or drop one course')
     assert chat(client, 'Drop the course.').json()['answer'] == 'Your timetable has no enrolled courses to drop.'
     assert chat(client, 'Please enroll me in CS101 A.', term=None).json()['answer'] == 'Please choose a term first.'
@@ -285,7 +285,7 @@ def model_reply(intent, course=None, section=None, explicit=False, **extra):
             'negated': False, 'other_person': False, 'explicit_request': explicit, **extra}
 
 
-def test_english_agent_calls_llama_over_http_and_follows_its_output(client, monkeypatch):
+def test_registration_agent_calls_llama_over_http_and_follows_its_output(client, monkeypatch):
     fake = FakeOllama()
     try:
         monkeypatch.setattr(settings, 'chat_stub', False)
@@ -298,8 +298,8 @@ def test_english_agent_calls_llama_over_http_and_follows_its_output(client, monk
         added = chat(client, 'yo can u sign me up for CS101 section A pls')
         assert added.status_code == 200, added.text
         sent = fake.requests[-1]
-        assert sent['model'] == 'llama3.2:3b' and sent['format'] == english_agent.INTENT_SCHEMA
-        assert sent['messages'][0]['content'] == english_agent.SYSTEM_PROMPT
+        assert sent['model'] == 'llama3.2:3b' and sent['format'] == registration_agent.INTENT_SCHEMA
+        assert sent['messages'][0]['content'] == registration_agent.SYSTEM_PROMPT
         assert sent['messages'][1] == {'role': 'user', 'content': 'yo can u sign me up for CS101 section A pls'}
         llm = added.json()['agent']['llm']
         assert added.json()['agent']['model'] == 'llama3.2:3b' and 'stub' not in llm
@@ -366,7 +366,7 @@ def test_english_add_during_initial_registers_and_drop_cancels_it(client):
     with SessionLocal() as db:
         audit = db.scalars(select(AuditEvent).where(AuditEvent.term_id == INITIAL,
                                                     AuditEvent.action == 'APPLICATION_SUBMITTED')).one()
-        assert audit.payload['channel'] == 'CHAT_TEXT' and audit.payload['agent'] == 'english_registration'
+        assert audit.payload['channel'] == 'CHAT_TEXT' and audit.payload['agent'] == 'registration_agent'
     question = chat(client, 'Can I drop CS101 A?', term=INITIAL).json()
     assert question['mode'] == 'student_query' and 'pending initial registrations' in question['answer']
     assert client.get(f'{base}/applications').json()['items'][0]['status'] == 'PENDING'
@@ -380,7 +380,7 @@ def test_english_add_during_initial_registers_and_drop_cancels_it(client):
     with SessionLocal() as db:
         audit = db.scalars(select(AuditEvent).where(AuditEvent.term_id == INITIAL,
                                                     AuditEvent.action == 'APPLICATION_CANCELLED')).one()
-        assert audit.payload['channel'] == 'CHAT_TEXT' and audit.payload['agent'] == 'english_registration'
+        assert audit.payload['channel'] == 'CHAT_TEXT' and audit.payload['agent'] == 'registration_agent'
     # Two pending sections that both match: the student chooses, and only their own rows are offered.
     for code in ('CS101', 'EE101'):
         assert client.put(f'{base}/applications/{sec(code, slug="initial")}').json()['status'] == 'PENDING'
@@ -438,7 +438,7 @@ async def test_llama_client_sends_schema_and_maps_errors(monkeypatch, style):
         assert request.url.path == '/v1/chat/completions' and body['temperature'] == 0
         return httpx.Response(200, json={'choices': [{'message': {'content': content}}]})
 
-    value = await llama.chat_json('system', 'Please add CS101 A', english_agent.INTENT_SCHEMA,
+    value = await llama.chat_json('system', 'Please add CS101 A', registration_agent.INTENT_SCHEMA,
                                   transport=httpx.MockTransport(handler))
     assert value['course'] == 'CS101' and json.loads(seen[0].content)['model'] == 'llama3.2:3b'
     for response, code in [(httpx.Response(404), 'LLAMA_MODEL_UNAVAILABLE'), (httpx.Response(503), 'LLAMA_UNAVAILABLE'),
@@ -487,7 +487,7 @@ async def test_remote_ollama_diagnostics_fallback_and_unreachable(monkeypatch):
             raise error
         assert (await llama.server_status(transport=httpx.MockTransport(fail)))['reason_code'] == code
         with pytest.raises(llama.LlamaError) as raised:
-            await llama.chat_json('s', 'm', english_agent.INTENT_SCHEMA, transport=httpx.MockTransport(fail))
+            await llama.chat_json('s', 'm', registration_agent.INTENT_SCHEMA, transport=httpx.MockTransport(fail))
         assert raised.value.reason_code == 'LLAMA_UNREACHABLE'
     monkeypatch.setattr(settings, 'llama_base_url', '')
     assert (await llama.server_status())['reason_code'] == 'LLAMA_NOT_CONFIGURED'
@@ -502,8 +502,8 @@ async def test_remote_ollama_diagnostics_fallback_and_unreachable(monkeypatch):
             return httpx.Response(400, json={'error': 'invalid format'})
         return httpx.Response(200, json={'message': {'content': '{"intent": "greeting"}'}})
 
-    value = await llama.chat_json('s', 'hi', english_agent.INTENT_SCHEMA, transport=httpx.MockTransport(old_ollama))
-    assert value == {'intent': 'greeting'} and formats == [english_agent.INTENT_SCHEMA, 'json']
+    value = await llama.chat_json('s', 'hi', registration_agent.INTENT_SCHEMA, transport=httpx.MockTransport(old_ollama))
+    assert value == {'intent': 'greeting'} and formats == [registration_agent.INTENT_SCHEMA, 'json']
 
 
 # ---- AT-40 / AT-41: confirmation events and Gmail API delivery ------------------------------

@@ -155,3 +155,136 @@ TRACKS = {
         '可重跑的模型、負載情境與波形。', ('穩態誤差', '暫態響應', '損耗'),
     ),
 }
+
+
+# ---- English text for English replies --------------------------------------------------------------
+# 英文回覆用的研究路徑文字，與上面 TRACKS、REFERENCES 的中文內容一一對應（方向名稱在 agent/i18n.py 的 TRACKS_EN）。
+@dataclass(frozen=True)
+class EnglishTrack:
+    foundation_goals: tuple[str, ...]
+    project: str
+    deliverable: str
+    metrics: tuple[str, ...]
+
+
+ENGLISH_REFERENCES = {
+    'rtos': 'Embedded Real-Time Operating Systems',
+    'fpga': 'FPGA System Design Practice',
+    'microwave': 'Microwave Engineering',
+    'ic_engineering': 'Integrated Circuit Engineering',
+    'thin_film': 'Special Topics in Thin-Film Engineering',
+    'integrated_optics': 'Integrated Optics',
+    'optoelectronics': 'Optoelectronic Semiconductor Technology',
+    'lasers': 'Principles of Semiconductor Lasers',
+    'robotics': 'Advanced Robot Sensing and Control',
+}
+
+# 進階與研究專題兩個階段的共同目標。
+STAGE_GOALS = {
+    'zh': {'SPECIALIZATION': '選擇與研究問題直接相關的進階課，做出可運作的原型。',
+           'RESEARCH': '固定測試條件，重現基準並比較結果。'},
+    'en': {'SPECIALIZATION': 'Choose advanced courses tied directly to your research question and build a working prototype.',
+           'RESEARCH': 'Fix the test conditions, reproduce a baseline and compare the results.'},
+}
+
+ENGLISH_TRACKS = {
+    'embedded_systems': EnglishTrack(
+        ('Master C/C++, digital logic and computer architecture',
+         'Understand operating systems, interrupts and peripheral interfaces'),
+        'Implement sensor sampling, real-time scheduling and data transfer on a development board.',
+        'Firmware, wiring notes and measurement scripts.', ('Event latency', 'Sampling jitter', 'Memory usage'),
+    ),
+    'memory_systems': EnglishTrack(
+        ('Understand computer architecture, digital logic and operating systems',
+         'Build repeatable memory-access experiments in C/C++'),
+        'Compare cache replacement, memory management or NVM controller policies.',
+        'Simulator settings, workloads and result tables.',
+        ('Cache hit rate', 'Average access latency', 'Throughput', 'Write count'),
+    ),
+    'edge_ai': EnglishTrack(
+        ('Master machine learning, deep learning and model evaluation',
+         'Strengthen embedded systems and signal processing basics'),
+        'Compare the original and quantized versions of one model on a Jetson board or an MCU.',
+        'The model, deployment steps and measurement results.', ('Accuracy', 'Inference latency', 'Memory', 'Energy use'),
+    ),
+    'llm': EnglishTrack(
+        ('Master Python, linear algebra, probability and statistics',
+         'Practice machine learning, deep learning and model evaluation'),
+        'Use a fixed question set to compare direct answers, retrieval-augmented generation or retrieval strategies.',
+        'The question set, experiment code and output logs.',
+        ('Answer accuracy', 'Agreement between citations and evidence', 'Latency', 'Token usage'),
+    ),
+    'ai_agent': EnglishTrack(
+        ('Practice Python, API design, databases and software testing',
+         'Understand how language models call tools and manage state'),
+        'Use CourseFlow to evaluate tool selection, queries and user confirmation steps.',
+        'A test set, run logs and repeatable experiment scripts.',
+        ('Correct tool choice rate', 'End-to-end success rate', 'Retry consistency', 'Operation error rate'),
+    ),
+    'ml_vision': EnglishTrack(
+        ('Master linear algebra, probability, statistics and Python',
+         'Understand image processing, data splits and model validation'),
+        'Train a defect-detection or image-recognition model and analyze how lighting and scene changes affect it.',
+        'Fixed data splits, a baseline model and evaluation code.', ('F1 or mAP', 'Inference time', 'Error rate per scene'),
+    ),
+    'data_systems': EnglishTrack(
+        ('Understand data structures, operating systems and networks', 'Practice the relational model and SQL'),
+        'Use CourseFlow to compare database indexes and transaction retries under concurrent workloads.',
+        'Benchmark workloads, SQL execution plans and data-consistency checks.',
+        ('p95 query latency', 'Throughput', 'Consistency errors'),
+    ),
+    'digital_ic': EnglishTrack(
+        ('Strengthen digital logic, computer architecture and electronics', 'Practice Verilog or SystemVerilog simulation'),
+        'Implement a small compute module in RTL and compare implementation strategies.',
+        'RTL, a testbench, and synthesis and timing reports.', ('Resource usage', 'Achievable clock rate', 'Estimated power'),
+    ),
+    'analog_ic': EnglishTrack(
+        ('Understand circuits, electronics and MOS devices', 'Practice small-signal models, feedback and noise analysis'),
+        'Simulate an amplifier, data converter or power circuit and measure it under process variation.',
+        'Schematics, simulation settings and variation analysis.', ('Gain', 'Bandwidth', 'Noise', 'Power or conversion error'),
+    ),
+    'semiconductor_process': EnglishTrack(
+        ('Strengthen general physics, solid-state physics and semiconductor physics',
+         'Understand how fabrication processes shape device behavior'),
+        'Use public data or TCAD to compare how device dimensions and process variation affect electrical behavior.',
+        'Simulation settings, parameter sweeps and a reproducible comparison report.',
+        ('Threshold voltage', 'Leakage', 'Current characteristics'),
+    ),
+    'photonics': EnglishTrack(
+        ('Review electromagnetics, wave optics and semiconductor physics', 'Practice numerical methods for optics'),
+        'Use numerical simulation to compare two waveguide or coupler geometries.',
+        'Field distributions, model settings and parameter sweeps.',
+        ('Insertion loss', 'Coupling efficiency', 'Operating bandwidth'),
+    ),
+    'communications': EnglishTrack(
+        ('Master signals and systems, linear algebra and communication principles',
+         'Understand probability and random processes'),
+        'Compare modulation, channel estimation or equalization strategies on a simulated link.',
+        'Channel settings, simulation code and BER-versus-SNR curves.', ('Bit error rate', 'Spectral efficiency'),
+    ),
+    'rf_microwave': EnglishTrack(
+        ('Master circuits, electromagnetics and transmission lines', 'Practice Smith charts and S-parameters'),
+        'Simulate an impedance-matching network, a low-noise amplifier or a filter.',
+        'The simulated circuit, frequency response and a design report.',
+        ('Reflection coefficient', 'Gain', 'Bandwidth', 'Noise figure'),
+    ),
+    'signal_sensing': EnglishTrack(
+        ('Practice sampling, Fourier analysis and linear algebra',
+         'Understand signals and systems, probability and statistics'),
+        'Use vibration or ultrasound data to compare filtering, spectral features and anomaly detection.',
+        'Analysis code, test data and a fixed measurement procedure.',
+        ('Signal-to-noise ratio', 'Detection recall', 'Computation cost'),
+    ),
+    'control_robotics': EnglishTrack(
+        ('Strengthen linear algebra, differential equations and signal basics',
+         'Practice feedback control and stability analysis'),
+        'Compare PID and state feedback in simulation or on a low-power test platform.',
+        'Models and a comparison report on the same target trajectory.',
+        ('Tracking error', 'Settling time', 'Disturbance rejection'),
+    ),
+    'power_electronics': EnglishTrack(
+        ('Review circuits, electronics and feedback control', 'Understand power circuits and load models'),
+        'Use simulation to compare converter control strategies or power-system stability.',
+        'Repeatable models, load scenarios and waveforms.', ('Steady-state error', 'Transient response', 'Losses'),
+    ),
+}

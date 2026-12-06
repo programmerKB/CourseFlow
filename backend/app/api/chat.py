@@ -129,12 +129,12 @@ async def chat_voice(request: Request, request_key: RequestKey, user=Depends(stu
             raise voice.unavailable() from None
         # Speech was recognised; the assistant (usually the local model's first load) ran out of time.
         from ..agent.chat import UNAVAILABLE_MESSAGES
-        from ..agent.english_agent import is_english
+        from ..agent.i18n import is_english
         message = ('The assistant timed out. Your transcript was kept so you can retry.'
                    if is_english(transcript) else UNAVAILABLE_MESSAGES['LLAMA_TIMEOUT'] + '辨識文字已保留，可稍後重送。')
         raise DomainError(503, 'CHAT_UNAVAILABLE', message,
                           {'mode': 'unavailable', 'reason_code': 'LLAMA_TIMEOUT', 'transcript': transcript,
-                           'transcript_status': 'CLEAR'}) from None
+                           'transcript_status': 'CLEAR', 'language': 'en' if is_english(transcript) else 'zh'}) from None
     except DomainError as error:
         if not transcript:
             raise
