@@ -40,7 +40,7 @@
 | 評估層 | 對象 | 輸入 | 評分 |
 |---|---|---|---|
 | 模型・提示模式 | Llama 3.2 3B | 論文附錄 A 系統提示詞，加上題目的函式文件（JSON） | 以 Python `ast` 解析輸出，做 AST 子字串比對 |
-| 模型・結構化模式 | Llama 3.2 3B | Agent 實際的提示詞與 JSON schema：英文為 `english_agent.SYSTEM_PROMPT`，中文為查詢計畫提示詞 | 把結構化輸出轉成函式呼叫後做 AST 比對。schema 一次只能表達一個呼叫，Parallel 類不適用 |
+| 模型・結構化模式 | Llama 3.2 3B | Agent 實際的提示詞與 JSON schema：英文加退選為 `registration_agent.SYSTEM_PROMPT`，中文為查詢計畫提示詞 | 把結構化輸出轉成函式呼叫後做 AST 比對。schema 一次只能表達一個呼叫，Parallel 類不適用 |
 | Agent 端到端 | 完整系統 | 經 `/api/v1/chat` 送出。每題先把測試學生的課表重設為該題的初始課表 | 回應比對、狀態比對、結果集合比對 |
 
 Agent 層每題跑兩次：一次用**理想模型**（oracle，直接回傳正確的結構化輸出），一次用**真實模型**。理想模型的結果有兩個用途：
@@ -206,7 +206,7 @@ Agent 層每題跑兩次：一次用**理想模型**（oracle，直接回傳正�
 2. **平行請求只偵測課號。** 「一次一門」的規則以句中出現兩個課號，或 and/then 後接第二個動詞來判斷。
    - 用課號寫的 20 題平行加退選全部正確拒絕。
    - 用課名寫的 41 題（如「Enroll me in CS303 section A and Digital Logic Design section A」）連理想模型也會照樣執行其中一門。
-   - 建議：在 `english_agent.analyze` 中也以課名別名計算課程數。
+   - 建議：在 `registration_agent.analyze` 中也以課名別名計算課程數。
 3. **班別辨識太嚴。** 「Programming B」「Intro to Programming B」這種課名後直接接班別字母，以及錯字「sectoin B」，都辨識不到班別，改為列出班別請學生選。結果是安全的，但多了一步。真實模型還常把班別併入課名（「Database Systems A」），課名比對因此失敗。
 4. **中文查課有路由問題。** 「資料庫設計有哪些班」「資料庫設計在星期幾上課」因含研究方向關鍵字「資料庫」，被導向研究推薦而非查課（理想模型也失敗）。
 5. **中文是模型的弱項。**

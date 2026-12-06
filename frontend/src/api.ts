@@ -368,6 +368,8 @@ export async function api<T = unknown>(
 }
 // 星期的中文（索引 1–7）。
 export const DAYS = ["", "一", "二", "三", "四", "五", "六", "日"];
+// 星期的英文縮寫（索引 1–7），英文助理回覆使用。
+export const ENGLISH_DAYS = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 // 選課階段代碼 → 中文顯示文字。
 export const PHASES: Record<string, string> = {
   UPCOMING: "初選未開放",

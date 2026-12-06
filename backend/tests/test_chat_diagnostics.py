@@ -249,8 +249,10 @@ def test_wrongly_typed_model_fields_are_ignored_not_fatal():
                              'sort': 7, 'keyword': 42, 'topic': ['x'], 'has_seats': 'yes',
                              'available_times': [{'weekday': [2], 'start_time': 9, 'end_time': None}, 'Tuesday']},
                             '推薦兩門週二的課')
-    assert (plan.weekday, plan.target_count, plan.track_code, plan.sort) == (2, 3, None, 'code')
-    assert (plan.keyword, plan.topic, plan.has_seats, plan.available_times) == (None, None, False, [])
+    # The malformed model fields are ignored; the count and the day come from the student's own words.
+    assert (plan.weekday, plan.target_count, plan.track_code, plan.sort) == (2, 2, None, 'code')
+    assert (plan.keyword, plan.topic, plan.has_seats) == (None, None, False)
+    assert [(t.weekday, str(t.start_time), str(t.end_time)) for t in plan.available_times] == [(2, '00:00:00', '23:59:00')]
     assert chat.ground_plan({'tool': 'courses', 'weekday': True}, '有什麼課').weekday is None
     with pytest.raises(chat.llama.LlamaError):
         chat.ground_plan({'tool': ['rules']}, '你好')

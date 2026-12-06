@@ -61,7 +61,8 @@ type Metrics = {
 // Agent 用途代碼 → 中文。
 const PURPOSE: Record<string, string> = {
   english_intent: "英文加退選",
-  course_plan: "中文查詢計畫",
+  chinese_intent: "中文加退選",
+  course_plan: "查詢計畫",
 };
 // 三張長條圖與說明。
 const CHARTS = [

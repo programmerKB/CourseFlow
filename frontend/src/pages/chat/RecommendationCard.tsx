@@ -1,11 +1,11 @@
 // 【檔案用途】助理的推薦卡片：候選班別、試排草案（勾選後一次確認送出）、研究路徑。
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+//   卡片文字跟著回覆語言（chatText.ts 的 CARD_TEXT），英文推薦整張卡片都是英文。
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   api,
   ApiError,
   DAYS,
-  PHASES,
-  STATUS,
+  ENGLISH_DAYS,
   dateTime,
   newRequestKey,
   short,
@@ -18,38 +18,32 @@ import {
   type Roadmap,
   type Section,
 } from "../../api";
+import { CARD_TEXT, CHAT_TEXT, hasChinese, type Language } from "./chatText";
 
-// 不能加入試排的原因代碼 → 中文說明。
-const REASONS: Record<string, string> = {
-  ALREADY_ENROLLED: "已選上同課程",
-  APPLICATION_EXISTS: "已有同課程的待分發登記",
-  CREDIT_LIMIT_EXCEEDED: "超過學分上限",
-  COURSE_COMPLETED: "已有通過紀錄",
-  NO_FEASIBLE_SECTIONS: "目前沒有符合試排條件的班別",
-  PREREQUISITE_MISSING: "尚未通過先修課程",
-  REGISTRATION_CLOSED: "目前不在可送出的選課時段",
-  REGISTRATION_PHASE_CHANGED: "選課階段已變更，請更新試排",
-  SECTION_FULL: "班別已額滿",
-  SECTION_UNAVAILABLE: "班別未開放選課",
-  TARGET_COUNT_REACHED: "已排滿目標門數",
-  TERM_INELIGIBLE: "本學期無修課資格",
-  TIME_CONFLICT: "與課表或試排班別衝堂",
-  TIME_PREFERENCE_MISMATCH: "上課時間不符指定時段",
-};
+// 卡片的語言（由 ChatPage 依回覆語言提供）。
+const CardLanguage = createContext<Language>("zh");
 
-// 原因代碼轉中文（沒有對應時顯示預設文字）。
-function reason(code: string | null | undefined) {
-  return (code && REASONS[code]) || "目前無法加入試排";
+// 目前語言的卡片文字。
+function useText() {
+  const language = useContext(CardLanguage);
+  return { language, t: CARD_TEXT[language], chat: CHAT_TEXT[language] };
+}
+
+// 原因代碼轉說明（沒有對應時顯示預設文字）。
+function useReason() {
+  const { t } = useText();
+  return (code: string | null | undefined) => (code && t.reasons[code]) || t.cannotAdd;
 }
 
 // 上課時間清單。
 function MeetingList({ meetings }: { meetings: Meeting[] }) {
+  const { language, chat } = useText();
   return (
     <ul className="recommend-meetings">
       {meetings.map((m, index) => (
         <li key={m.id ?? index}>
-          週{DAYS[m.weekday]} {short(m.start_time)}–{short(m.end_time)} ·{" "}
-          {m.room || "教室待公告"}
+          {language === "en" ? ENGLISH_DAYS[m.weekday] : `週${DAYS[m.weekday]}`} {short(m.start_time)}–{short(m.end_time)} ·{" "}
+          {m.room || chat.roomTba}
         </li>
       ))}
     </ul>
@@ -66,6 +60,7 @@ function BaselineList({
   sections: Section[];
   onOpenSection: (id: string) => void;
 }) {
+  const { t } = useText();
   return (
     <section>
       <h5>{title}</h5>
@@ -74,14 +69,14 @@ function BaselineList({
           {sections.map((section) => (
             <li key={section.id}>
               <button className="course-title" onClick={() => onOpenSection(section.id)}>
-                {section.code} {section.title} · {section.section_no} 班
+                {section.code} {section.title} · {t.section(section.section_no)}
               </button>
               <MeetingList meetings={section.meetings} />
             </li>
           ))}
         </ul>
       ) : (
-        <p>無</p>
+        <p>{t.none}</p>
       )}
     </section>
   );
@@ -106,6 +101,7 @@ function PlanReview({
   onConfirmed: () => void;
   onViewResult: (phase: Plan["phase"]) => void;
 }) {
+  const { language, t, chat } = useText();
   const [selected, setSelected] = useState(() => new Set(plan.section_ids));
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [error, setError] = useState<SubmissionError | null>(null);
@@ -173,10 +169,13 @@ function PlanReview({
       const unknown = error instanceof ApiError && (error.status === 0 || error.status === 408 || error.status >= 500);
       if (request && unknown) setAttempt(request);
       else setAttempt(null);
+      // 英文卡片的錯誤用英文說明（伺服器的確認 API 回中文訊息）：已知代碼查表，其他中文訊息改用通用說明。
+      const rule = language === "en" && error instanceof ApiError ? t.reasons[error.code] : undefined;
+      const text = error instanceof Error ? error.message : "";
       setError({
         message: unknown
-          ? "目前無法確認送出結果。請重試同一提交，以取回原結果。"
-          : error instanceof Error ? error.message : "操作未完成，請重試。",
+          ? t.unknownResult
+          : rule ? `${rule}.` : text && !(language === "en" && hasChinese(text)) ? text : t.failed,
         sectionId: error instanceof ApiError ? error.details?.section_id : undefined,
         sectionIds: request?.sectionIds ?? [],
       });
@@ -200,19 +199,17 @@ function PlanReview({
 
   return (
     <section className="recommend-plan">
-      <h4>課表試排</h4>
-      <p>
-        草案到期 {dateTime(plan.expires_at)}（臺北） · {PHASES[plan.phase]}
-      </p>
+      <h4>{t.planTitle}</h4>
+      <p>{t.expires(dateTime(plan.expires_at), chat.phases[plan.phase] ?? plan.phase)}</p>
       <div className="recommend-plan-grid">
         {baseline && (
-          <BaselineList title="正式課表" sections={baseline.enrolled} onOpenSection={onOpenSection} />
+          <BaselineList title={t.enrolled} sections={baseline.enrolled} onOpenSection={onOpenSection} />
         )}
         {initial && baseline && (
-          <BaselineList title="已有待分發登記" sections={baseline.pending} onOpenSection={onOpenSection} />
+          <BaselineList title={t.pending} sections={baseline.pending} onOpenSection={onOpenSection} />
         )}
         <fieldset disabled={submitting || !!attempt || !!result}>
-          <legend>建議新增課程</legend>
+          <legend>{t.suggested}</legend>
           <ul className="recommend-courses">
             {planned.map((course) => {
               const id = course.section_id;
@@ -222,11 +219,11 @@ function PlanReview({
                 <li key={id} className={error?.sectionId === id ? "plan-conflict" : undefined}>
                   <label>
                     <input type="checkbox" checked={selected.has(id)} onChange={() => toggle(id)} />
-                    {course.course_code} {course.course_title} · {course.section_no} 班
+                    {course.course_code} {course.course_title} · {t.section(course.section_no)}
                   </label>
                   <MeetingList meetings={course.meetings} />
-                  {outcome && <small>{STATUS[outcome.status]}</small>}
-                  {rejected && <small>{error?.sectionId === id ? "此班有變動 · 未提交" : "未提交"}</small>}
+                  {outcome && <small>{t.status[outcome.status] ?? outcome.status}</small>}
+                  {rejected && <small>{error?.sectionId === id ? t.changedNotSubmitted : t.notSubmitted}</small>}
                 </li>
               );
             })}
@@ -236,34 +233,34 @@ function PlanReview({
       <div className="recommend-confirm">
         {!result && (
           <div aria-live="polite">
-            <strong>預估 {projected} 學分</strong>
-            <small>已勾選 {selected.size} 門{baseline && ` · 上限 ${baseline.credit_limit} 學分`}</small>
+            <strong>{t.projected(projected)}</strong>
+            <small>{t.selectedCount(selected.size, baseline?.credit_limit)}</small>
           </div>
         )}
         {result ? (
           <>
             <p role="status">
-              {result.items.length} 門{initial ? "已登記，等待分發。" : "已加選，正式課表已更新。"}
-              {!initial && result.notification_id && "選課確認信已排入寄送。"}
+              {t.submitted(result.items.length, initial)}
+              {!initial && result.notification_id && t.emailQueued}
             </p>
             <button onClick={() => onViewResult(result.phase)}>
-              {initial ? "查看我的選課" : "查看我的課表"}
+              {initial ? t.viewApplications : t.viewTimetable}
             </button>
           </>
         ) : (
           <>
             {error && <p className="plan-error" role="alert">{error.message}</p>}
-            {!attempt && expired && <p role="status">草案已到期，請更新試排。</p>}
+            {!attempt && expired && <p role="status">{t.expired}</p>}
             {!attempt && !expired && !enrollmentOpen && (
-              <p role="status">選課階段已變更，請更新試排。</p>
+              <p role="status">{t.phaseChanged}</p>
             )}
-            {initial && <small>初選登記結果以分發為準。</small>}
+            {initial && <small>{t.initialNote}</small>}
             <button
               className="primary"
               disabled={submitting || (!attempt && (!selected.size || expired || !enrollmentOpen))}
               onClick={submit}
             >
-              {submitting ? "提交中…" : attempt ? "重試同一提交" : initial ? "確認初選登記" : "確認加選"}
+              {submitting ? t.submitting : attempt ? t.retrySubmit : initial ? t.confirmInitial : t.confirmAdd}
             </button>
           </>
         )}
@@ -274,53 +271,48 @@ function PlanReview({
 
 // 一張候選課程卡片（推薦原因、先修、是否納入試排）。
 function CourseCard({ course, onOpenSection }: { course: Candidate; onOpenSection: (id: string) => void }) {
+  const { t } = useText();
+  const reason = useReason();
   const prerequisites = course.prerequisites;
-  const placement = course.selected ? "已納入試排" : course.reason_code && reason(course.reason_code);
+  const placement = course.selected ? t.inPlan : course.reason_code && reason(course.reason_code);
   return (
     <li className="recommend-course-card">
       <button className="course-title" onClick={() => onOpenSection(course.section_id)}>
-        {course.course_code} {course.course_title} · {course.section_no} 班
+        {course.course_code} {course.course_title} · {t.section(course.section_no)}
       </button>
       <div className="recommend-card-status">
         <span>{course.school_name} {course.department_name}</span>
-        <span>{course.credits} 學分</span>
-        <span>{course.remaining ? `剩餘 ${course.remaining} 席` : "已額滿"}</span>
-        {!course.is_selectable && <span>未開放</span>}
+        <span>{t.credits(course.credits)}</span>
+        <span>{course.remaining ? t.seats(course.remaining) : t.full}</span>
+        {!course.is_selectable && <span>{t.notOpen}</span>}
       </div>
       <p>{course.match_reason}</p>
-      {course.source_url && <p><a href={course.source_url} target="_blank" rel="noreferrer">校方課程來源</a></p>}
+      {course.source_url && <p><a href={course.source_url} target="_blank" rel="noreferrer">{t.universityPage}</a></p>}
       <MeetingList meetings={course.meetings} />
       <p>
-        先修 {prerequisites.length ? prerequisites.map((p) => `${p.code} ${p.title}`).join("、") : "無指定科目"}
+        {t.prerequisites(prerequisites.length
+          ? prerequisites.map((p) => `${p.code} ${p.title}`).join(t.joiner) : t.noPrerequisite)}
       </p>
       {course.eligibility && (
-        <p>個別資格 {course.eligibility.eligible ? "符合" : reason(course.eligibility.reason_code)}</p>
+        <p>{t.eligibility(course.eligibility.eligible ? t.eligible : reason(course.eligibility.reason_code))}</p>
       )}
       {placement && <strong>{placement}</strong>}
     </li>
   );
 }
 
-// 研究路徑的階段名稱。
-const STAGES = { FOUNDATION: "基礎", SPECIALIZATION: "進階", RESEARCH: "研究專題" };
-// 開課狀態的中文。
-const AVAILABILITY = {
-  OFFERED: "本期有公開班別",
-  NO_PUBLIC_SECTION: "本期無公開班別",
-  CURRICULUM_REFERENCE: "校方課程規劃參考",
-  TERM_NOT_SELECTED: "選擇學期後查看班別",
-};
-
 // 研究路徑：依階段列出課程、開課狀態與修課進度。
 function ResearchRoadmap({ roadmap, onOpenSection }: { roadmap: Roadmap; onOpenSection: (id: string) => void }) {
+  const { t } = useText();
+  const reason = useReason();
   const nextSections = new Set(roadmap.next_section_ids);
   return (
-    <section aria-label="研究修課路徑">
-      <h4>{roadmap.title}修課路徑</h4>
+    <section aria-label={t.roadmapLabel}>
+      <h4>{t.roadmapTitle(roadmap.title)}</h4>
       <div className="roadmap-stages">
         {roadmap.stages.map((stage) => (
           <section key={stage.stage} className="roadmap-stage">
-            <h5>{STAGES[stage.stage]}</h5>
+            <h5>{t.stages[stage.stage]}</h5>
             <ul>{stage.goals.map((goal) => <li key={goal}>{goal}</li>)}</ul>
             {!!stage.courses.length && (
               <ul className="roadmap-courses">
@@ -329,18 +321,18 @@ function ResearchRoadmap({ roadmap, onOpenSection }: { roadmap: Roadmap; onOpenS
                     <strong>{course.title}</strong>
                     <p>{course.school_name} {course.department_name}</p>
                     <div className="recommend-card-status">
-                      <span>{AVAILABILITY[course.availability]}</span>
-                      {course.completed && <span>已通過</span>}
+                      <span>{t.availability[course.availability]}</span>
+                      {course.completed && <span>{t.passed}</span>}
                     </div>
-                    {course.source_url && <a href={course.source_url} target="_blank" rel="noreferrer">校方課程來源</a>}
+                    {course.source_url && <a href={course.source_url} target="_blank" rel="noreferrer">{t.universityPage}</a>}
                     {course.sections.map((section) => (
                       <div className="roadmap-section" key={section.section_id}>
                         <button className="course-title" onClick={() => onOpenSection(section.section_id)}>
-                          {course.course_code} {section.section_no} 班
+                          {course.course_code} {t.section(section.section_no)}
                         </button>
-                        <span>{section.remaining > 0 ? `剩餘 ${section.remaining} 席` : "已額滿"} · {
-                          nextSections.has(section.section_id) ? "建議優先修課" : section.eligibility.eligible
-                            ? "資格符合" : reason(section.eligibility.reason_code)
+                        <span>{section.remaining > 0 ? t.seats(section.remaining) : t.full} · {
+                          nextSections.has(section.section_id) ? t.recommendedFirst : section.eligibility.eligible
+                            ? t.sectionEligible : reason(section.eligibility.reason_code)
                         }</span>
                         <MeetingList meetings={section.meetings} />
                       </div>
@@ -351,9 +343,9 @@ function ResearchRoadmap({ roadmap, onOpenSection }: { roadmap: Roadmap; onOpenS
             )}
             {stage.milestone && (
               <dl>
-                <dt>專題</dt><dd>{stage.milestone.project}</dd>
-                <dt>可重現成果</dt><dd>{stage.milestone.deliverable}</dd>
-                <dt>評估指標</dt><dd>{stage.milestone.metrics.join("、")}</dd>
+                <dt>{t.project}</dt><dd>{stage.milestone.project}</dd>
+                <dt>{t.deliverable}</dt><dd>{stage.milestone.deliverable}</dd>
+                <dt>{t.metrics}</dt><dd>{stage.milestone.metrics.join(t.joiner)}</dd>
               </dl>
             )}
           </section>
@@ -363,8 +355,9 @@ function ResearchRoadmap({ roadmap, onOpenSection }: { roadmap: Roadmap; onOpenS
   );
 }
 
-// 推薦卡片本體。
+// 推薦卡片本體；language 是這則回覆的語言。
 export default function RecommendationCard({
+  language = "zh",
   recommendation,
   currentRegistration,
   onOpenSection,
@@ -374,6 +367,7 @@ export default function RecommendationCard({
   onPlanRoadmap,
   updating,
 }: {
+  language?: Language;
   recommendation: Recommendation;
   currentRegistration: Registration | null;
   onOpenSection: (id: string) => void;
@@ -386,7 +380,11 @@ export default function RecommendationCard({
   const { candidates, learning_extensions: extensions, plan, roadmap } = recommendation;
   const registration = currentRegistration ?? recommendation.registration;
   const byId = new Map(candidates.map((entry) => [entry.section_id, entry]));
+  const t = CARD_TEXT[language];
+  const chat = CHAT_TEXT[language];
+  const reason = (code: string | null | undefined) => (code && t.reasons[code]) || t.cannotAdd;
   return (
+    <CardLanguage.Provider value={language}>
     <div className="recommendation">
       {roadmap && <ResearchRoadmap roadmap={roadmap} onOpenSection={onOpenSection} />}
       {plan && registration ? (
@@ -401,13 +399,13 @@ export default function RecommendationCard({
         />
       ) : recommendation.plan_unavailable_reason && registration ? (
         <section className="recommend-plan">
-          <h4>目前無可送出的試排</h4>
+          <h4>{t.noPlan}</h4>
           <p>{reason(recommendation.plan_unavailable_reason)}</p>
-          <p>{PHASES[registration.phase]}</p>
+          <p>{chat.phases[registration.phase] ?? registration.phase}</p>
           <ul>
             {registration.periods.map((period) => (
               <li key={period.kind}>
-                {period.kind === "INITIAL" ? "初選" : "加退選"} {dateTime(period.starts_at)} ～ {dateTime(period.ends_at)}
+                {chat.periods[period.kind] ?? period.kind} {dateTime(period.starts_at)} ～ {dateTime(period.ends_at)}
               </li>
             ))}
           </ul>
@@ -415,7 +413,7 @@ export default function RecommendationCard({
       ) : null}
       {candidates.length > 0 && (
         <section>
-          <h4>{recommendation.topic}相關課程</h4>
+          <h4>{t.related(recommendation.topic)}</h4>
           <ol className="recommend-course-list">
             {candidates.map((course) => (
               <CourseCard key={course.section_id} course={course} onOpenSection={onOpenSection} />
@@ -425,7 +423,7 @@ export default function RecommendationCard({
       )}
       {extensions.length > 0 && (
         <section>
-          <h4>研究延伸</h4>
+          <h4>{t.extensions}</h4>
           <ul className="recommend-extensions">
             {extensions.map((extension) => (
               <li key={extension.title}>
@@ -445,10 +443,11 @@ export default function RecommendationCard({
         </section>
       )}
       {plan || recommendation.plan_unavailable_reason ? (
-        <button className="small" onClick={onUpdate} disabled={updating}>更新試排</button>
+        <button className="small" onClick={onUpdate} disabled={updating}>{t.refresh}</button>
       ) : roadmap && registration && ["INITIAL", "ADD_DROP"].includes(registration.phase) ? (
-        <button className="small" onClick={() => onPlanRoadmap(roadmap.track_code)} disabled={updating}>試排本期課程</button>
+        <button className="small" onClick={() => onPlanRoadmap(roadmap.track_code)} disabled={updating}>{t.planThisTerm}</button>
       ) : null}
     </div>
+    </CardLanguage.Provider>
   );
 }

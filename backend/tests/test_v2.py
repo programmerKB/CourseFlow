@@ -184,7 +184,8 @@ def test_at23_initial_registers_directly_and_closed_shows_schedule(client, monke
     with SessionLocal() as db:
         audit = db.scalars(select(AuditEvent).where(AuditEvent.term_id == INIT,
                                                     AuditEvent.action == 'APPLICATION_SUBMITTED')).one()
-        assert audit.payload == {'section_id': uid('section/initial/CS301/A'), 'channel': 'CHAT_TEXT'}
+        # Chinese and English writes record the same agent details; a complete command is read by local rules.
+        assert audit.payload == {'section_id': uid('section/initial/CS301/A'), 'channel': 'CHAT_TEXT', 'agent': 'registration_agent', 'model': 'local rules', 'language': 'zh'}
     # A partial name is listed first; picking the listed section registers it at once.
     listed = ask(client, '我要加選程式', term=INIT, key='initial-list').json()
     assert listed['mode'] == 'clarify' and listed['choice_action'] == 'apply'
@@ -262,7 +263,7 @@ def test_at24_voice_direct_addition_with_recording_and_upload_formats(client, mo
     with SessionLocal() as db:
         audit = db.scalar(select(AuditEvent).where(AuditEvent.term_id == TERM))
         assert audit.payload['channel'] == 'CHAT_VOICE'
-        assert set(audit.payload) == {'section_id', 'source', 'channel'}
+        assert set(audit.payload) == {'section_id', 'source', 'channel', 'agent', 'model', 'language'}
 
 
 def test_voice_initial_choice_flows_to_pending_registration(client, monkeypatch, audio):
@@ -278,7 +279,8 @@ def test_voice_initial_choice_flows_to_pending_registration(client, monkeypatch,
     # One exact section: the spoken command registers at once (pending allocation), like a drop.
     assert registered['mode'] == 'add_course' and registered['action']['status'] == 'PENDING'
     assert registered['action']['section_id'] == choice and registered['action']['application_id']
-    assert registered['transcript'].startswith('我要登記初選') and '程式設計 A 班' in registered['transcript']
+    # The transcript is what Whisper heard; the answer names the registered section.
+    assert registered['transcript'] == '我想要加選，CS101 A班。' and 'CS101 程式設計 A 班' in registered['answer']
     base = f'/api/v1/me/terms/{INIT}'
     assert [row['id'] for row in client.get(f'{base}/applications').json()['items']] == [choice]
     assert voice_request(client, audio, term=INIT).json() == registered  # replay with the same key
@@ -402,8 +404,8 @@ def test_whisper_receives_recording_and_low_confidence_cannot_write(client, monk
     assert transaction_counts() == (0, 0, 0, 0)
     response = voice_request(client, audio, key='whisper-clear')
     assert response.status_code == 200 and response.json()['action']['section_id'] == section('NTUST-ET-001')
-    # The replayable response keeps the canonical command; Whisper's Simplified text was converted first.
-    assert '高等計算機結構' in response.json()['transcript'] and '加选' not in response.json()['transcript']
+    # The transcript is Whisper's text converted to Traditional Chinese; the answer names the course.
+    assert response.json()['transcript'] == '幫我加選 NTUST-ET-001' and '高等計算機結構' in response.json()['answer']
     samples, _ = model.calls[0]
     assert samples.dtype.name == 'float32' and 0 < len(samples) / 16000 <= 20
 
@@ -604,7 +606,7 @@ def test_chinese_cancel_during_initial_and_closed_periods(client, monkeypatch):
     with SessionLocal() as db:
         audit = db.scalars(select(AuditEvent).where(AuditEvent.term_id == INIT,
                                                     AuditEvent.action == 'APPLICATION_CANCELLED')).one()
-        assert audit.payload == {'section_id': choice, 'channel': 'CHAT_TEXT'}
+        assert audit.payload == {'section_id': choice, 'channel': 'CHAT_TEXT', 'agent': 'registration_agent', 'model': 'local rules', 'language': 'zh'}
     assert ask(client, '幫我取消登記 CS101 A班', term=INIT, key='cancel-again').json()['mode'] == 'clarify'
     monkeypatch.setattr(registration, 'now', lambda db: FIXED + timedelta(days=31))
     closed = ask(client, '我要退選 NTUST-ET-001', key='drop-closed')

@@ -133,4 +133,5 @@ def test_eligibility_during_initial_registration_uses_the_initial_rules(client):
     english = client.post('/api/v1/chat', json={'message': 'Can I take CS101 section A?', 'term_id': INITIAL})
     assert 'overlaps' in english.json()['answer']
     chinese = client.post('/api/v1/chat', json={'message': '我可以加選電子學嗎', 'term_id': INITIAL}).json()
-    assert '先修' in chinese['answer'] and 'INITIAL' in chinese['answer']
+    # Chinese replies name the phase in Chinese instead of showing the INITIAL code.
+    assert '先修' in chinese['answer'] and '初選' in chinese['answer'] and 'INITIAL' not in chinese['answer']

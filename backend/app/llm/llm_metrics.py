@@ -1,6 +1,6 @@
 """Performance statistics for the agents' local Llama inferences: latency, tokens/s, RAM and VRAM.
 
-Every english_intent (English add/drop agent) and course_plan (Chinese assistant) call records
+Every english_intent / chinese_intent (registration agent) and course_plan (query assistant) call records
 one row in ``llm_inference_metrics``:
 
 * the model server's own report (Ollama ``/api/chat``): load, prompt-evaluation and generation
@@ -44,7 +44,7 @@ COLD_GROUP, COLD_LABEL = 'cold_start', '冷啟動（含載入模型）'
 # Prompt speed needs enough computed tokens to be a throughput figure (see summarize).
 PROMPT_TPS_MIN_TOKENS = 64
 MB = 1024 * 1024
-PURPOSES = {'english_intent': '英文加退選意圖', 'course_plan': '中文查詢計畫'}
+PURPOSES = {'english_intent': '英文加退選意圖', 'chinese_intent': '中文加退選意圖', 'course_plan': '查詢計畫'}
 TIMING_FIELDS = ('client_ms', 'total_ms', 'load_ms', 'prompt_eval_ms', 'eval_ms', 'prompt_tokens',
                  'cached_prompt_tokens', 'output_tokens', 'prompt_tps', 'output_tps')
 MEMORY_FIELDS = ('model_bytes', 'vram_bytes', 'context_length', 'api_rss_bytes')

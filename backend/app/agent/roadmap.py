@@ -10,9 +10,10 @@ from sqlalchemy import select
 
 from ..services import registration as reg
 from ..core.catalog_data import COURSE_GROUPS, DEPARTMENTS, SCHOOLS, normalize_name
+from . import i18n
 from .chat_sources import source
 from ..core.models import Course, CourseCompletion, Department, School, Section, Term
-from .roadmap_data import REFERENCES, ROADMAP_VERSION, TRACKS
+from .roadmap_data import ENGLISH_REFERENCES, ENGLISH_TRACKS, REFERENCES, ROADMAP_VERSION, STAGE_GOALS, TRACKS
 
 
 PLAN_REQUEST = re.compile(r'試排|排課表|代選|自動(?:選課|排課)|(?:幫我|替我)(?:自動)?(?:挑|選|安排)')
@@ -110,8 +111,11 @@ def passed_courses(db, student_id, term=None):
 
 
 # 組出研究路徑：基礎課 → 專業課，每門標示本學期是否開課、先修是否符合、是否已修過。
-def build_roadmap(db, student_id, code, *, term=None, baseline=None, phase=None, school=None, availability=()):
+# language='en' 時方向名稱、目標、課名、學校、系所與專題說明都用英文。
+def build_roadmap(db, student_id, code, *, term=None, baseline=None, phase=None, school=None, availability=(),
+                  language='zh'):
     track = TRACKS[code]
+    english = ENGLISH_TRACKS[code] if language == 'en' else None
     course_codes = [key for key in (*track.foundation, *track.specialization) if key not in REFERENCES]
     rows = db.execute(
         select(Course, Department, School).join(Department, Course.department_id == Department.id)
@@ -136,7 +140,9 @@ def build_roadmap(db, student_id, code, *, term=None, baseline=None, phase=None,
                 'section_id': section['id'], 'section_no': section['section_no'], 'school_code': section['school_code'],
                 'remaining': section['remaining'], 'meetings': section['meetings'],
                 'is_selectable': section['is_selectable'], 'eligibility': {'eligible': reason is None, 'reason_code': reason},
-                'source': source(term.id, section['id'], f'{section["title"]} {section["section_no"]} 班'),
+                'source': source(term.id, section['id'], i18n.pick(
+                    language, f'{section["title"]} {section["section_no"]} 班',
+                    f'{i18n.course_title(section["code"], section["title"], language)}, section {section["section_no"]}')),
             })
 
     # 把一組課號轉成路徑上的項目（含開課班別與狀態）。
@@ -147,33 +153,39 @@ def build_roadmap(db, student_id, code, *, term=None, baseline=None, phase=None,
                 if key in REFERENCES:
                     item = REFERENCES[key]
                     title, group, url = item.title, item.department, item.source_url
+                    title = ENGLISH_REFERENCES[key] if language == 'en' else title
                 else:
                     title, group, url = CATALOG_REFERENCES[key]
+                    title = i18n.course_title(key, title, language)
                 campus = group.split('-')[0]
                 result.append({
-                    'title': title, 'school_code': campus, 'school_name': SCHOOLS[campus][0],
-                    'department_name': DEPARTMENTS[group][1], 'source_url': url,
+                    'title': title, 'school_code': campus, 'school_name': i18n.school_name(campus, SCHOOLS[campus][0], language),
+                    'department_name': i18n.department_name(DEPARTMENTS[group][1], language), 'source_url': url,
                     'completed': None, 'availability': 'CURRICULUM_REFERENCE', 'sections': [],
                 })
             elif key in courses:
                 course, department, school_row = courses[key]
                 sections = sections_by_course[key]
                 result.append({
-                    'title': course.title, 'course_code': course.code, 'department_name': department.name,
-                    'school_code': school_row.code, 'school_name': school_row.name, 'source_url': course.source_url,
+                    'title': i18n.course_title(course.code, course.title, language), 'course_code': course.code,
+                    'department_name': i18n.department_name(department.name, language),
+                    'school_code': school_row.code, 'school_name': i18n.school_name(school_row.code, school_row.name, language),
+                    'source_url': course.source_url,
                     'completed': course.id in passed, 'availability': (
                         'OFFERED' if sections else 'NO_PUBLIC_SECTION' if term else 'TERM_NOT_SELECTED'),
                     'sections': sections,
                 })
         return [row for row in result if school is None or school == row['school_code']]
 
+    text = english or track
+    goals = STAGE_GOALS[language]
     return {
-        'version': ROADMAP_VERSION, 'track_code': code, 'title': track.title,
+        'version': ROADMAP_VERSION, 'track_code': code, 'title': i18n.track_title(code, track.title, language),
         'stages': [
-            {'stage': 'FOUNDATION', 'goals': track.foundation_goals, 'courses': entries(track.foundation), 'milestone': None},
-            {'stage': 'SPECIALIZATION', 'goals': ('選擇與研究問題直接相關的進階課，做出可運作的原型。',),
+            {'stage': 'FOUNDATION', 'goals': text.foundation_goals, 'courses': entries(track.foundation), 'milestone': None},
+            {'stage': 'SPECIALIZATION', 'goals': (goals['SPECIALIZATION'],),
              'courses': entries(track.specialization), 'milestone': None},
-            {'stage': 'RESEARCH', 'goals': ('固定測試條件，重現基準並比較結果。',), 'courses': [],
-             'milestone': {'project': track.project, 'deliverable': track.deliverable, 'metrics': track.metrics}},
+            {'stage': 'RESEARCH', 'goals': (goals['RESEARCH'],), 'courses': [],
+             'milestone': {'project': text.project, 'deliverable': text.deliverable, 'metrics': text.metrics}},
         ],
     }

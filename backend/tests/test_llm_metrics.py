@@ -11,7 +11,7 @@ import httpx
 import pytest
 from sqlalchemy import func, select, text
 
-from app.agent import chat as chat_module, english_agent
+from app.agent import chat as chat_module, registration_agent
 from app.llm import llama, llm_metrics
 from app.cli import llm_perf
 from app.llm import perf_charts
@@ -101,7 +101,7 @@ def test_server_evidence_reports_stage_timings_and_tokens_per_second(monkeypatch
     assert 'prompt_tps' not in older and 'output_tps' not in older and 'cached_prompt_tokens' not in older
 
 
-def test_english_agent_call_is_recorded_with_memory_and_without_the_message(client, monkeypatch):
+def test_registration_agent_call_is_recorded_with_memory_and_without_the_message(client, monkeypatch):
     seen = use_model(monkeypatch, add_reply)
     signin(client)
     response = post_chat(client, SECRET_MESSAGE.replace(' for student zeta-unique-phrase', ''))
@@ -331,14 +331,14 @@ async def test_benchmark_uses_agent_prompts_and_writes_csv_charts_and_report(mon
     sent = [call[1] for call in calls if call[0] == 'chat']
     # --cache miss (default): a unique first line defeats the KV cache, the agent prompt follows intact.
     assert all(prompt.startswith('Benchmark request ') for prompt in sent) and len(set(sent)) == len(sent)
-    assert {prompt.split('\n', 1)[1] for prompt in sent} == {english_agent.SYSTEM_PROMPT, chat_module.planner_prompt({})}
+    assert {prompt.split('\n', 1)[1] for prompt in sent} == {registration_agent.SYSTEM_PROMPT, chat_module.planner_prompt({})}
     assert {call[2] for call in calls if call[0] == 'chat'} == {160, 320}
     assert len(rows) == 2 + 2 * len(llm_perf.SCENARIOS) and all(row['status'] == 'OK' for row in rows)
     assert [row['scenario'] for row in rows[:2]] == ['cold_start', 'cold_start'] and rows[2]['load_ms'] == 25
     assert rows[0]['load_ms'] == 4000 and rows[0]['ram_bytes'] == 0 and rows[0]['cache_mode'] == 'miss'
     calls.clear()
     reused = await llm_perf.benchmark(1, 0, cache='reuse', transport=transport)
-    assert {call[1] for call in calls} == {english_agent.SYSTEM_PROMPT, chat_module.planner_prompt({})}
+    assert {call[1] for call in calls} == {registration_agent.SYSTEM_PROMPT, chat_module.planner_prompt({})}
     assert len(reused) == len(llm_perf.SCENARIOS) and reused[0]['cache_mode'] == 'reuse'
 
     info = await llm_perf.server_info(transport=transport)
