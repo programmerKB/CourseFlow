@@ -4,7 +4,6 @@
 import { useEffect, useRef } from "react";
 import { dateTime, type Plan, type Registration, type Source } from "../../api";
 import { Meetings } from "../../components/common";
-import type { Confirmation } from "../../shared";
 import ChatVoice from "./ChatVoice";
 import { CHAT_TEXT, languageOf, type Language } from "./chatText";
 import RecommendationCard from "./RecommendationCard";
@@ -24,7 +23,6 @@ export default function ChatPage({
   canRegister,
   onOpenSection,
   onOpenSource,
-  onConfirmRegistration,
   onRegistrationChange,
   onViewRegistration,
   onRequestLogin,
@@ -36,7 +34,6 @@ export default function ChatPage({
   canRegister: boolean;
   onOpenSection: (id: string) => void;
   onOpenSource: (source: Source) => void;
-  onConfirmRegistration: (confirmation: Confirmation) => void;
   onRegistrationChange: () => void;
   onViewRegistration: (phase: Plan["phase"]) => void;
   onRequestLogin: () => void;
@@ -160,55 +157,39 @@ export default function ChatPage({
                   <button key={choice.track_code} type="button" disabled={busy}
                     onClick={() => sendText(
                       text.studyPath(choice.track_code, choice.title),
-                      undefined,
-                      choice.track_code,
+                      { selectedTrack: choice.track_code },
                     )}>{choice.title}</button>
                 ))}
               </div>
             )}
             {!!m.choices?.length && (
               <ul className="chat-choices" aria-label={text.choiceList}>
-                {m.choices.map((choice) => (
-                  <li key={choice.section_id}>
-                    <button className="course-title" onClick={() => onOpenSection(choice.section_id)}>
-                      {choice.code} {choice.title} · {text.section(choice.section_no)}
-                    </button>
-                    <p>
-                      {choice.school_name} {choice.department_name} · {choice.is_selectable ? text.seats(choice.remaining) : text.notOpen}
-                    </p>
-                    <Meetings items={choice.meetings} language={language} />
-                    {m.choice_action !== "drop" && m.choice_action !== "cancel" && m.choice_action !== null &&
-                      m.registration?.phase === "INITIAL" && registration?.phase === "INITIAL" && (
-                      <button type="button" className="small"
-                        disabled={busy || !canRegister || !choice.is_selectable}
-                        onClick={() => {
-                          // Like 退選此班, picking a listed section submits the original command at once.
-                          if (m.prompt) {
-                            sendText(m.prompt, choice.section_id);
-                            return;
-                          }
-                          const { section_id, code, title, credits, instructor_name, meetings } = choice;
-                          onConfirmRegistration({
-                            section: { id: section_id, code, title, credits, instructor_name, meetings },
-                            action: "apply",
-                          });
-                        }}>{text.register}</button>
-                    )}
-                    {m.prompt && m.choice_action === "drop" && registration?.phase === "ADD_DROP" && (
-                      <button type="button" className="small danger" disabled={busy}
-                        onClick={() => sendText(m.prompt, choice.section_id)}>{text.drop}</button>
-                    )}
-                    {m.prompt && m.choice_action === "cancel" && registration?.phase === "INITIAL" && (
-                      <button type="button" className="small danger" disabled={busy}
-                        onClick={() => sendText(m.prompt, choice.section_id)}>{text.cancel}</button>
-                    )}
-                    {m.prompt && m.choice_action !== "drop" && m.choice_action !== "cancel" && m.choice_action !== null &&
-                      m.registration?.phase === "ADD_DROP" && registration?.phase === "ADD_DROP" && (
-                      <button type="button" className="small" disabled={busy || !choice.is_selectable || choice.remaining <= 0}
-                        onClick={() => sendText(m.prompt, choice.section_id)}>{text.add}</button>
-                    )}
-                  </li>
-                ))}
+                {m.choices.map((choice) => {
+                  const action = m.choice_action;
+                  const initial = action === "apply" || action === "cancel";
+                  const phase = initial ? "INITIAL" : "ADD_DROP";
+                  const adding = action === "add" || action === "apply";
+                  const disabled = busy || (adding && (!canRegister || !choice.is_selectable ||
+                    (action === "add" && choice.remaining <= 0)));
+                  const labels = { apply: text.register, add: text.add, cancel: text.cancel, drop: text.drop };
+                  return (
+                    <li key={choice.section_id}>
+                      <button className="course-title" onClick={() => onOpenSection(choice.section_id)}>
+                        {choice.code} {choice.title} · {text.section(choice.section_no)}
+                      </button>
+                      <p>
+                        {choice.school_name} {choice.department_name} · {choice.is_selectable ? text.seats(choice.remaining) : text.notOpen}
+                      </p>
+                      <Meetings items={choice.meetings} language={language} />
+                      {m.prompt && m.choice_key && action && m.registration?.phase === phase && registration?.phase === phase && (
+                        <button type="button" className={adding ? "small" : "small danger"} disabled={disabled}
+                          onClick={() => sendText(m.prompt, { sectionId: choice.section_id, choiceKey: m.choice_key })}>
+                          {labels[action]}
+                        </button>
+                      )}
+                    </li>
+                  );
+                })}
                 {m.choice_total && m.choice_total > m.choices.length
                   ? <li>{text.found(m.choice_total)}</li> : null}
               </ul>
@@ -221,12 +202,8 @@ export default function ChatPage({
                 onOpenSection={onOpenSection}
                 onConfirmed={onRegistrationChange}
                 onViewResult={onViewRegistration}
-                onUpdate={() => m.prompt && sendText(m.prompt, undefined, m.recommendation?.roadmap?.track_code)}
-                onPlanRoadmap={(code) => sendText(
-                  text.trialSchedule,
-                  undefined,
-                  code,
-                )}
+                onUpdate={() => m.prompt && sendText(m.prompt, { selectedTrack: m.recommendation?.roadmap?.track_code })}
+                onPlanRoadmap={(code) => sendText(text.trialSchedule, { selectedTrack: code })}
                 updating={busy}
               />
             ) : (

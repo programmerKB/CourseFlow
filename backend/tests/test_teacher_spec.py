@@ -58,11 +58,13 @@ def web_drop(client, section, key=None):
     return client.delete(f'/api/v1/me/terms/{MAIN}/enrollments/{section}', headers={'Idempotency-Key': key or str(uuid4())})
 
 
-def chat(client, message, key='auto', term=MAIN, section_id=None):
+def chat(client, message, key='auto', term=MAIN, section_id=None, choice_key=None):
     headers = {} if key is None else {'Idempotency-Key': str(uuid4()) if key == 'auto' else key}
     body = {'message': message, 'term_id': term}
     if section_id:
         body['section_id'] = section_id
+    if choice_key:
+        body['choice_key'] = choice_key
     return client.post('/api/v1/chat', json=body, headers=headers)
 
 
@@ -182,13 +184,15 @@ def test_at38_questions_negations_others_and_ambiguity_never_write(client):
     assert chat(client, 'Drop the course.').json()['answer'] == 'Your timetable has no enrolled courses to drop.'
     assert chat(client, 'Please enroll me in CS101 A.', term=None).json()['answer'] == 'Please choose a term first.'
     assert chat(client, 'Please enroll me in CS101 A.', key=None).status_code == 422
+    assert counts() == before
     two_sections = chat(client, 'Please enroll me in CS101.').json()
     assert two_sections['mode'] == 'clarify' and two_sections['choice_action'] == 'add'
     assert {c['section_no'] for c in two_sections['choices']} == {'A', 'B'}
-    assert chat(client, 'Please enroll me in CS101.', section_id=sec('CS201')).json()['code'] == 'CHAT_CHOICE_INVALID'
-    assert counts() == before
-    # Choosing a listed section re-runs the same request and re-checks it under locks.
-    chosen = chat(client, 'Please enroll me in CS101.', section_id=sec('CS101', 'B'))
+    assert chat(client, 'Please enroll me in CS101.', section_id=sec('CS201'),
+                choice_key=two_sections['choice_key']).json()['code'] == 'CHAT_CHOICE_INVALID'
+    assert counts() == (*before[:3], before[3] + 1, before[4])  # One saved offer, no registration writes.
+    # Choosing a listed section confirms the offered action and rechecks it under locks.
+    chosen = chat(client, 'Please enroll me in CS101.', section_id=sec('CS101', 'B'), choice_key=two_sections['choice_key'])
     assert chosen.status_code == 200 and chosen.json()['action']['section_no'] == 'B'
 
 
@@ -387,7 +391,8 @@ def test_english_add_during_initial_registers_and_drop_cancels_it(client):
     listed = chat(client, 'Please drop my course.', term=INITIAL).json()
     assert listed['mode'] == 'clarify' and listed['choice_action'] == 'cancel'
     assert {c['section_id'] for c in listed['choices']} == {sec('CS101', slug='initial'), sec('EE101', slug='initial')}
-    picked = chat(client, 'Please drop my course.', term=INITIAL, section_id=sec('EE101', slug='initial')).json()
+    picked = chat(client, 'Please drop my course.', term=INITIAL, section_id=sec('EE101', slug='initial'),
+                  choice_key=listed['choice_key']).json()
     assert picked['action']['status'] == 'CANCELLED' and picked['action']['section_id'] == sec('EE101', slug='initial')
 
 
@@ -413,7 +418,7 @@ def test_partial_course_names_need_a_choice_in_both_languages(client):
     chinese = chat(client, '我要退選程式').json()
     assert chinese['mode'] == 'clarify' and [c['section_id'] for c in chinese['choices']] == [sec('CS101')]
     assert active_sections('student01') == {sec('CS101')}
-    picked = chat(client, 'Please drop program.', section_id=sec('CS101')).json()
+    picked = chat(client, 'Please drop program.', section_id=sec('CS101'), choice_key=english['choice_key']).json()
     assert picked['mode'] == 'drop_course' and picked['action']['status'] == 'DROPPED'
     assert active_sections('student01') == set()
 

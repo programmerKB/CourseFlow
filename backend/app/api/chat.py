@@ -25,7 +25,9 @@ router = APIRouter()
 class ChatInput(StrictModel):
     message: str = Field(min_length=1, max_length=1000)
     term_id: UUIDStr | None = None
-    section_id: UUIDStr | None = Field(default=None, description='學生明確點選的候選班別，須附原加選指令。')
+    section_id: UUIDStr | None = Field(default=None, description='學生點選的候選班別，須附原指令與 choice_key。')
+    choice_key: str | None = Field(default=None, min_length=1, max_length=200,
+                                  description='顯示候選班別時由助理回傳的確認識別碼。')
     track_code: str | None = Field(default=None, max_length=64, description='先前選定的研究方向，用於接續試排。')
 
 
@@ -81,6 +83,7 @@ class ChatOutput(StrictModel):
     choices: list[dict] | None = None
     choice_total: int | None = None
     choice_action: Literal['add', 'drop', 'apply', 'cancel'] | None = None
+    choice_key: str | None = None
     agent: ChatAgent | None = Field(default=None, description='LangGraph 流程（英文加退選或中文查詢）的模型、執行的工具與模型伺服器證據。')
     track_choices: list[dict] | None = None
     transcript: str | None = None
@@ -94,7 +97,7 @@ async def chat(body: ChatInput, request: Request, request_key: OptionalRequestKe
                user=Depends(student_user), db=Depends(get_db)):
     from ..agent.chat import handle_chat
     return await handle_chat(db, user, body.message, body.term_id, request.state.request_id, request_key=request_key,
-                             selected_section=body.section_id, track_context=body.track_code)
+                             selected_section=body.section_id, choice_key=body.choice_key, track_context=body.track_code)
 
 
 # POST /chat/voice：語音助理（上傳錄音 → 轉寫 → 與文字相同的處理）。

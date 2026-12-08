@@ -225,6 +225,7 @@ test("英文回覆的標籤、班別、推薦卡片與錯誤都用英文，中�
       }],
     },
   };
+  let submittedChoice: { section_id?: string; choice_key?: string } | undefined;
   await mockApi(page, "STUDENT", async (route, path) => {
     // The confirm API and the voice API answer in Chinese; English replies must not show it.
     if (path === "/me/terms/term-one/selection-plans/plan-one/confirm") {
@@ -241,8 +242,15 @@ test("英文回覆的標籤、班別、推薦卡片與錯誤都用英文，中�
       return true;
     }
     if (path !== "/chat") return false;
-    const message = route.request().postDataJSON().message as string;
-    if (message.startsWith("Please enroll me in NTUST-CS-003")) {
+    const payload = route.request().postDataJSON();
+    const message = payload.message as string;
+    if (payload.section_id) {
+      submittedChoice = payload;
+      await route.fulfill({ status: 409, json: {
+        code: "CHAT_CHOICE_INVALID", message: "That section choice has expired. Please ask again.",
+        details: { language: "en" },
+      } });
+    } else if (message.startsWith("Please enroll me in NTUST-CS-003")) {
       await route.fulfill({ status: 409, json: {
         code: "TIME_CONFLICT",
         message: "This section overlaps with a class in your timetable or another pending registration. "
@@ -262,7 +270,7 @@ test("英文回覆的標籤、班別、推薦卡片與錯誤都用英文，中�
     } else {
       await route.fulfill({ json: {
         mode: "clarify", language: "en", answer: "Please choose the section.", sources: [], as_of: now,
-        request_id: "r2", choices: [choice], choice_action: "add", registration,
+        request_id: "r2", choices: [choice], choice_action: "apply", choice_key: "initial-offer", registration,
         agent: { graph: "registration_agent", model: "llama3.2:3b", intent: "add_course", tools: ["parse_intent"],
           llm: { server_model: "llama3.2:3b", prompt_tokens: 10, output_tokens: 5, total_ms: 99 } },
       } });
@@ -294,6 +302,10 @@ test("英文回覆的標籤、班別、推薦卡片與錯誤都用英文，中�
   await expect(reply.getByRole("list", { name: "Sections to choose" })).toBeVisible();
   await expect(reply.getByRole("button", { name: "Register for this section" })).toBeVisible();
   expect(await reply.innerText()).not.toMatch(cjk);
+  await reply.getByRole("button", { name: "Register for this section" }).click();
+  await expect(page.locator(".message.assistant").last()).toContainText("That section choice has expired");
+  await expect(page.getByRole("button", { name: "Register for this section" })).toHaveCount(0);
+  expect(submittedChoice).toMatchObject({ section_id: "section-one", choice_key: "initial-offer" });
 
   reply = await ask("Recommend courses for large language models.");
   await expect(reply).toContainText("Large Language Models study path");

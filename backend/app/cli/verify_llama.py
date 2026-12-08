@@ -1,6 +1,7 @@
 """Check the Llama 3.2 3B endpoint used by both assistants (AT-37 preparation).
 
-The probes below use the English agent's prompt. For the Chinese assistant's query plans run
+The built-in probes use the English agent's prompt and check its decisions with the
+registration guards. For the Chinese assistant's query plans run
 ``python -m app.cli.verify_assistant``, which also compares the answers with PostgreSQL.
 
 Usage:
@@ -9,7 +10,7 @@ Usage:
   python -m app.cli.verify_llama --url http://192.168.169.1:11434   # try an address before saving it
   python -m app.cli.verify_llama "Please enroll me in CS101, section A."
 
-Nothing is written to the database. Exit status 1 means the assistant cannot use the endpoint.
+Nothing is written to the database. Exit status 1 indicates an endpoint or probe failure.
 """
 # 【檔案用途】檢查兩個助理使用的 Llama 3.2 3B 端點（老師需求 T-10）。
 #   會顯示模型伺服器版本、已安裝模型，以及每句測試訊息由伺服器回報的 token 數與耗時。
@@ -25,14 +26,16 @@ from ..agent import registration_agent
 from ..llm import llama
 from ..core.config import settings
 
-PROBES = (
-    'Please enroll me in CS101, section A.',
-    "I'd like to add CS101 A.",
-    'Please drop CS101, section A.',
-    'Remove CS101 A from my schedule.',
-    'Can I take CS101?',
-    "Don't drop CS101.",
-)
+ADD = {'route': 'write', 'intent': 'add_course', 'course': 'CS101', 'section': 'A'}
+DROP = {'route': 'write', 'intent': 'drop_course', 'course': 'CS101', 'section': 'A'}
+PROBES = {
+    'Please enroll me in CS101, section A.': ADD,
+    "I'd like to add CS101 A.": ADD,
+    'Please drop CS101, section A.': DROP,
+    'Remove CS101 A from my schedule.': DROP,
+    'Can I take CS101?': {'route': 'read', 'reply': 'eligibility', 'course': 'CS101'},
+    "Don't drop CS101.": {'route': 'read', 'reply': 'no_change'},
+}
 # Operator hints for the Windows-hosted Ollama setup described in the README.
 HINTS = {
     'LLAMA_NOT_CONFIGURED': '尚未設定 LLAMA_BASE_URL。在專案 .env 加入 LLAMA_BASE_URL=http://<Windows IP>:11434。',
@@ -47,13 +50,25 @@ HINTS = {
     'LLAMA_AUTH_FAILED': '模型伺服器拒絕金鑰，請檢查 LLAMA_API_KEY。',
     'LLAMA_UNREACHABLE': '無法連到模型伺服器，請先用 --server-only 檢查位址與防火牆。',
     'LLAMA_INVALID_OUTPUT': '模型回傳的內容不是有效的意圖 JSON。請確認模型是 llama3.2:3b。',
+    'LLAMA_PROBE_MISMATCH': '內建測試句的處理結果與預期不同。請核對報告中的 expected、decision 和 mismatched_fields。',
     'CHAT_STUB_ENABLED': 'CHAT_STUB=true：英文助理使用固定測試規則，不會呼叫 Llama。驗收與展示時請在 .env 設 CHAT_STUB=false。',
     'OLLAMA_BEFORE_0_5_USES_JSON_MODE': 'Ollama 版本低於 0.5，無法使用 JSON schema；助理改用 JSON 模式。建議更新 Ollama。',
 }
 
 
-# 用選課 Agent 的英文提示詞實際送出測試句，記錄模型回應與耗時。
-async def probe(messages):
+# 套用選課 Agent 的語句規則與意圖把關，不執行後續的查詢或寫入工具。
+def probe_decision(message, intent):
+    signals = registration_agent.analyze(message)
+    course, section, _ = registration_agent.grounded_target(intent, signals, message)
+    decision = registration_agent.decide({'intent': intent, 'signals': signals, 'course': course})
+    return {
+        **decision, 'intent': intent.intent,
+        'course': course.upper() if course else None, 'section': section.upper() if section else None,
+    }
+
+
+# 用選課 Agent 的英文提示詞送出測試句，內建案例另核對處理結果。
+async def probe(messages, *, check_expectations=False):
     results = []
     for message in messages:
         begin = time.monotonic()
@@ -65,6 +80,13 @@ async def probe(messages):
             outcome = {'intent': intent.intent, 'course': intent.course, 'section': intent.section,
                        'negated': intent.negated, 'other_person': intent.other_person,
                        'explicit_request': intent.explicit_request, 'server': evidence}
+            if check_expectations:
+                expected = PROBES[message]
+                decision = probe_decision(message, intent)
+                outcome.update(expected=expected, decision=decision)
+                mismatches = [field for field, value in expected.items() if decision.get(field) != value]
+                if mismatches:
+                    outcome.update(error='LLAMA_PROBE_MISMATCH', mismatched_fields=mismatches)
         except llama.LlamaError as error:
             outcome = {'error': error.reason_code}
         except ValueError:
@@ -85,7 +107,7 @@ def main():
     report = asyncio.run(llama.server_status())
     report['chat_stub'] = settings.chat_stub
     if report['ok'] and not args.server_only:
-        report['results'] = asyncio.run(probe(args.messages or PROBES))
+        report['results'] = asyncio.run(probe(args.messages or PROBES, check_expectations=not args.messages))
     print(json.dumps(report, ensure_ascii=False, indent=2))
     problems = [code for code in (report.get('reason_code'), report.get('warning'),
                                   'CHAT_STUB_ENABLED' if settings.chat_stub else None,
@@ -94,10 +116,16 @@ def main():
         print(f'提醒：LLAMA_MODEL={settings.llama_model} 不是 Llama 3.2 3B，課程規格要求 llama3.2:3b。', file=sys.stderr)
     for code in dict.fromkeys(problems):
         print(f'{code}：{HINTS.get(code, "請查看 API 日誌。")}', file=sys.stderr)
-    if report['ok'] and not problems:
-        print('選課助理（英文加退選與中文查詢）可以使用此模型服務。中文查詢可再執行 python -m app.cli.verify_assistant。', file=sys.stderr)
     failed = not report['ok'] or settings.chat_stub or not report['model_is_llama_3_2_3b'] or any(
         'error' in row for row in report.get('results', []))
+    if not failed and not problems:
+        if args.server_only:
+            summary = 'Llama 3.2 3B 模型服務可連線。'
+        elif args.messages:
+            summary = '模型已回傳自訂測試句的意圖。'
+        else:
+            summary = '六項英文選課探測均符合預期。可執行 python -m app.cli.verify_assistant 驗證中文查詢。'
+        print(summary, file=sys.stderr)
     sys.exit(1 if failed else 0)
 
 

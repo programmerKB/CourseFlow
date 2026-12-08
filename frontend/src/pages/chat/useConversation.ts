@@ -8,7 +8,7 @@ import { CLIENT_ERRORS, hasChinese, languageOf } from "./chatText";
 
 // 一次送出的內容（文字或語音），失敗可用同一個 Idempotency-Key 重送。
 type ChatAttempt =
-  | { kind: "text"; text: string; sectionId?: string; trackCode?: string; key: string; signature: string }
+  | { kind: "text"; text: string; sectionId?: string; choiceKey?: string; trackCode?: string; key: string; signature: string }
   | { kind: "voice"; audio: Blob; trackCode?: string; key: string };
 
 // 對話畫面上的一則訊息（學生提問或助理回覆）。
@@ -84,12 +84,13 @@ export function useConversation({
         signal: control.signal,
         headers: { "Idempotency-Key": attempt.key },
         body: attempt.kind === "voice" ? form : JSON.stringify({
-          message: attempt.text, term_id: termId || undefined, section_id: attempt.sectionId, track_code: attempt.trackCode,
+          message: attempt.text, term_id: termId || undefined, section_id: attempt.sectionId,
+          choice_key: attempt.choiceKey, track_code: attempt.trackCode,
         }),
       });
       if (control.signal.aborted) return;
       if (attempt.kind === "text") keys.current.delete(attempt.signature);
-      setMessages((current) => [...labelVoice(current, attempt, result.language), {
+      setMessages((current) => [...labelVoice(result.action ? closeChoice(current, attempt) : current, attempt, result.language), {
         role: "assistant",
         ...result,
         prompt: attempt.kind === "text" ? attempt.text : result.transcript,
@@ -104,7 +105,8 @@ export function useConversation({
       const code = error instanceof ApiError && error.status === 413 && attempt.kind === "voice"
         && error.code !== "VOICE_TOO_LONG" ? "VOICE_TOO_LARGE" : error instanceof ApiError ? error.code : "";
       const text = message(error);
-      setMessages((current) => [...labelVoice(current, attempt, language), {
+      setMessages((current) => [...labelVoice(code === "CHAT_CHOICE_INVALID" ? closeChoice(current, attempt) : current,
+        attempt, language), {
         role: "assistant",
         // 前端產生的錯誤（連線中斷等）依提問語言顯示；伺服器的錯誤訊息通常已是提問的語言，
         // 英文提問若仍收到中文說明（例如錄音錯誤），改用英文對照或通用的英文說明。
@@ -125,6 +127,11 @@ export function useConversation({
     }
   }
 
+  function closeChoice(current: ChatMessage[], attempt: ChatAttempt) {
+    if (attempt.kind !== "text" || !attempt.choiceKey) return current;
+    return current.map((item) => item.choice_key === attempt.choiceKey ? { ...item, choice_key: undefined } : item);
+  }
+
   // 語音提問送出時還不知道語言，回覆送達後標上語言（標籤顯示「語音提問」或 "Voice question"）。
   function labelVoice(current: ChatMessage[], attempt: ChatAttempt, language?: "en" | "zh") {
     if (attempt.kind !== "voice" || !language) return current;
@@ -132,13 +139,14 @@ export function useConversation({
   }
 
   // 送出文字：相同內容沿用上次的請求編號，避免重送時重複加選。
-  function sendText(text = input, sectionId?: string, selectedTrack?: string) {
+  function sendText(text = input, options: { sectionId?: string; choiceKey?: string; selectedTrack?: string } = {}) {
     text = text.trim();
     if (!text || request.current) return;
+    const { sectionId, choiceKey, selectedTrack } = options;
     const track = selectedTrack ?? trackCode;
-    const signature = JSON.stringify([text, sectionId, track]);
+    const signature = JSON.stringify([text, sectionId, choiceKey, track]);
     const key = keys.current.get(signature) ?? newRequestKey();
-    void send({ kind: "text", text, sectionId, trackCode: track, key, signature });
+    void send({ kind: "text", text, sectionId, choiceKey, trackCode: track, key, signature });
   }
 
   // 送出一段錄音。

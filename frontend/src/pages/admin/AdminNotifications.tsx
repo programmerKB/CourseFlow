@@ -31,6 +31,7 @@ const NOTIFICATION_LABELS: Record<string, string> = {
 // 對應 Worker 儲存的寄信錯誤代碼。
 const GMAIL_HINTS: Record<string, string> = {
   SMTP_NOT_CONFIGURED: "尚未填寫 SMTP_USER 與 SMTP_PASSWORD（Gmail 應用程式密碼），填好後執行 manage retry-failed 重寄。",
+  SMTP_AUTH_TLS_REQUIRED: "SMTP 帳密登入需要加密連線。請啟用 STARTTLS 或設定 465 埠，再重試寄送。",
   SMTP_AUTH_FAILED: "Gmail 拒絕登入：SMTP_PASSWORD 須是 16 碼應用程式密碼，修正後執行 manage retry-failed 重寄。",
   SMTP_UNREACHABLE: "連不到 SMTP 伺服器，稍後自動重試；請核對 SMTP_HOST 與 SMTP_PORT。",
   SMTP_STARTTLS_UNSUPPORTED: "伺服器不支援 STARTTLS，請核對 SMTP_HOST、SMTP_PORT 與 SMTP_STARTTLS。",

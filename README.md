@@ -1,6 +1,6 @@
 # CourseFlow 大學選課與課程推薦系統
 
-**版本 3.5.0**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用中英文對話加選、退選與取消初選登記（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail API 寄出確認信。授課教師可查本班名單並登錄成績。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型；每次 Agent 推論的耗時、速度與 RAM/VRAM 用量會自動統計。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
+**版本 3.5.1**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用中英文對話加選、退選與取消初選登記（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail API 寄出確認信。授課教師可查本班名單並登錄成績。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型；每次 Agent 推論的耗時、速度與 RAM/VRAM 用量會自動統計。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
 
 介面使用繁體中文，時間以臺北時間顯示。示範班別的時間、容量、學分及教師均為虛構資料。系統使用 React、FastAPI、PostgreSQL、LangGraph、Llama 3.2 3B、faster-whisper、Gmail API 與 Docker Compose。 [需求說明書](Course_Registration_SRS.md)
 
@@ -9,6 +9,19 @@
 [選課助理指令](#選課助理指令速查) · [Gmail API 寄信設定](#gmail-api-寄信設定) · [部署設定](#部署設定) · [區網與語音](#區網登入與語音) · [本機模型](#本機模型中文查詢與語音) · [LLM 推論效能](#llm-推論效能統計) · [選課與課表](#115-1-選課與課表)
 
 ![115-1 待分發課表與寄送課表按鈕](docs/images/timetable.png)
+
+### v3.5.1 主要變更：候選確認、班號與個資補強
+
+選課助理再經一輪審查，原則是「學生沒有明確要求的異動一律不寫入」。資料庫仍為 migration `0007`，`.env` 不需修改。
+
+- **候選確認綁定原請求**：助理列出候選班別時附 `choice_key`。按下「加選此班」等按鈕時，伺服器核對原指令、學生、候選班別、原本的操作與選課階段，不再呼叫模型；候選已使用或階段已切換時回 `409 CHAT_CHOICE_INVALID`。
+- **完整班號**：`A-2`、`A Lab`、`Morning Lab` 照完整原文比對；`AB`、「甲班」、“lab” 這類找不到的班號列出班別請學生選。
+- **不會被繞過的防護**：“if you can find it offered on Friday”、「限週五授課」、「等有名額再…」、「下午的 CS201」都請學生說清楚；即使模型只回傳一門課，原句提到兩門也不寫入；模型回傳的加選或退選方向必須和原句一致。加退選期間 “cancel my registration”、「取消 CS101 A 班」只處理初選登記，正式課表不變。
+- **試排的排除條件**：「週二沒空」、“weekdays except Friday”、「週二至四下午」、「週二上午、四下午」都依原句計算可上課時段；「週二 16:00 到 10:00」這類無效時段請學生重說。
+- **個資**：含空白的密語與全形的密碼標籤都會遮蔽；語音重送紀錄只保存遮蔽後的轉寫；回覆的 Agent 註記不含模型抽出的課名或原句。
+- **寄信與驗證**：SMTP 備援填了帳密卻沒有 TLS 時不連線（`SMTP_AUTH_TLS_REQUIRED`）；`python -m app.cli.verify_llama` 以選課規則核對六句內建測試句的處理結果。
+
+驗收方式與結果見 [v3.5.1 驗證報告](docs/verification-v3.5.1.md)。
 
 ### v3.5.0 主要變更：中文與英文功能一致
 
@@ -23,7 +36,7 @@
 - **個資遮蔽一致**：選課 Agent 和查詢助理一樣，送給模型前先遮蔽學生本人的姓名、帳號、電子郵件、電話與密碼（`agent/privacy.py`）。
 - **英文失敗訊息也是英文**：試排逾期與英文錄音聽不清楚時，英文畫面顯示英文說明。
 
-驗收方式與結果見 [v3.5.0 驗證報告](docs/verification-v3.5.0.md)。
+驗收方式與結果見 [v3.5.0 驗證報告](docs/history/verification-v3.5.0.md)。
 
 ### v3.4.0 主要變更
 
@@ -64,7 +77,7 @@ sudo docker compose version
 
 ### 首次部署
 
-以下指令在含有本 README 的 v3.5.0 專案目錄執行。若使用已發布的 v3.4.0 標籤，請依該版本的 README 操作。 [v3.4.0 README](https://github.com/programmerKB/CourseFlow/blob/v3.4.0/README.md)
+以下指令在含有本 README 的 v3.5.1 專案目錄執行。若使用已發布的 v3.5.0 標籤，請依該版本的 README 操作。 [v3.5.0 README](https://github.com/programmerKB/CourseFlow/blob/v3.5.0/README.md)
 
 ```bash
 sudo ./deploy.sh --llm
@@ -84,11 +97,11 @@ sudo ./deploy.sh --llm
 
 ### 更新既有部署
 
-將既有部署的程式更新至含有本 README 的 v3.5.0，保留原有 `.env` 與資料庫 volume。在既有專案目錄依來源版本執行以下指令（v3.3.1 或更早的部署會一併改用 v3.4.0 起搬移後的命令列工具）。原本使用 `--https` 的部署，更新時一併帶上該選項。
+將既有部署的程式更新至含有本 README 的 v3.5.1，保留原有 `.env` 與資料庫 volume。在既有專案目錄依來源版本執行以下指令（v3.3.1 或更早的部署會一併改用 v3.4.0 起搬移後的命令列工具）。原本使用 `--https` 的部署，更新時一併帶上該選項。
 
 | 來源版本 | 部署指令 | 資料處理 |
 |---|---|---|
-| v3.4.0 | `sudo ./deploy.sh --skip-seed` | 沿用既有示範資料；沒有新的 migration，`.env` 不變 |
+| v3.5.0 或 v3.4.0 | `sudo ./deploy.sh --skip-seed` | 沿用既有示範資料；沒有新的 migration，`.env` 不變（SMTP 備援填了 `SMTP_USER` 時須啟用 `SMTP_STARTTLS` 或使用 465 埠） |
 | v3.3.1，且已補齊示範教師帳號 | `sudo ./deploy.sh --skip-seed` | 沿用既有示範資料 |
 | v3.3.0 或更早，或尚未補齊示範教師帳號 | `sudo ./deploy.sh` | 保留既有資料並補建三校課庫 9 位示範教師的帳號 |
 
@@ -96,7 +109,7 @@ sudo ./deploy.sh --llm
 
 從 v3.1.0 升級：migration `0007` 會自動建立 `llm_inference_metrics`，之後每次 Agent 推論自動記錄。若要在記憶體圖畫出模型主機的容量，在 `.env` 加上 `LLM_HOST_VRAM_MB`、`LLM_HOST_RAM_MB`（見 [LLM 推論效能統計](#llm-推論效能統計)），其餘設定不變。
 
-從 v2.1.0 升級到 v3.5.0 時另需：
+從 v2.1.0 升級到 v3.5.1 時另需：
 
 1. **編輯 `.env`**（可對照 [.env.example](.env.example)）：刪除 `GEMINI_MODEL`、`GEMINI_AUDIO_MODEL`、`GEMINI_API_KEY`；設定 `LLAMA_BASE_URL`（中文與英文助理都需要，Windows 主機的 Ollama 見[教師規格](#使用-windows-本機的-ollamavm-透過-vmware-nat-連線)）；依 [Gmail API 寄信設定](#gmail-api-寄信設定) 用 `scripts/gmail-oauth.py` 寫入 `GMAIL_*`（舊的 `SMTP_USER`、`SMTP_PASSWORD` 等可刪除）。
 2. **重新建置映像**：不要加 `--no-build`。建置時會下載 Whisper 語音模型（`base` 約 145 MB），之後容器不需連外。
@@ -118,7 +131,7 @@ sudo ./deploy.sh --llm
 
 ## 教師規格（SRS 4.0）
 
-依教師提供的 `Database.pdf` 第 1–4 節提供下列功能（自 3.1.0 起，3.3.1 依審查補強，3.4.0 補上程式位置，3.5.0 讓中文與英文功能一致）。Web 與中英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
+依教師提供的 `Database.pdf` 第 1–4 節提供下列功能（自 3.1.0 起，3.3.1 依審查補強，3.4.0 補上程式位置，3.5.0 讓中文與英文功能一致，3.5.1 補強候選確認與個資遮蔽）。Web 與中英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
 
 | 教師項目 | 實作 | 程式位置 | 驗收測試 |
 |---|---|---|---|
@@ -649,16 +662,16 @@ sudo ./deploy.sh --scenario short
 | 想做的事 | 中文範例 | 英文範例 | 可用時段 | 結果 |
 |---|---|---|---|---|
 | 加選 | 「我要加選 CS101 A班」、「我要加選臺科大電子系的高等計算機結構」 | “Please enroll me in CS101, section A.” | 加退選期間 | 直接成為正式選課，排入確認信寄送佇列 |
-| 初選登記 | 「我要加選 CS301」、「我要登記初選 CS101 A班」 | “Please enroll me in CS101, section A.” | 初選期間 | 直接登記為待分發，錄取以分發公布為準 |
+| 初選登記 | 「我要加選 CS301」、「我要登記初選 CS101 A班」 | “Please register me for CS101, section A in initial registration.” | 初選期間 | 直接登記為待分發，錄取以分發公布為準 |
 | 退選 | 「我要退選 EE302 A班」、「幫我退選資料庫設計」 | “Please drop CS101, section A.” | 加退選期間 | 直接退選，名額立即釋出，不寄信 |
-| 取消初選登記 | 「幫我取消登記 CS101 A班」、「我想取消資料庫設計的登記」 | “Please cancel my registration for CS101 A.” | 初選期間 | 取消待分發登記，截止前可重新登記 |
+| 取消初選登記 | 「幫我取消登記 CS101 A班」、「我想取消資料庫設計的登記」 | “Please cancel my initial registration for CS101 A.” | 初選期間 | 取消待分發登記，截止前可重新登記 |
 | 查詢 | 「我星期三有課嗎？」、「資料結構還有名額嗎」、「我能修高等作業系統嗎」、「加退選什麼時候截止？」 | “Show my timetable.”、“Can I take CS101?” | 任何時段 | 只查詢，不改資料 |
 | 研究方向與試排 | 「我想做 RF，這學期先修什麼？」、「我的研究方向是大語言模型，請推薦並幫我選三門。」 | “My research topic is Edge AI, 2 courses only” | 任何時段 | 回傳修課路徑與試排草案；試排要按「確認加選」或「確認初選登記」才提交 |
 
 **什麼時候直接執行、什麼時候先讓你選：**
 
 1. **直接執行**：句子明確要求（我要／幫我／請／麻煩，或英文的 please、I'd like to 等），只講**一門課**，而且課號或完整課名只對到**一個班**。課名可加學校、系所或班號，例如「臺科大電子系的高等計算機結構」「CS101 A班」。
-2. **先列出班別**：只打部分課名、同名課有多個校系，或同一門課有多班時，助理會列出候選班別（退選與取消只列**你自己的**課）。按一次「加選此班／登記此班／退選此班／取消此登記」就送出，送出時會在交易中重新核對。
+2. **先列出班別**：只打部分課名、同名課有多個校系、同一門課有多班，或指定的完整班號找不到時，助理會列出候選班別（退選與取消只列**你自己的**課）。`A-2` 和 `A Lab` 都按完整班號比對。選定班別時，伺服器會核對候選的操作與選課階段。階段改變時請重新詢問助理。
 3. **不會執行**：問句（「可以幫我退選嗎」「Can I drop CS101?」）、否定句（「我不要退選」「Don't drop CS101」）、條件句、引述他人的話、一次兩門課、替別人操作。這些情況只回答問題或請你說清楚，資料不變。
 
 其他注意事項：
@@ -669,7 +682,7 @@ sudo ./deploy.sh --scenario short
 
 ### 中英文助理一致性驗收
 
-以下為中英文文字與語音的一致性驗收範圍。以相同學期、課程資料和學生身分比對查詢結果與資料庫異動。完整測試結果另見版本驗收報告。 [v3.5.0 驗證報告](docs/verification-v3.5.0.md)
+以下為中英文文字與語音的一致性驗收範圍。以相同學期、課程資料和學生身分比對查詢結果與資料庫異動。完整測試結果另見版本驗收報告。 [v3.5.1 驗證報告](docs/verification-v3.5.1.md)
 
 | 功能 | 中英文共通的驗收結果 |
 |---|---|
@@ -875,4 +888,4 @@ API 由 [main.py](backend/app/main.py) 掛載路由。資料表與約束見 [mod
 
 [架構、核心 ERD 與交易設計](docs/architecture.md)、[SQL 與 EXPLAIN ANALYZE BUFFERS](docs/results/explain.txt)、[效能數據](docs/results/performance.json)、[LLM 推論效能報表](docs/perf/README.md)、[課程查詢畫面](docs/images/desktop.png)、[手機畫面](docs/images/mobile.png)。
 
-本版驗收紀錄見 [v3.5.0 驗證報告](docs/verification-v3.5.0.md)。歷史驗收紀錄在 [docs/history/](docs/history/)：[v3.4.0](docs/history/verification-v3.4.0.md)、[v3.3.1](docs/history/verification-v3.3.1.md)、[v3.3.0](docs/history/verification-v3.3.0.md)、[v3.2.0](docs/history/verification-v3.2.0.md)、[v3.1.0](docs/history/verification-v3.1.0.md)、[v2.0.0](docs/history/verification-v2.md) 與 [v1.0.0](docs/history/verification.md)。
+本版驗收紀錄見 [v3.5.1 驗證報告](docs/verification-v3.5.1.md)。歷史驗收紀錄在 [docs/history/](docs/history/)：[v3.5.0](docs/history/verification-v3.5.0.md)、[v3.4.0](docs/history/verification-v3.4.0.md)、[v3.3.1](docs/history/verification-v3.3.1.md)、[v3.3.0](docs/history/verification-v3.3.0.md)、[v3.2.0](docs/history/verification-v3.2.0.md)、[v3.1.0](docs/history/verification-v3.1.0.md)、[v2.0.0](docs/history/verification-v2.md) 與 [v1.0.0](docs/history/verification.md)。

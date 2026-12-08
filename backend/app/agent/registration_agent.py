@@ -44,20 +44,22 @@ from sqlalchemy.exc import DBAPIError
 from ..llm import llama
 from ..services import registration as reg
 from ..core.catalog_data import department_names, normalize_name, school_prefix
-from .chat_enrollment import parse_command, resolve_choice
+from .chat_enrollment import fingerprint, normalize_section_no, parse_command, record_chat, replay_chat, transcript_digest
 from .chat_sources import source
-from .privacy import redact
+from .privacy import INTENT_TRACE_FIELDS, redact
 from . import i18n, roadmap
 from .i18n import CJK, is_english  # noqa: F401  (is_english is re-exported for callers)
 from ..core.config import settings
 from ..core.db import SessionLocal, public_engine
 from ..core.errors import DomainError
-from ..core.models import Application, Course, CourseAlias, Department, Enrollment, School, Section
+from ..core.models import Application, Course, CourseAlias, Department, Enrollment, IdempotencyKey, School, Section
 
 log = logging.getLogger('courses.agent.registration')
 GRAPH_NAME = 'registration_agent'
 TAIPEI = ZoneInfo('Asia/Taipei')
 WRITE_INTENTS = ('add_course', 'drop_course')
+PHASE_ACTIONS = {'INITIAL': {'add_course': 'apply', 'drop_course': 'cancel'},
+                 'ADD_DROP': {'add_course': 'add', 'drop_course': 'drop'}}
 READ_INTENTS = ('check_eligibility', 'my_timetable', 'search_courses', 'registration_status')
 INTENTS = (*WRITE_INTENTS, *READ_INTENTS, 'rules', 'greeting', 'unsupported')
 # Names kept for callers that only need the English texts.
@@ -66,19 +68,30 @@ RULES_TEXT = i18n.RULES_TEXT['en']
 HELP_TEXT = i18n.HELP_TEXT['en']
 
 # ---- deterministic language signals: English ----------------------------------------------------
-COURSE_CODE = re.compile(r'\b([A-Za-z]{2,6}(?:-[A-Za-z]{2,6})*-?\d{3}[A-Za-z]?)\b')
-SECTION_WORD = re.compile(r'\b(?:section|sec\.?|class|group)\s*(?:no\.?\s*)?([A-Za-z]|\d{1,3})\b', re.I)
-CODE_SECTION = re.compile(r'\b[A-Za-z]{2,6}(?:-[A-Za-z]{2,6})*-?\d{3}(?:\s*[,-]\s*|\s+)([A-Za-z]|\d{2})\b(?![\'’])')
-# Whatever the student wrote after "section", even when it is not a valid label ("section AB"). Such a
-# section is kept as written, so it matches no section and the student chooses; it is never dropped.
-SECTION_TOKEN = re.compile(r'\b(?:section|sec)\b\.?\s*(?:no\.?\s*|number\s*|#\s*)?([A-Za-z0-9]{1,6})\b', re.I)
+CODE_STEM = r'[A-Za-z]{2,6}(?:-[A-Za-z]{2,6})*-?\d{3}'
+COURSE_CODE = re.compile(rf'\b({CODE_STEM}[A-Za-z]?)\b')
+# A label can contain multiple words. Stop at a clause boundary or a known request suffix.
+SECTION_CONTEXT = (r'at\s+(?:ntu(?:st)?|ntnu|national\s+taiwan)\b|'
+                   r'(?:for\s+)?(?:this|the\s+current)\s+(?:term|semester)\b')
+LABEL_END = (rf'(?=$|[。！？、；，]|[,.!?;:](?=\s*(?:$|{SECTION_CONTEXT}|(?:section|sec|class|group|i|my|please|if|unless|'
+             r'and|or|plus|as\s+well\s+as|thanks|email|phone|password)\b))|\s+(?:please|pls|now|asap|thanks|thank\s+you|for\s+me|'
+             rf'again|right\s+away|if|unless|only\s+(?:on|if|when)|from\s+my|in\s+(?:initial|my)|during\s+|registration|application)\b|'
+             rf'\s+(?:{SECTION_CONTEXT}))')
+SECTION_TOKEN = re.compile(r'\b(?P<marker>section|sec|class|group)\b[.:]?\s*'
+                           rf'(?:(?:no|number)\b[.:]?\s*|#\s*)?(?P<label>.+?){LABEL_END}', re.I)
+CODE_SECTION = re.compile(rf'(?<![A-Za-z0-9]){CODE_STEM}(?:\s*[,-]\s*|\s+)'
+                          rf'([A-Za-z0-9_].*?){LABEL_END}', re.I)
+SECTION_SENTENCE_PUNCTUATION = ',.!?;:，。！？；：、'
 NOT_A_SECTION = {'OF', 'FOR', 'IN', 'ON', 'AT', 'TO', 'IS', 'THE', 'THAT', 'THIS', 'WITH', 'FROM', 'AND', 'OR',
-                 'PLEASE', 'NOW', 'IF', 'BUT', 'AS', 'BY', 'WHICH', 'THERE', 'TOO', 'ALSO', 'NUMBER', 'NO'}
+                 'PLEASE', 'PLS', 'NOW', 'IF', 'BUT', 'AS', 'BY', 'WHICH', 'THERE', 'TOO', 'ALSO', 'NUMBER', 'NO',
+                 'ASAP', 'THANKS', 'COURSE', 'CLASS', 'REGISTRATION', 'APPLICATION', 'AGAIN'}
 # Initial registration named explicitly: such a request never changes the add/drop timetable.
-INITIAL_WORDS = re.compile(r'\binitial\b|\bpre-?registration\b|\bpending\s+(?:registration|application)s?\b', re.I)
+INITIAL_WORDS = re.compile(
+    r'\b(?:initial|pre-?registration|pending\s+(?:registration|application)s?|'
+    r'cancel|withdraw\b[^.!?;]*\b(?:registration|application))\b', re.I)
 EXPLICIT = re.compile(
     r"^(?:(?:hi|hello|hey|ok(?:ay)?)[\s,!.]+)?(?:please[\s,]+)?(?:"
-    r"(?:enroll|register|sign)\s+me\b|(?:add|drop|remove|cancel|withdraw\s+me\s+from|unenroll\s+me\s+from|unregister\s+me\s+from|"
+    r"(?:enroll|register|sign)\s+me\b|(?:add|drop|remove|cancel|withdraw\s+(?:me\s+from|my|the)|unenroll\s+me\s+from|unregister\s+me\s+from|"
     r"take\s+me\s+out\s+of|put\s+me\s+in(?:to)?|get\s+me\s+(?:into|out\s+of))\b|"
     r"i(?:'d|\s+would)\s+like\s+to\s+(?:enroll|register|add|take|join|drop|remove|cancel|withdraw|unenroll|sign\s+up)|"
     r"i\s+(?:want|need|wish)\s+to\s+(?:enroll|register|add|take|join|drop|remove|cancel|withdraw|unenroll|sign\s+up)|"
@@ -88,9 +101,24 @@ EXPLICIT = re.compile(
 NEGATION = re.compile(r"\b(?:don'?t|do\s+not|doesn'?t|never|no\s+need|not|cancel\s+that|never\s*mind|stop)\b", re.I)
 QUESTION = re.compile(r'^\s*(?:(?:can|could|may|might|should|would)\s+i|am\s+i|is\s+it\s+possible|is\s+there|'
                       r'do\s+i|will\s+i|are\s+there)\b', re.I)
-# Polite idioms such as "if possible" do not make a request conditional.
-CONDITIONAL = re.compile(r"\b(?:if(?!\s+(?:possible|you\s+can|you\s+could|that'?s\s+(?:ok|okay|alright)))|unless|"
-                         r"in\s+case|whenever|provided\s+that|as\s+long\s+as|only\s+when)\b", re.I)
+# A standalone courtesy such as "if possible" can precede the request or end the sentence.
+COURTESY = r"if\s+(?:possible|you\s+(?:can|could)|that(?:['’]s|\s+is)\s+(?:ok|okay|alright))"
+POLITE_IF = re.compile(rf"^\s*{COURTESY}\s*,\s*|\b{COURTESY}(?=\s*[.!?]*$)", re.I)
+CONDITIONAL = re.compile(r'\b(?:if|unless|in\s+case|when(?:ever)?|once|until|provided(?:\s+that)?|as\s+long\s+as|'
+                         r'only\s+(?:when|on|after|before|with|for)|subject\s+to|depending\s+on|instead\s+of|rather\s+than|'
+                         r'(?:after|before)\s+(?:i|we|you|my|our)\b)\b', re.I)
+SCHEDULE_QUALIFIER = re.compile(r'\b(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rs(?:day)?)?|fri(?:day)?|'
+                                r'sat(?:urday)?|sun(?:day)?)s?\b|(?:星期|禮拜|[週周])[一二三四五六日天]|'
+                                r'(?<![-\w])(?:mornings?|afternoons?|evenings?|nights?)\b(?![-_](?!only\b)[a-z0-9])|'
+                                r'\b(?:weekdays?|weekends?|noon|midnight|tomorrow|tonight|'
+                                r'next\s+(?:week|month|term|semester)|later\s+today)\b|'
+                                r'\b\d{1,2}(?::\d{2}\b|\s*[ap]\.?m\b)|'
+                                r'早上|上午|中午|下午|傍晚|晚上|夜間|平日|週末|周末|明天|下[週周]|下(?:個)?學期|'
+                                r'\d{1,2}\s*[點时時](?!數)', re.I)
+TIME_GREETING = re.compile(r'^\s*(?:good (?:morning|afternoon|evening)|早安|午安|晚安)[\s,.!，。！]+', re.I)
+SECTION_DAYPART = re.compile(r'(?:\b(?:section|sec)\b[.:]?\s*(?:(?:no|number)\b[.:]?\s*|#\s*)?|班(?:號|別)\s*:?\s*)'
+                             r'(?:(?:mornings?|afternoons?|evenings?|nights?)\b(?![-\s]+only\b)|'
+                             r'早上|上午|中午|下午|傍晚|晚上|夜間)', re.I)
 QUOTED = re.compile(r'["“”«»]|\b(?:said|says|told\s+me|asked\s+me)\b', re.I)
 THIRD_PARTY = re.compile(
     r"\bmy\s+(?:friend|classmate|roommate|brother|sister|partner|girlfriend|boyfriend|son|daughter|teammate)s?\b|"
@@ -113,24 +141,27 @@ REGISTRATION_WORDS = re.compile(
 # Verbs that change a timetable, and words that ask for study advice.
 WRITE_VERBS = re.compile(
     r'\b(?:enroll|register|add|drop|remove|cancel|withdraw|unenroll|sign\s+me|put\s+me|get\s+me\s+(?:into|out))\b', re.I)
+EN_ACTION = re.compile(r'\b(?P<drop_course>drop|remove|cancel|withdraw|unenroll|unregister|take\s+me\s+out|'
+                       r'get\s+me\s+out)\b|\b(?P<add_course>add|enroll|register|sign\s+(?:me\s+)?up|'
+                       r'take|join|put\s+me\s+in(?:to)?|get\s+me\s+into)\b', re.I)
 ADVICE_WORDS = re.compile(
     r'\b(?:research|topic|direction|path|roadmap|study|studying|interested|interest|recommend\w*|suggest\w*|advice|'
     r'plan|focus|field|career|learn\w*)\b', re.I)
 
 # ---- deterministic language signals: Chinese ----------------------------------------------------
 # 中文沒有空格，課號前後不能用 \b 判斷，改用「前後不是英數字」。
-ZH_CODE = re.compile(r'(?<![A-Za-z0-9])([A-Za-z]{2,6}(?:-[A-Za-z]{2,6})*-?\d{3}[A-Za-z]?)(?![A-Za-z0-9])')
-ZH_SECTION = re.compile(r'第\s*([A-Za-z]|\d{1,3})\s*班|(?<![A-Za-z0-9-])([A-Za-z]|\d{1,3})\s*班|'
-                        r'班(?:別|號)\s*[:：]?\s*([A-Za-z]|\d{1,3})(?![A-Za-z0-9])')
-ZH_CODE_SECTION = re.compile(r'(?<![A-Za-z0-9])[A-Za-z]{2,6}(?:-[A-Za-z]{2,6})*-?\d{3}(?:\s*[,-]\s*|\s+)'
-                             r'([A-Za-z]|\d{2})(?![A-Za-z0-9])')
-# 學生寫的班號原文（含「AB 班」「班號 AB」這類不存在的班號）：照原文比對，找不到就請學生選，不會改選別班。
-ZH_SECTION_TOKEN = re.compile(r'班(?:別|號)\s*[:：]?\s*([A-Za-z0-9]{1,6})(?![A-Za-z0-9])|'
-                              r'(?<![A-Za-z0-9-])第?\s*([A-Za-z0-9]{1,6})\s*班(?![級號別])')
-# A course code is never a section label (「CS201 班號 AB」).
-CODE_ONLY = re.compile(r'[A-Za-z]{2,6}\d{3}[A-Za-z]?')
+ZH_CODE = re.compile(rf'(?<![A-Za-z0-9])({CODE_STEM}[A-Za-z]?)(?![A-Za-z0-9])')
+# 「班號 A-2」和「A-2 班」都保留完整班號。「CS101班」仍是課號。
+ZH_SECTION_TOKEN = re.compile(rf'班(?:別|號)\s*[:：]?\s*(?P<label>.+?)'
+                              rf'(?:{LABEL_END}|(?=\s*(?:的(?:初選)?登記|嗎|呢)\s*[。.!?？]*$))|'
+                              rf'(?P<course>(?<![A-Za-z0-9]){CODE_STEM}[A-Za-z]?)(?![A-Za-z0-9])\s*(?:第\s*)?(?!第\s*[A-Za-z0-9])'
+                              r'(?P<qualified_suffix>[\u3400-\u9fff][\u3400-\u9fffA-Za-z0-9_./ -]{0,31}?)\s*班(?![級號別])|'
+                              r'(?:第\s*)?(?P<suffix>(?<![A-Za-z0-9_./-])[A-Za-z0-9_./-]+'
+                              r'(?:\s+[A-Za-z0-9_./-]+)*|[甲乙丙丁戊己庚辛壬癸零一二三四五六七八九十]+)'
+                              r'\s*班(?![級號別])')
+UNPARSED_ZH_SECTION = re.compile(r'[\u3400-\u9fff](?<!碩士|博士|學士|專業|在職)班(?![級號別])')
 # 明確提到初選（或「登記」，本系統的初選用語）：只走初選登記，不會變動加退選的正式課表。
-ZH_INITIAL = re.compile(r'初選|登記')
+ZH_INITIAL = re.compile(r'初選|登記|取消(?!選課)')
 # 會改變課表的動詞：加選、退選、登記、取消登記…（「修」只在「我要修／我想修」這類請求後面才算）。
 ZH_WRITE = (r'(?:加選|退選|退掉|退課|登記|報名|選修|取消(?:初選)?(?:登記|選課)?|加入|加進|加到|放進|排進|'
             r'(?<=[要想請我])修(?!過|改))')
@@ -148,7 +179,12 @@ ZH_ABILITY_QUESTION = re.compile(ZH_FIRST_PERSON_ABILITY.pattern + r'|是否|能
 ZH_QUESTION_END = re.compile(r'(?:嗎|呢|吧)\s*[?？。！!]*\s*$|[?？]\s*$')
 ZH_NEGATION = re.compile(r'不要|不用|不想|不必|不需要|不打算|先別|別(?=[幫替加退選登取動再])|甭|免了|算了|先不|沒有要')
 ZH_POLITE_IF = re.compile(r'(?:如果|若|要是)?\s*(?:可以|方便|可能)的話')
-ZH_CONDITIONAL = re.compile(r'如果|假如|要是|若是|倘若|萬一|只要|除非|一旦|的話')
+ZH_CONDITIONAL = re.compile(r'如果|假如|要是|若|倘若|萬一|只要|除非|一旦|的話|才(?:幫我|加選|退選)|'
+                            r'(?:僅|只)(?:限|在|選|排)|限[^，。!?！？]{0,18}(?:授課|開課|上課)|等[^，。!?！？]{0,24}再|'
+                            r'後\s*(?:再|才)\s*(?:幫我)?(?:加選|退選|登記)')
+ZH_ACTION = re.compile(r'(?P<drop_course>退選|退掉|退課|取消(?:初選)?(?:登記|選課)?)|'
+                       r'(?P<add_course>加選|(?<!的)初選登記|(?<!的)(?<!初選)登記|報名|選修|加入|加進|加到|放進|排進|'
+                       r'(?<=[要想請我])修(?!過|改))')
 ZH_QUOTE = re.compile(r'[「『“"]([^」』”"]*)[」』”"]?')
 ZH_REPORTED = re.compile(r'(?:說|講|告訴我|叫我|要我)\s*[：:，,]?\s*[「『“"]')
 ZH_THIRD_PARTY = re.compile(
@@ -198,8 +234,59 @@ class Signals(BaseModel):
     initial: bool = False
     codes: list[str]
     sections: list[str]
-    # Section labels as the student wrote them, including ones that are not valid labels.
-    section_tokens: list[str] = []
+    actions: set[str]
+
+
+def section_labels(message, language):
+    """Collect full labels and leave only course-code candidates in the remaining text."""
+    labels = []
+
+    def take_label(match):
+        groups = match.groupdict()
+        raw_label = groups.get('label') or groups.get('qualified_suffix') or groups.get('suffix')
+        prefix = groups.get('course') or ''
+        if prefix and ZH_CODE.search(raw_label):
+            return match.group()
+        if groups.get('suffix'):
+            course_codes = list(ZH_CODE.finditer(raw_label))
+            if len(course_codes) > 1 or (course_codes and course_codes[0].end() == len(raw_label)):
+                return match.group()
+            if course_codes:
+                prefix = raw_label[:course_codes[0].end()]
+                raw_label = raw_label[len(prefix):].lstrip()
+        label = raw_label.rstrip(SECTION_SENTENCE_PUNCTUATION + ' ')
+        if not label or label.upper() in NOT_A_SECTION:
+            return match.group()
+        # "class CS101" and "CS101班" can name the course itself. After "section" or
+        # "班號", a code-shaped label really is a section label.
+        if (groups.get('marker', '').lower() in ('class', 'group')
+                and ZH_CODE.fullmatch(label.split()[0]) and not ZH_CODE.search(message[:match.start()])):
+            return match.group()
+        labels.append(label.upper())
+        return prefix + ' ' + raw_label[len(label):]
+
+    course_text = SECTION_TOKEN.sub(take_label, message)
+    if language == 'zh':
+        course_text = ZH_SECTION_TOKEN.sub(take_label, course_text)
+    # Unmarked labels can use either case. Request fillers are handled by LABEL_END / NOT_A_SECTION.
+    for token in CODE_SECTION.findall(course_text):
+        label = token.rstrip(SECTION_SENTENCE_PUNCTUATION + ' ')
+        if not label or label.split()[0].upper() in NOT_A_SECTION:
+            continue
+        labels.append(label.upper())
+    return list(dict.fromkeys(labels)), course_text
+
+
+def has_condition(message):
+    message = TIME_GREETING.sub('', POLITE_IF.sub('', ZH_POLITE_IF.sub('', message)))
+    # A daypart in the literal section label is not a time filter. Conditions elsewhere still apply.
+    return bool(CONDITIONAL.search(message) or ZH_CONDITIONAL.search(message)
+                or SCHEDULE_QUALIFIER.search(SECTION_DAYPART.sub(' ', message)))
+
+
+def action_words(message):
+    message = re.sub(r'\badd\s*[/–-]\s*drop\b', '', message, flags=re.I)
+    return {match.lastgroup for pattern in (EN_ACTION, ZH_ACTION) for match in pattern.finditer(message)}
 
 
 # 分析原句，產生 Signals（不靠模型，給 decide 做把關用）。
@@ -207,52 +294,41 @@ def analyze(message, language='en'):
     text_value = ' '.join(normalize('NFKC', message).split())
     if language == 'zh':
         return analyze_chinese(text_value)
-    codes = list(dict.fromkeys(code.upper() for code in COURSE_CODE.findall(text_value)))
-    sections = list(dict.fromkeys(value.upper() for value in SECTION_WORD.findall(text_value)
-                                  + CODE_SECTION.findall(text_value)))
-    explicit = bool(EXPLICIT.search(text_value))
-    tokens = [value.upper() for value in SECTION_TOKEN.findall(text_value)
-              if value.upper() not in NOT_A_SECTION and not CODE_ONLY.fullmatch(value)]
+    sections, course_text = section_labels(text_value, language)
+    codes = list(dict.fromkeys(code.upper() for code in COURSE_CODE.findall(course_text)))
     return Signals(
-        explicit=explicit,
+        explicit=bool(EXPLICIT.search(POLITE_IF.sub('', text_value))),
         negated=bool(NEGATION.search(text_value)),
         question=bool(QUESTION.search(text_value)),
         question_mark=text_value.endswith('?'),
-        conditional=bool(CONDITIONAL.search(text_value)),
+        conditional=has_condition(text_value),
         quoted=bool(QUOTED.search(text_value)),
         third_party=bool(THIRD_PARTY.search(text_value)),
         multiple=len(codes) > 1 or bool(SECOND_ACTION.search(text_value)),
-        initial=bool(INITIAL_WORDS.search(text_value)),
-        codes=codes, sections=sections, section_tokens=list(dict.fromkeys([*sections, *tokens])),
+        initial=bool(INITIAL_WORDS.search(text_value) or ZH_INITIAL.search(text_value)),
+        codes=codes, sections=sections, actions=action_words(text_value),
     )
 
 
 # 中文句子的訊號：和英文相同的欄位，用中文的說法判斷。
 def analyze_chinese(text_value):
-    codes = list(dict.fromkeys(code.upper() for code in ZH_CODE.findall(text_value)))
-    sections = list(dict.fromkeys(next(value for value in groups if value).upper()
-                                  for groups in ZH_SECTION.findall(text_value)))
-    sections += [value.upper() for value in ZH_CODE_SECTION.findall(text_value)
-                 + SECTION_WORD.findall(text_value) if value.upper() not in sections]
+    sections, course_text = section_labels(text_value, 'zh')
+    codes = list(dict.fromkeys(code.upper() for code in ZH_CODE.findall(course_text)))
     polite = bool(ZH_POLITE_REQUEST.search(text_value))
     question = bool(ZH_ABILITY_QUESTION.search(text_value) and not polite
                     or ZH_QUESTION_END.search(text_value) and not polite)
     quoted = bool(ZH_REPORTED.search(text_value)) or any(
         ZH_WRITE_VERBS.search(segment) for segment in ZH_QUOTE.findall(text_value))
-    sections = list(dict.fromkeys(sections))
-    tokens = [token.upper() for token in (next(value for value in groups if value)
-                                          for groups in ZH_SECTION_TOKEN.findall(text_value))
-              if not CODE_ONLY.fullmatch(token)]
     return Signals(
         explicit=bool(ZH_EXPLICIT.search(text_value)),
         negated=bool(ZH_NEGATION.search(text_value)),
         question=question, question_mark=False,
-        conditional=bool(ZH_CONDITIONAL.search(ZH_POLITE_IF.sub('', text_value))),
+        conditional=has_condition(text_value),
         quoted=quoted,
         third_party=bool(ZH_THIRD_PARTY.search(text_value)),
         multiple=len(codes) > 1 or bool(ZH_SECOND_ACTION.search(text_value)),
-        initial=bool(ZH_INITIAL.search(text_value)),
-        codes=codes, sections=sections, section_tokens=list(dict.fromkeys([*sections, *tokens])),
+        initial=bool(ZH_INITIAL.search(text_value) or INITIAL_WORDS.search(text_value)),
+        codes=codes, sections=sections, actions=action_words(text_value),
     )
 
 
@@ -262,7 +338,7 @@ class Intent(BaseModel):
     model_config = ConfigDict(extra='ignore')
     intent: Literal[INTENTS]
     course: str | None = Field(default=None, max_length=80)
-    section: str | None = Field(default=None, max_length=16)
+    section: str | None = Field(default=None, max_length=32)
     weekday: int | None = Field(default=None, ge=1, le=7)
     has_seats: bool = False
     negated: bool = False
@@ -290,7 +366,7 @@ INTENT_SCHEMA = {
     'properties': {
         'intent': {'type': 'string', 'enum': list(INTENTS)},
         'course': {'type': ['string', 'null']},
-        'section': {'type': ['string', 'null']},
+        'section': {'type': ['string', 'null'], 'maxLength': 32},
         'weekday': {'type': ['integer', 'null']},
         'has_seats': {'type': 'boolean'},
         'negated': {'type': 'boolean'},
@@ -403,7 +479,7 @@ def stub_intent(message, language='en'):
         intent = 'greeting'
     else:
         intent = 'unsupported'
-    return {'intent': intent, 'course': course, 'section': signals.sections[0] if signals.sections else None,
+    return {'intent': intent, 'course': course, 'section': next((label for label in signals.sections if len(label) <= 32), None),
             'weekday': day, 'has_seats': 'seat' in lower, 'negated': signals.negated,
             'other_person': signals.third_party, 'explicit_request': signals.explicit}
 
@@ -446,7 +522,7 @@ def stub_intent_chinese(message):
         intent = 'greeting'
     else:
         intent = 'unsupported'
-    return {'intent': intent, 'course': course, 'section': signals.sections[0] if signals.sections else None,
+    return {'intent': intent, 'course': course, 'section': next((label for label in signals.sections if len(label) <= 32), None),
             'weekday': day, 'has_seats': bool(re.search(r'名額|空位', text_value)), 'negated': signals.negated,
             'other_person': signals.third_party, 'explicit_request': signals.explicit}
 
@@ -468,7 +544,7 @@ async def parse_intent(message, language='en'):
         intent = Intent.model_validate(raw)
     except ValidationError:
         raise llama.LlamaError('LLAMA_INVALID_OUTPUT') from None
-    return intent, {**evidence, 'output': intent.model_dump()}
+    return intent, {**evidence, 'output': intent.model_dump(include=INTENT_TRACE_FIELDS)}
 
 
 # 中文完整指令（「我要加選 CS101 A 班」）由本機規則轉成意圖，不呼叫模型。
@@ -493,6 +569,62 @@ def compact(value):
     return re.sub(r'[\s\-_.,]', '', normalize_name(value or ''))
 
 
+LIST_END = r'(?=\s*[.!?。！？]*$)'
+COURSE_LIST = re.compile(r'\b(?:and|or|plus|as\s+well\s+as)\s+(?:the\s+)?'
+                         rf'(?!(?:thanks|thank\s+you|cheers|please|pls){LIST_END})[a-z][\w-]*(?:\s+[a-z]|{LIST_END})|'
+                         rf'(?:和|與|及|跟|或|以及|還有|、)\s*[\u3400-\u9fff](?:[\u3400-\u9fff]|{LIST_END})', re.I)
+LIST_PREFIX = re.compile(r'(?:\b(?:and|or|plus|as\s+well\s+as)\s+(?:the\s+)?|'
+                         r'[和與及跟或]|以及|還有)\s*$', re.I)
+
+
+def catalog_mentions(db, state):
+    """Find complete course names/aliases in the original request scoped to the term catalog."""
+    source = normalize('NFKC', state['message']).casefold()
+    positions = [index for index, char in enumerate(source) if not char.isspace() and char not in '-_.,']
+    message = ''.join(source[index] for index in positions)
+    _, course_text = section_labels(source, state['language'])
+    code_text = compact(course_text)
+    term_courses = select(Section.course_id).where(Section.term_id == state['term_id'])
+    rows = db.execute(select(Course.id, Course.code, Course.title, CourseAlias.normalized_alias)
+                      .outerjoin(CourseAlias, CourseAlias.course_id == Course.id)
+                      .where(Course.id.in_(term_courses)))
+    names = {}
+    for course_id, code, title, alias in rows:
+        # A code-shaped section label was removed by section_labels and is not a second request.
+        candidates = (title, alias, code if compact(code) in code_text else None)
+        for value in candidates:
+            key = compact(value)
+            if len(key) >= (3 if key.isascii() else 2):
+                names.setdefault(key, set()).add(course_id)
+
+    matches = []
+    for name, course_ids in names.items():
+        for match in re.finditer(re.escape(name), message):
+            start, end = positions[match.start()], positions[match.end() - 1] + 1
+            # English aliases stored without spaces still need word boundaries in the request.
+            if ((start and name[0].isascii() and re.fullmatch(r'[a-z0-9]', source[start - 1]))
+                    or (end < len(source) and name[-1].isascii() and re.fullmatch(r'[a-z0-9]', source[end]))):
+                continue
+            matches.append((start, end, course_ids))
+
+    # A complete title takes precedence over shorter aliases inside it.
+    distinct = []
+    for start, end, course_ids in sorted(matches, key=lambda item: (-(item[1] - item[0]), item[0])):
+        if all(end <= left or start >= right for left, right, _ in distinct):
+            distinct.append((start, end, course_ids))
+    if not distinct:
+        return None, False
+
+    common = set.intersection(*(ids for _, _, ids in distinct))
+    # Disjoint course names and a trailing list item both make a single-course write ambiguous.
+    left = min(start for start, _, _ in distinct)
+    right = max(end for _, end, _ in distinct)
+    tail = SECTION_TOKEN.sub(' ', source[right:])
+    if state['language'] == 'zh':
+        tail = ZH_SECTION_TOKEN.sub(' ', tail)
+    return common, not common or bool(LIST_PREFIX.search(source[:left]) or COURSE_LIST.search(tail))
+
+
 # 防捏造：模型給的課程必須出現在原句中；原句有明確課號時優先採用。
 # 班別只取學生自己寫的：寫了一個就照原文（「AB 班」這種不存在的班號也照原文，之後會找不到而請學生選）；
 # 寫了兩個以上就標為 unclear，必須由學生點選，不會自動挑一班。
@@ -508,24 +640,34 @@ def grounded_target(intent, signals, message):
         course = None
     if signals.codes and (course is None or compact(course) not in {compact(code) for code in signals.codes}):
         course = signals.codes[0] if len(signals.codes) == 1 else course
-    named = signals.section_tokens or signals.sections
+    named = signals.sections
     section, unclear = (named[0], False) if len(named) == 1 else (None, len(named) > 1)
-    if course and section is None and not unclear:
-        # "CS101A" style: a trailing letter right after the digits is the section.
-        match = re.fullmatch(r'(.*\d)([a-z])', compact(course))
-        if match:
-            course, section = match[1], match[2].upper()
+    if not named and UNPARSED_ZH_SECTION.search(normalize('NFKC', message)):
+        unclear = True
     return course, section, unclear
 
 
 # 比較兩個班別代號是否相同（"1" 與 "01" 視為相同）。
 def same_section_no(left, right):
-    left, right = normalize_name(left), normalize_name(right)
+    left, right = normalize_section_no(left), normalize_section_no(right)
     return left == right or (left.isdecimal() and right.isdecimal() and int(left) == int(right))
 
 
+def catalog_target(db, term_id, course, section):
+    """Read CS101A as shorthand for section A only when CS101A is not a course in this term."""
+    if not course or section is not None:
+        return course, section
+    match = re.fullmatch(rf'({CODE_STEM})([A-Za-z])', course.strip())
+    if match:
+        codes = db.scalars(select(Course.code).join(Section, Section.course_id == Course.id)
+                           .where(Section.term_id == term_id).distinct())
+        if not any(compact(code) == compact(course) for code in codes):
+            return match[1], match[2].upper()
+    return course, section
+
+
 # 找出符合的班別：回傳（完全符合, 部分符合）；退選時只找學生自己已選上或已登記的班。
-def match_sections(db, term_id, hint, section_no, *, enrolled_by=None, pending_by=None, school=None):
+def match_sections(db, term_id, hint, section_no, *, enrolled_by=None, pending_by=None, school=None, course_ids=None):
     """Return (exact, partial) section IDs, optionally restricted to a student's ENROLLED sections
     (add/drop) or PENDING initial registrations.
 
@@ -533,12 +675,15 @@ def match_sections(db, term_id, hint, section_no, *, enrolled_by=None, pending_b
     「台科大電子系的高等計算機結構」; both narrow the search. A partial match needs three letters
     or two Chinese characters, so 「程式」 still finds 程式設計.
     """
+    hint, section_no = catalog_target(db, term_id, hint, section_no)
     stmt = (select(Section.id, Section.section_no, Course.id, Course.code, Course.title,
                    Department.code, Department.name, School.code)
             .join(Course, Course.id == Section.course_id)
             .join(Department, Department.id == Course.department_id)
             .join(School, School.id == Department.school_id)
             .where(Section.term_id == term_id).order_by(Course.code, Section.section_no, Section.id))
+    if course_ids is not None:
+        stmt = stmt.where(Course.id.in_(course_ids))
     if enrolled_by is not None:
         stmt = stmt.join(Enrollment, Enrollment.section_id == Section.id).where(
             Enrollment.student_id == enrolled_by, Enrollment.term_id == term_id, Enrollment.status == 'ENROLLED')
@@ -596,11 +741,9 @@ TEXT = {
     'choice_invalid': ('班別已變動，請重新查詢並選擇。', 'That choice no longer matches your request. Please ask again.'),
     'initial_closed': ('目前未開放初選登記，你的正式課表沒有變更。',
                        'Initial registration is not open now. Your timetable was not changed.'),
-    'initial_cancel_closed': ('目前不是初選期間，沒有可取消的初選登記；你的正式課表沒有變更。'
-                              '要退選已選上的課，請說「我要退選 CS101 A 班」。',
+    'initial_cancel_closed': ('目前不是初選期間，沒有可取消的初選登記。你的正式課表沒有變更。',
                               'Initial registration is not open now, so there is no pending registration to cancel. '
-                              'Your timetable was not changed. To drop an enrolled course, say "Please drop CS101, '
-                              'section A."'),
+                              'Your timetable was not changed.'),
     'section_unknown': ('找不到你指定的班別「{no}」，請從下列班別中選擇。',
                         'I could not find section "{no}" of that course. Please choose one of these sections.'),
     'busy': ('選課服務正在處理其他請求，請重送同一操作。',
@@ -645,7 +788,7 @@ TEXT = {
     'no_change': ('好的，我沒有變更你的選課。', 'Okay. I did not change your registration.'),
     'is_pending': ('有的，{label} 是你的初選登記。要取消請說「幫我取消登記 {code} {no} 班」。',
                    'Yes. {label} is one of your pending initial registrations. Say '
-                   '"Please cancel my registration for {code} section {no}." to cancel it.'),
+                   '"Please cancel my initial registration for {code} section {no}." to cancel it.'),
     'enrolled_closed': ('{label} 在你的課表中，但目前不是加退選期間。', '{label} is in your timetable, but add/drop is not open now.'),
     'can_drop': ('有的，{label} 在你的課表中，目前開放加退選。要退選請說「我要退選 {code} {no} 班」。',
                  'Yes. {label} is in your timetable and add/drop is open. '
@@ -656,10 +799,10 @@ TEXT = {
                             'Several sections match. Open one to check it, or name the section, '
                             'for example "Can I take CS101 section A?"'),
     'eligible_initial': ('可以。{label}：目前符合初選登記條件，名額在分發時決定；送出時會再檢查一次所有規則。'
-                         '要登記請說「我要加選 {code} {no} 班」。',
+                         '要登記請說「我要登記初選 {code} {no} 班」。',
                          'Yes. You can register for {label} in initial registration now; seats are assigned when '
-                         'the allocation is published. Submitting re-checks every rule; say "Please enroll me in '
-                         '{code} section {no}." to register.'),
+                         'the allocation is published. Submitting re-checks every rule. Say "Please register me for '
+                         '{code} section {no} in initial registration." to register.'),
     'eligible': ('可以。{label}：目前符合加選條件，送出時會再檢查一次所有規則。要加選請說「我要加選 {code} {no} 班」。',
                  'Yes. You can add {label} right now. Submitting re-checks every rule; say "Please enroll me in '
                  '{code} section {no}." to add it.'),
@@ -771,7 +914,7 @@ def section_source(term_id, section, language):
 
 
 # 多個班別符合時，組出最多 5 個候選班別給前端顯示按鈕（名稱用回覆語言）。
-def choices_payload(db, term, section_ids, action, language='en'):
+def choices_payload(db, term, section_ids, action, language='en', *, registration=None):
     rows = reg.section_rows(db, section_ids[:5])
     return {
         'choices': [{**i18n.localize_row({key: row[key] for key in (
@@ -779,7 +922,7 @@ def choices_payload(db, term, section_ids, action, language='en'):
             'meetings', 'remaining', 'is_selectable', 'credits', 'instructor_name')}, language),
             'section_id': row['id']} for row in rows],
         'choice_total': len(section_ids), 'choice_action': action,
-        'registration': reg.registration_status(db, term),
+        'registration': registration or reg.registration_status(db, term),
     }
 
 
@@ -804,6 +947,7 @@ class AgentState(TypedDict, total=False):
     request_key: str | None
     digest: str | None
     selected_section: str | None
+    choice_key: str | None
     channel: str
     deadline: float | None
     intent: Intent
@@ -833,13 +977,15 @@ async def understand(state):
     message, language, command = state['message'], state['language'], state.get('command')
     if command is not None and (command.target or command.choose_own or not model_ready()):
         intent = local_intent(command)
-        evidence, tool = {'local_rules': True, 'output': intent.model_dump()}, 'rules.parse_command'
+        evidence = {'local_rules': True, 'output': intent.model_dump(include=INTENT_TRACE_FIELDS)}
+        tool = 'rules.parse_command'
     else:
         intent, evidence = await parse_intent(model_input(state), language)
         tool = 'stub.parse_intent' if evidence.get('stub') else 'llama.parse_intent'
     signals = analyze(message, language)
     course, section, unclear = grounded_target(intent, signals, message)
-    if command is not None and section is None and not unclear and command.section_no:
+    if (command is not None and command.section_no and not signals.sections and section is None
+            and compact(course) == compact(command.target)):
         section = command.section_no.upper()
     # A request that names initial registration (初選、登記, "initial registration") only registers or
     # cancels a pending registration; outside that period it changes nothing (see registration_tool).
@@ -871,7 +1017,7 @@ def decide(state):
         # 把關 4：一次只處理一門課
         if signals.multiple:
             return {'route': 'reply', 'reply': 'one_at_a_time'}
-        if not explicit:
+        if not explicit or signals.actions != {kind}:
             return {'route': 'reply', 'reply': 'confirm_explicit'}
         if state.get('course') is None and kind == 'add_course':
             return {'route': 'reply', 'reply': 'which_course'}
@@ -943,10 +1089,79 @@ def audit_extra(state):
     return {'agent': GRAPH_NAME, 'model': 'local rules' if local else model_label(), 'language': state['language']}
 
 
+def confirm_section_choice(db, state, registration):
+    """Validate and consume an offer under the student's lock, inside the write transaction."""
+    term_id, language, message = state['term_id'], state['language'], state['message']
+    offer = db.get(IdempotencyKey, (state['user']['student_id'], term_id, state['choice_key']))
+    reply = offer.response_body if offer else {}
+    section_id = state['selected_section']
+    actions = PHASE_ACTIONS.get(registration['phase'], {})
+    intent = next((kind for kind, action in actions.items() if action == reply.get('choice_action')), None)
+    if not (intent and reply.get('choice_key') == state['choice_key'] and not reply.get('_choice_used')
+            and reply['registration']['phase'] == registration['phase']
+            and any(row['section_id'] == section_id for row in reply['choices'])):
+        raise DomainError(409, 'CHAT_CHOICE_INVALID', say(language, 'choice_invalid'),
+                          {'language': language, 'registration': registration})
+    if transcript := reply.get('transcript'):
+        display = redact(db, state['user'], transcript, reply.get('language') or language)
+        same_message = transcript_digest(message) in {
+            reply.get('_choice_message_digest', transcript_digest(transcript)), transcript_digest(display)}
+    else:
+        same_message = offer.request_fingerprint == fingerprint(term_id, 'CHAT_TEXT', message.encode('utf-8'))
+    if not same_message:
+        raise DomainError(409, 'CHAT_CHOICE_INVALID', say(language, 'choice_invalid'), {'language': language})
+    offer.response_body = {**reply, '_choice_used': True}
+    return intent, section_id
+
+
+def match_request_sections(db, state, action, course_ids):
+    student_id = state['user']['student_id']
+    term_id, course, section = state['term_id'], state.get('course'), state.get('section')
+    scope = {'enrolled_by': student_id if action == 'drop' else None,
+             'pending_by': student_id if action == 'cancel' else None,
+             'school': roadmap.mentioned_school(state['message']), 'course_ids': course_ids}
+    exact, partial = match_sections(db, term_id, course, section, **scope)
+    candidates = exact or partial
+    if section and course and not candidates:
+        alternate_exact, alternate_partial = match_sections(db, term_id, course, None, **scope)
+        return None, alternate_exact or alternate_partial, say(state['language'], 'section_unknown', no=section)
+    selected = exact[0] if len(exact) == 1 and not state.get('section_unclear') else None
+    return selected, candidates, None
+
+
+def offer_registration_choices(db, state, term, registration, candidates, action, tools, missing):
+    language = state['language']
+    sources = [timetable_links(term.id, language)] if action == 'drop' else [search_link(term.id, language)]
+    if action == 'cancel':
+        sources = [applications_link(term.id, language)]
+    if not candidates:
+        fallback = 'not_found'
+        if action == 'drop':
+            fallback = 'not_in_timetable' if state.get('course') else 'nothing_to_drop'
+        if action == 'cancel':
+            fallback = 'not_pending' if state.get('course') else 'nothing_pending'
+        return base_result(state, 'clarify', say(language, fallback), sources, tools=tools, as_of=reg.now(db))
+
+    if missing and state.get('section'):
+        clean = redact(db, state['user'], state['message'], language)
+        if normalize_section_no(state['section']) not in normalize_section_no(clean):
+            missing = None
+    if action in ('apply', 'cancel'):
+        prefix = 'initial' if action == 'apply' else 'cancel'
+        answer = missing or say(language, f'{prefix}_{"several" if len(candidates) > 1 else "confirm"}')
+    else:
+        verb = VERBS[action][language == 'en']
+        answer = missing or say(language, 'several' if len(candidates) > 1 else 'confirm_one', verb=verb)
+    response = jsonable_encoder(base_result(
+        state, 'clarify', answer, sources, tools=tools, as_of=registration['as_of'], choice_key=state['request_key'],
+        **choices_payload(db, term, candidates, action, language, registration=registration)))
+    return record_chat(db, state['user'], term.id, state['request_key'], state['digest'], response)
+
+
 # LangGraph 節點「registration_tool」（寫入工具）：在單一加鎖交易內加選或退選一門課，並保存重送紀錄。
 def registration_tool(state):
     """Run one add or drop inside a single locked transaction, then record the replay."""
-    user, term_id, intent, language = state['user'], state['term_id'], state['intent'].intent, state['language']
+    user, term_id, language = state['user'], state['term_id'], state['language']
     tools = [*state['tools'], 'resolve_section']
     if term_id is None:
         return {'result': base_result(state, 'clarify', say(language, 'choose_term'), web_sources(None, language),
@@ -960,11 +1175,17 @@ def registration_tool(state):
             db.execute(text("SET LOCAL statement_timeout = '2s'"))
             term = reg.get_term(db, term_id, 'share')
             st = reg.student_term(db, user['student_id'], term_id, True)
-            replay = reg.replay_response(db, st.student_id, term_id, state['request_key'], state['digest'])
+            replay = replay_chat(db, user, term_id, state['request_key'], state['digest'])
             if replay is not None:
-                return {'result': replay[1]}
+                return {'result': replay}
             registration = reg.registration_status(db, term)
             phase = registration['phase']
+            if state.get('choice_key'):
+                intent, section_id = confirm_section_choice(db, state, registration)
+                state = {**state, 'intent': Intent(intent=intent, explicit_request=True), 'llm': {'local_rules': True}}
+                tools = ['confirm_section_choice']
+            else:
+                intent = state['intent'].intent
             if state.get('initial_only') and phase != 'INITIAL':
                 # 指定「初選」的請求只做初選登記或取消登記；不是初選期間就不變更任何選課，
                 # 不會改成正式加選或退掉已選上的課。
@@ -974,54 +1195,26 @@ def registration_tool(state):
                     'registration': registration, 'language': language, 'agent': agent_trace(state, tools),
                     'sources': [search_link(term_id, language)] if adding else [applications_link(term_id, language),
                                                                                 timetable_links(term_id, language)]})
-            # During initial registration "drop" means cancelling one of the student's pending registrations.
-            cancelling = intent == 'drop_course' and phase == 'INITIAL'
-            scope = {'enrolled_by': st.student_id if intent == 'drop_course' and not cancelling else None,
-                     'pending_by': st.student_id if cancelling else None,
-                     'school': roadmap.mentioned_school(state['message'])}
-            exact, partial = match_sections(db, term_id, state.get('course'), state.get('section'), **scope)
-            candidates = exact or partial
-            missing = None
-            if not candidates and state.get('section') and state.get('course'):
-                # The course has no such section (「AB 班」): offer the course's own sections instead.
-                exact, partial = match_sections(db, term_id, state['course'], None, **scope)
-                if exact or partial:
-                    candidates, missing = exact or partial, say(language, 'section_unknown', no=state['section'])
-            if state.get('section_unclear') or missing:
-                # Two sections were named, or one the course does not have: the student must choose.
-                exact = []
-            try:
-                section_id = resolve_choice(exact, candidates, state.get('selected_section'))
-            except DomainError as error:
-                raise DomainError(error.status, error.code, say(language, 'choice_invalid'),
-                                  {'language': language}) from None
-
-            if intent == 'add_course' and phase == 'INITIAL':
-                response = register_initial(state, db, term, st, section_id, candidates, tools, missing)
-                check_deadline(state)
-                return {'result': response}
-            if cancelling:
-                response = cancel_registration(state, db, term, st, section_id, candidates, tools, missing)
-                check_deadline(state)
-                return {'result': response}
-            if phase != 'ADD_DROP':
+            if phase not in PHASE_ACTIONS:
                 raise DomainError(409, 'REGISTRATION_CLOSED', i18n.REASONS[language]['REGISTRATION_CLOSED'],
                                   {'registration': registration, 'sources': web_sources(term_id, language),
                                    'language': language, 'agent': agent_trace(state, tools)})
-            if section_id is None:
-                if intent == 'drop_course' and not candidates:
-                    answer = say(language, 'not_in_timetable' if state.get('course') else 'nothing_to_drop')
-                    return {'result': base_result(state, 'clarify', answer, [timetable_links(term_id, language)],
-                                                  tools=tools, as_of=reg.now(db))}
-                if not candidates:
-                    return {'result': base_result(state, 'clarify', say(language, 'not_found'),
-                                                  [search_link(term_id, language)], tools=tools, as_of=reg.now(db))}
-                action = 'drop' if intent == 'drop_course' else 'add'
-                verb = VERBS[action][language == 'en']
-                answer = missing or say(language, 'several' if len(candidates) > 1 else 'confirm_one', verb=verb)
-                sources = [timetable_links(term_id, language)] if action == 'drop' else [search_link(term_id, language)]
-                return {'result': base_result(state, 'clarify', answer, sources, tools=tools, as_of=reg.now(db),
-                                              **choices_payload(db, term, candidates, action, language))}
+            action = PHASE_ACTIONS[phase][intent]
+            if not state.get('choice_key'):
+                course_ids, multiple = catalog_mentions(db, state)
+                if multiple:
+                    return reply({**state, 'reply': 'one_at_a_time', 'tools': tools})
+                section_id, candidates, missing = match_request_sections(db, state, action, course_ids)
+                if section_id is None:
+                    result = offer_registration_choices(db, state, term, registration, candidates, action, tools, missing)
+                    check_deadline(state)
+                    return {'result': result}
+
+            if phase == 'INITIAL':
+                submit = register_initial if action == 'apply' else cancel_registration
+                result = submit(state, db, term, st, section_id, tools)
+                check_deadline(state)
+                return {'result': result}
 
             try:
                 if intent == 'add_course':
@@ -1052,7 +1245,7 @@ def registration_tool(state):
                     enrollment_id=outcome.enrollment.id, section_id=section_id,
                     total_credits=str(outcome.total_credits), submitted_at=submitted_at,
                     notification_id=outcome.notification_id)))
-            reg.record_response(db, st.student_id, term_id, state['request_key'], state['digest'], 200, response)
+            response = record_chat(db, user, term_id, state['request_key'], state['digest'], response)
             check_deadline(state)
             return {'result': response, 'tools': tools}
     except DBAPIError as error:
@@ -1067,16 +1260,9 @@ def check_deadline(state):
 
 
 # 初選期間的加選 = 提交初選登記（待分發，名額等分發時才決定）。
-def register_initial(state, db, term, st, section_id, candidates, tools, missing=None):
+def register_initial(state, db, term, st, section_id, tools):
     """During initial registration an add request submits a PENDING registration (seats come at allocation)."""
     user, term_id, language = state['user'], term.id, state['language']
-    if section_id is None:
-        if not candidates:
-            return base_result(state, 'clarify', say(language, 'not_found'), [search_link(term_id, language)],
-                               tools=tools, as_of=reg.now(db))
-        answer = missing or say(language, 'initial_several' if len(candidates) > 1 else 'initial_confirm')
-        return base_result(state, 'clarify', answer, [search_link(term_id, language)], tools=tools, as_of=reg.now(db),
-                           **choices_payload(db, term, candidates, 'apply', language))
     tools.append('register_initial')
     try:
         application = reg.apply(db, st.student_id, term_id, section_id, user['id'], channel=state['channel'],
@@ -1092,22 +1278,13 @@ def register_initial(state, db, term, st, section_id, candidates, tools, missing
             application, language, status='PENDING', term_id=term_id, enrollment_id=None,
             application_id=application['application_id'], section_id=section_id, total_credits=str(total),
             submitted_at=submitted_at, notification_id=None)))
-    reg.record_response(db, st.student_id, term_id, state['request_key'], state['digest'], 200, response)
-    return response
+    return record_chat(db, user, term_id, state['request_key'], state['digest'], response)
 
 
 # 初選期間取消一筆待分發登記，走和網頁相同的服務。
-def cancel_registration(state, db, term, st, section_id, candidates, tools, missing=None):
+def cancel_registration(state, db, term, st, section_id, tools):
     """Cancel one PENDING initial registration through the shared service, then record the replay."""
     user, term_id, language = state['user'], term.id, state['language']
-    if section_id is None:
-        if not candidates:
-            answer = say(language, 'not_pending' if state.get('course') else 'nothing_pending')
-            return base_result(state, 'clarify', answer, [applications_link(term_id, language)], tools=tools,
-                               as_of=reg.now(db))
-        answer = missing or say(language, 'cancel_several' if len(candidates) > 1 else 'cancel_confirm')
-        return base_result(state, 'clarify', answer, [applications_link(term_id, language)], tools=tools,
-                           as_of=reg.now(db), **choices_payload(db, term, candidates, 'cancel', language))
     tools.append('cancel_registration')
     try:
         application_id = reg.cancel_application(db, st.student_id, term_id, section_id, user['id'],
@@ -1124,8 +1301,7 @@ def cancel_registration(state, db, term, st, section_id, candidates, tools, miss
             section, language, status='CANCELLED', term_id=term_id, enrollment_id=None,
             application_id=application_id, section_id=section_id, total_credits=str(total),
             submitted_at=submitted_at, notification_id=None)))
-    reg.record_response(db, st.student_id, term_id, state['request_key'], state['digest'], 200, response)
-    return response
+    return record_chat(db, user, term_id, state['request_key'], state['digest'], response)
 
 
 # 指定的唯讀工具：以參數化 SELECT 查公開課程 View。
@@ -1166,6 +1342,15 @@ def read_tool(state):
                                       tools=tools)}
     with SessionLocal() as db:
         term = reg.get_term(db, term_id)
+        if state.get('initial_only') and kind in ('drop_check', 'eligibility'):
+            status = reg.registration_status(db, term)
+            if status['phase'] != 'INITIAL':
+                tools.append('get_registration_status')
+                cancelling = kind == 'drop_check'
+                answer = say(language, 'initial_cancel_closed' if cancelling else 'initial_closed')
+                link = applications_link(term_id, language) if cancelling else search_link(term_id, language)
+                return {'result': base_result(state, 'student_query', answer, [link],
+                                              tools=tools, as_of=status['as_of'], registration=status)}
         if kind == 'registration_status':
             tools.append('get_registration_status')
             status = reg.registration_status(db, term)
@@ -1299,7 +1484,8 @@ builder.add_node('decide', decide)
 builder.add_node('registration_tool', registration_tool)
 builder.add_node('read_tool', read_tool)
 builder.add_node('reply', reply)
-builder.add_edge(START, 'understand')
+builder.add_conditional_edges(START, lambda state: 'registration_tool' if state.get('choice_key') else 'understand',
+                              ['registration_tool', 'understand'])
 builder.add_edge('understand', 'decide')
 builder.add_conditional_edges('decide', route_after_decide, ['registration_tool', 'read_tool', 'reply'])
 for node in ('registration_tool', 'read_tool', 'reply'):
@@ -1326,13 +1512,14 @@ def localized_error(error, language):
 
 
 # 選課 Agent 入口：建立狀態 → 執行 LangGraph（有逾時限制）→ 記錄日誌（不記錄學生訊息）→ 回傳結果。
-async def handle(user, message, term_id, request_id, *, request_key=None, digest=None, selected_section=None,
+async def handle(user, message, term_id, request_id, *, request_key=None, digest=None, selected_section=None, choice_key=None,
                  channel='CHAT_TEXT', deadline=None, language=None, command=None):
     language = language or i18n.language_of(message)
     begin = time.monotonic()
     state: AgentState = {'user': user, 'message': message, 'language': language, 'command': command,
                          'term_id': term_id, 'request_id': request_id, 'request_key': request_key, 'digest': digest,
-                         'selected_section': selected_section, 'tools': [], 'channel': channel, 'deadline': deadline}
+                         'selected_section': selected_section, 'choice_key': choice_key,
+                         'tools': [], 'channel': channel, 'deadline': deadline}
     record: dict[str, Any] = {'request_id': request_id, 'graph': GRAPH_NAME, 'model': model_label(),
                               'api_style': settings.llama_api_style, 'language': language}
     try:

@@ -126,6 +126,72 @@ def test_at14_prerequisites_credits_unselectable_and_all_meetings(client, monkey
     assert restricted['plan']['section_ids'] == [section('DEMO-501')]
 
 
+def test_negative_availability_constrains_the_bilingual_trial_draft(client):
+    signin(client, 'student02')
+    before = row_counts(ADD_DROP)
+    for message in ('請試排兩門大語言模型的課，週二和週四下午，週二沒空。',
+                    'Build a trial schedule of two large language model courses. Tuesdays and Thursdays only, '
+                    'but I am unavailable on Tuesdays.'):
+        data = ask(client, message=message)
+        assert data['mode'] == 'recommendation', data
+        preview = data['recommendation']
+        by_code = {item['course_code']: item for item in preview['candidates']}
+        assert preview['plan'] and preview['plan']['section_ids'] == [section('DEMO-504')], {
+            code: item['reason_code'] for code, item in by_code.items()}
+        assert by_code['DEMO-501']['reason_code'] == 'TIME_PREFERENCE_MISMATCH'
+    for message, instruction in (('推薦兩門大語言模型的課，週二 16:00 到 10:00。', '請再確認可上課的星期'),
+                                 ('Recommend two large language model courses, Tuesday 16:00 to 10:00.',
+                                  'Please specify an available day and time range')):
+        data = ask(client, message=message)
+        assert data['mode'] == 'clarify' and instruction in data['answer'], data
+        assert data.get('recommendation') is None
+    with SessionLocal.begin() as db:
+        meeting = db.scalar(select(SectionMeeting).where(SectionMeeting.section_id == section('DEMO-504')))
+        meeting.weekday = 6
+    for message in ('請試排兩門大語言模型的課。週一到週五都沒空。',
+                    'Build a trial schedule of two large language model courses. I am unavailable Monday through Friday.'):
+        preview = ask(client, message=message)['recommendation']
+        assert preview['plan']['section_ids'] == [section('DEMO-504')]
+    assert row_counts(ADD_DROP) == before
+
+
+def test_qualifiers_apply_to_the_whole_weekday_list_in_both_languages(client):
+    signin(client, 'student02')
+    with SessionLocal.begin() as db:
+        meeting = db.scalar(select(SectionMeeting).where(SectionMeeting.section_id == section('DEMO-501')))
+        meeting.start_time, meeting.end_time = time(9), time(11)
+
+    for message in ('請試排兩門大語言模型的課，我有空的是週二、四下午。',
+                    'Build a trial schedule of two large language model courses. '
+                    'I am available on Tuesday and Thursday afternoons.'):
+        preview = ask(client, message=message)['recommendation']
+        reasons = {item['course_code']: item['reason_code'] for item in preview['candidates']}
+        assert reasons['DEMO-501'] == 'TIME_PREFERENCE_MISMATCH', message
+        assert preview['plan']['section_ids'] == [section('DEMO-504')], message
+
+    for message in ('請試排兩門大語言模型的課，週二、四下午都沒空。',
+                    'Build a trial schedule of two large language model courses. '
+                    'I am unavailable Tuesday and Thursday afternoons.'):
+        preview = ask(client, message=message)['recommendation']
+        reasons = {item['course_code']: item['reason_code'] for item in preview['candidates']}
+        assert reasons['DEMO-501'] is None, message
+        assert reasons['DEMO-504'] == 'TIME_PREFERENCE_MISMATCH', message
+
+
+def test_weekday_shorthand_preserves_separate_preferences_and_course_counts():
+    for message, expected in (
+        ('週二上午、四下午', [(2, time(8), time(12)), (4, time(13), time(18))]),
+        ('我週二有空、四下午沒空', [(2, time(0), time(23, 59))]),
+        ('I am available Tuesday, Thursday afternoon is unavailable.', [(2, time(0), time(23, 59))]),
+        ('I am available Tuesday and Thursday, not in the afternoon.',
+         [(day, start, end) for day in (2, 4)
+          for start, end in ((time(0), time(13)), (time(18), time(23, 59)))]),
+        ('週二、四門課太多，週五下午都可以', [(2, time(13), time(18)), (5, time(13), time(18))]),
+    ):
+        windows = chat.message_windows(message)
+        assert [(row.weekday, row.start_time, row.end_time) for row in windows] == expected, message
+
+
 @pytest.mark.parametrize(('term', 'phase', 'status'), [
     (ADD_DROP, 'ADD_DROP', 'ENROLLED'), (INITIAL, 'INITIAL', 'PENDING'),
 ])
