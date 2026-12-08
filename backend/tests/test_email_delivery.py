@@ -1,7 +1,6 @@
 """Email rendering and Gmail SMTP delivery: no external connection or delivery.
 
-The default transport is Gmail SMTP with an app password; the Gmail API option is covered in
-test_teacher_spec.py (AT-40/41).
+The default Gmail API transport is covered in test_teacher_spec.py (AT-40/41).
 """
 # 【測試內容】信件內容與寄送（Gmail API / SMTP 皆以模擬方式測試，不會真的寄信）。老師需求 T-03。
 
@@ -135,15 +134,16 @@ def test_unreachable_server_is_retried(job, monkeypatch):
     assert exc.value.code == 'SMTP_UNREACHABLE' and not exc.value.permanent
 
 
-def test_mailpit_with_credentials_reports_auth_unsupported(job, monkeypatch):
-    smtp = FakeSMTP()
-    install_fake(monkeypatch, smtp)
+@pytest.mark.parametrize(('host', 'port'), [('mailpit', 1025), ('smtp.gmail.com', 587)])
+def test_smtp_refuses_to_connect_with_credentials_without_tls(job, monkeypatch, host, port):
+    monkeypatch.setattr(settings, 'smtp_host', host)
+    monkeypatch.setattr(settings, 'smtp_port', port)
     monkeypatch.setattr(settings, 'smtp_user', 'sender@example.test')
     monkeypatch.setattr(settings, 'smtp_password', type(settings.smtp_password)('test-private-password'))
+    monkeypatch.setattr(worker.smtplib, 'SMTP', lambda *a, **k: pytest.fail('must not connect with credentials without TLS'))
     with pytest.raises(worker.SMTPConfigurationError) as exc:
         worker.deliver(job)
-    assert exc.value.code == 'SMTP_AUTH_UNSUPPORTED'
-    assert smtp.calls == ['ehlo']
+    assert exc.value.code == 'SMTP_AUTH_TLS_REQUIRED' and exc.value.permanent
 
 
 def test_starttls_unsupported_does_not_fall_back_to_plaintext(job, monkeypatch):
@@ -207,8 +207,6 @@ def test_quit_failure_preserves_acceptance_and_old_term_link(job, monkeypatch, c
 
 
 def test_logs_explain_configuration_failure_without_credentials(job, monkeypatch, caplog):
-    smtp = FakeSMTP()
-    install_fake(monkeypatch, smtp)
     monkeypatch.setattr(settings, 'smtp_user', 'sender@example.test')
     monkeypatch.setattr(settings, 'smtp_password', type(settings.smtp_password)('test-private-password'))
     monkeypatch.setattr(worker, 'claim_one', lambda: job)
@@ -216,7 +214,7 @@ def test_logs_explain_configuration_failure_without_credentials(job, monkeypatch
     with caplog.at_level(logging.INFO, logger='courses.worker'):
         assert worker.process_one()
     record = json.loads(caplog.records[-1].message)
-    assert record['transport'] == 'smtp' and record['error_code'] == 'SMTP_AUTH_UNSUPPORTED'
+    assert record['transport'] == 'smtp' and record['error_code'] == 'SMTP_AUTH_TLS_REQUIRED'
     assert 'Mailpit' in record['hint']
     for secret in ('sender@example.test', 'recipient@example.test', 'test-private-password'):
         assert secret not in caplog.text
@@ -289,6 +287,7 @@ def test_verify_gmail_api_names_missing_and_malformed_settings_without_values(mo
 def test_gmail_ssl_port_465_uses_implicit_tls(job, monkeypatch):
     gmail_smtp(monkeypatch)
     monkeypatch.setattr(settings, 'smtp_port', 465)
+    monkeypatch.setattr(settings, 'smtp_starttls', False)
     smtp = FakeSMTP(before={'auth'})
     opened = []
     monkeypatch.setattr(worker.smtplib, 'SMTP', lambda *a, **k: pytest.fail('465 must not use plain SMTP'))

@@ -123,15 +123,17 @@ def test_at22_candidates_and_non_commands_preserve_timetable(client):
     assert [choice['code'] for choice in by_title['choices']] == ['NTNU-CS-002', 'NTUST-CS-002', 'NTUST-ET-001']
     assert by_title['choice_total'] == 3
     assert all(row['school_name'] and row['meetings'] and row['remaining'] for row in by_title['choices'])
-    assert [choice['section_no'] for choice in ask(client, same_course).json()['choices']] == ['A', 'B']
-    assert ask(client, '幫我加選高等計算').json()['mode'] == 'clarify'
-    for text in ('我可以加選資料庫設計嗎？', '我不要加選資料庫設計', '「我要加選資料庫設計」',
-                 '我要加選資料庫設計嗎', '我要加選這門課', '我要加選 NTUST-ET-001、NTUST-ET-002'):
-        assert ask(client, text).json()['mode'] != 'add_course'
-    invalid = ask(client, ambiguous, section_id=section('NTU-EE-002'))
+    assert [choice['section_no'] for choice in ask(client, same_course, key='same-course').json()['choices']] == ['A', 'B']
+    assert ask(client, '幫我加選高等計算', key='partial-course').json()['mode'] == 'clarify'
+    inquiries = ('我可以加選資料庫設計嗎？', '我不要加選資料庫設計', '「我要加選資料庫設計」',
+                 '我要加選資料庫設計嗎', '我要加選這門課', '我要加選 NTUST-ET-001、NTUST-ET-002')
+    for index, text in enumerate(inquiries):
+        assert ask(client, text, key=f'guard-{index}').json()['mode'] != 'add_course'
+    invalid = ask(client, ambiguous, key='invalid-choice', section_id=section('NTU-EE-002'), choice_key=by_title['choice_key'])
     assert invalid.status_code == 409 and invalid.json()['code'] == 'CHAT_CHOICE_INVALID'
     assert transaction_counts() == before
-    assert ask(client, ambiguous, section_id=section('NTNU-CS-002')).json()['action']['school_code'] == 'NTNU'
+    assert ask(client, ambiguous, key='valid-choice', section_id=section('NTNU-CS-002'),
+               choice_key=by_title['choice_key']).json()['action']['school_code'] == 'NTNU'
     data = ask(client, same_course + '第B班', key='specific')
     assert data.json()['action']['section_id'] == section('NTU-EE-001', 'B')
 
@@ -191,7 +193,8 @@ def test_at23_initial_registers_directly_and_closed_shows_schedule(client, monke
     assert listed['mode'] == 'clarify' and listed['choice_action'] == 'apply'
     cs101 = uid('section/initial/CS101/A')
     assert cs101 in [choice['section_id'] for choice in listed['choices']]
-    picked = ask(client, '我要加選程式', term=INIT, key='initial-pick', section_id=cs101).json()
+    picked = ask(client, '我要加選程式', term=INIT, key='initial-pick', section_id=cs101,
+                 choice_key=listed['choice_key']).json()
     assert picked['mode'] == 'add_course' and picked['action']['status'] == 'PENDING'
     assert picked['action']['section_id'] == cs101
     other = ask(client, '我要登記初選 CS301', term=INIT, key='initial-again').json()
@@ -588,7 +591,8 @@ def test_chinese_drop_lists_own_sections_before_changing_anything(client):
     assert listed['mode'] == 'clarify' and listed['choice_action'] == 'drop'
     assert [choice['section_id'] for choice in listed['choices']] == [section('NTUST-ET-001')]
     assert transaction_counts() == before
-    picked = ask(client, '幫我退選計算機結構', key='drop-picked', section_id=section('NTUST-ET-001')).json()
+    picked = ask(client, '幫我退選計算機結構', key='drop-picked', section_id=section('NTUST-ET-001'),
+                 choice_key=listed['choice_key']).json()
     assert picked['mode'] == 'drop_course' and picked['action']['status'] == 'DROPPED'
     other = ask(client, '幫我退選計算機結構', key='drop-other', section_id=section('NTUST-ET-002'))
     assert other.status_code == 409 and other.json()['code'] == 'CHAT_CHOICE_INVALID'

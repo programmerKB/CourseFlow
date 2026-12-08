@@ -12,7 +12,7 @@ from unicodedata import normalize
 from ..services import registration as reg
 from ..core.catalog_data import normalize_name, school_prefix
 from ..core.db import SessionLocal
-from ..core.errors import DomainError
+from .privacy import INTENT_TRACE_FIELDS, redact
 
 
 COMMAND = re.compile(
@@ -33,7 +33,12 @@ AMBIGUOUS = re.compile(r'["\'「」『』“”‘’?,，、;；\n]|(?:可以|�
 UNSPECIFIED_COURSE = {'這個', '這門課', '這門', '那門課', '那門', '該課', '它', '我的課', '我的課程'}
 # Accept a separated class number or the common unseparated "A班" or "01班". Speech
 # transcripts may also put a space before 班 ("CS101 A 班").
-CLASS_NUMBER = re.compile(r'(?:第([^第()]{1,32})班|班號\s*([a-z0-9_-]{1,32})|[\s(]+([a-z0-9_-]{1,32})\s*班\)?|([a-z]|\d{1,8})\s*班)$')
+CLASS_NUMBER = re.compile(r'(?:第([^第()]{1,32})班|班(?:別|號)\s*:?\s*([^，。！？、；,;!?]{1,32})|'
+                          r'[\s(]+([a-z0-9_./-]{1,32})\s*班\)?|([a-z]|\d{1,8})\s*班)$', re.I)
+
+
+def normalize_section_no(value):
+    return ' '.join(normalize('NFKC', value).casefold().split())
 
 
 # 解析後的指令：動作（加選 / 退選 / 取消登記）、課號或課名、班別。
@@ -75,17 +80,51 @@ def parse_command(message):
         prefix = target[:class_number.start()].rstrip(' (')
         # The digits at the end of a course code belong to that code.
         if prefix and not prefix.endswith('-'):
-            target, number = prefix, normalize_name(raw_number)
+            target, number = prefix, normalize_section_no(raw_number)
     target, school = school_prefix(normalize_name(target))
     return Command(target, school, number, initial_only, operation)
 
 
 # 計算這次請求的指紋（學期 + 管道 + 內容雜湊 + 班別），用於 Idempotency-Key 防止重複送出。
-def fingerprint(term_id, channel, content, section_id=None):
+def fingerprint(term_id, channel, content, section_id=None, choice_key=None):
     path = '/api/v1/chat/voice' if channel == 'CHAT_VOICE' else '/api/v1/chat'
-    return reg.request_fingerprint('POST', path, {
+    fields = {
         'term_id': term_id, 'sha256': hashlib.sha256(content).hexdigest(), 'section_id': section_id,
-    })
+    }
+    if choice_key is not None:
+        fields['choice_key'] = choice_key
+    return reg.request_fingerprint('POST', path, fields)
+
+
+def transcript_digest(transcript):
+    return hashlib.sha256(transcript.strip().encode('utf-8')).hexdigest()
+
+
+def safe_chat_response(db, user, body):
+    response = {key: value for key, value in body.items() if not key.startswith('_')}
+    if transcript := response.get('transcript'):
+        response['transcript'] = redact(db, user, transcript, response.get('language') or 'zh')
+    agent = response.get('agent') or {}
+    llm = agent.get('llm') or {}
+    if isinstance(llm.get('output'), dict):
+        output = {key: value for key, value in llm['output'].items() if key in INTENT_TRACE_FIELDS}
+        response['agent'] = {**agent, 'llm': {**llm, 'output': output}}
+    return response
+
+
+def record_chat(db, user, term_id, request_key, request_digest, body):
+    """Keep a masked replay transcript and bind voice choices to a digest of the original."""
+    public = safe_chat_response(db, user, body)
+    stored = public
+    if body.get('choice_key') and body.get('transcript'):
+        stored = {**public, '_choice_message_digest': transcript_digest(body['transcript'])}
+    reg.record_response(db, user['student_id'], term_id, request_key, request_digest, 200, stored)
+    return public
+
+
+def replay_chat(db, user, term_id, request_key, digest):
+    replay = reg.replay_response(db, user['student_id'], term_id, request_key, digest)
+    return safe_chat_response(db, user, replay[1]) if replay is not None else None
 
 
 # 同一個 Idempotency-Key 已處理過時，直接回傳上次的結果（重送不會重複選課）。
@@ -93,18 +132,5 @@ def existing_response(user, term_id, request_key, digest):
     if term_id and request_key:
         with SessionLocal() as db:
             reg.get_term(db, term_id)
-            replay = reg.replay_response(db, user['student_id'], term_id, request_key, digest)
-            if replay is not None:
-                return replay[1]
+            return replay_chat(db, user, term_id, request_key, digest)
     return None
-
-
-# 只有唯一完全符合的班別才能直接送出；學生點選的班別必須在列出的候選中（中英文共用）。
-def resolve_choice(exact, partial, selected):
-    """Only one exact match can be submitted without an explicit section selection."""
-    candidates = exact or partial
-    if selected is not None:
-        if selected not in candidates[:5]:
-            raise DomainError(409, 'CHAT_CHOICE_INVALID', '班別已變動，請重新查詢並選擇。')
-        return selected
-    return exact[0] if len(exact) == 1 else None

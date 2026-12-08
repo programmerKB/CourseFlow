@@ -40,6 +40,8 @@ SMTP_HINTS = {
                            '應用程式密碼後重建 api 與 worker，再執行 manage retry-failed 重寄。',
     'SMTP_AUTH_FAILED': 'Gmail 拒絕登入：SMTP_USER 須是完整 Gmail 地址，SMTP_PASSWORD 須是 16 碼「應用程式密碼」'
                         '（帳戶要先開啟兩步驟驗證），不是 Gmail 登入密碼。修正後執行 manage retry-failed 重寄。',
+    'SMTP_AUTH_TLS_REQUIRED': 'SMTP 登入需要 TLS。請啟用 SMTP_STARTTLS 或使用 SMTP_PORT=465。'
+                              'Mailpit 預覽請清空 SMTP_USER 與 SMTP_PASSWORD。',
     'SMTP_UNREACHABLE': '連不到 SMTP 伺服器：核對 SMTP_HOST、SMTP_PORT（Gmail 為 smtp.gmail.com、587）與主機對外網路。',
     'SMTP_STARTTLS_UNSUPPORTED': '伺服器不支援 STARTTLS；請核對 SMTP_HOST、SMTP_PORT 與 SMTP_STARTTLS。Gmail 使用 smtp.gmail.com:587 並開啟 STARTTLS。',
     'SMTP_AUTH_UNSUPPORTED': '伺服器不支援帳密登入；若目前連到 Mailpit，寄送真實郵件需改成 smtp.gmail.com。Mailpit 預覽請清空 SMTP_USER 與 SMTP_PASSWORD。',
@@ -153,9 +155,13 @@ def build_message(job):
 # 連線 SMTP → 升級 TLS → 登入；絕不使用明文登入。
 def open_smtp():
     """Connect, upgrade to TLS and log in. Never falls back to plaintext login."""
-    if settings.smtp_host.strip().lower() == 'smtp.gmail.com' and not (settings.smtp_user.strip() and smtp_password()):
+    username, password = settings.smtp_user.strip(), smtp_password()
+    if settings.smtp_host.strip().lower() == 'smtp.gmail.com' and not (username and password):
         raise SMTPConfigurationError('SMTP_NOT_CONFIGURED')
     implicit_tls = settings.smtp_port == 465  # Gmail also offers SSL on 465 instead of STARTTLS on 587
+    use_starttls = settings.smtp_starttls and not implicit_tls
+    if username and not (implicit_tls or use_starttls):
+        raise SMTPConfigurationError('SMTP_AUTH_TLS_REQUIRED')
     try:
         if implicit_tls:
             smtp = smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=10,
@@ -166,16 +172,16 @@ def open_smtp():
         raise SMTPConfigurationError('SMTP_UNREACHABLE', permanent=False) from None
     try:
         smtp.ehlo_or_helo_if_needed()
-        if settings.smtp_starttls and not implicit_tls:
+        if use_starttls:
             if not smtp.has_extn('starttls'):
                 raise SMTPConfigurationError('SMTP_STARTTLS_UNSUPPORTED')
             smtp.starttls(context=ssl.create_default_context())
             smtp.ehlo()
-        if settings.smtp_user:
+        if username:
             if not smtp.has_extn('auth'):
                 raise SMTPConfigurationError('SMTP_AUTH_UNSUPPORTED')
             try:
-                smtp.login(settings.smtp_user.strip(), smtp_password())
+                smtp.login(username, password)
             except smtplib.SMTPAuthenticationError:
                 raise SMTPConfigurationError('SMTP_AUTH_FAILED') from None
     except BaseException:

@@ -602,7 +602,6 @@ export default function App() {
               canRegister={!busy && !personalLoading && !personalError}
               onOpenSection={openSection}
               onOpenSource={openChatSource}
-              onConfirmRegistration={setConfirmation}
               onRegistrationChange={refresh}
               onViewRegistration={(phase) => navigate(phase === "INITIAL" ? "applications" : "timetable")}
               onRequestLogin={() => setLoginOpen(true)}

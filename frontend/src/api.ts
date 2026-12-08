@@ -229,6 +229,7 @@ export type ChatResponse = {
   choice_total?: number;
   track_choices?: { track_code: string; title: string }[];
   choice_action?: "add" | "drop" | "apply" | "cancel" | null;
+  choice_key?: string;
   agent?: AgentTrace;
   registration?: Registration;
   transcript?: string;

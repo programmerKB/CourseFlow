@@ -8,18 +8,20 @@ LangGraph guards, tools and transactions run as with Llama 3.2 3B.
 
 import json
 import re
+from datetime import timedelta
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import func, select
 
 from app.agent import chat as chat_agent, i18n, registration_agent, voice
-from app.cli.seed import seed_university_catalog, uid
+from app.cli.seed import seed_section, seed_university_catalog, uid
 from app.core.auth import hash_password
 from app.core.config import settings
 from app.core.db import SessionLocal
-from app.core.models import AuditEvent, Enrollment, Term
+from app.core.models import AuditEvent, Course, Enrollment, Section, Term
 from app.llm import llama
+from app.services import registration
 from conftest import FIXED, signin
 
 MAIN = uid('term/main')
@@ -32,9 +34,11 @@ def sec(code, number='A', slug='main'):
     return uid(f'section/{slug}/{code}/{number}')
 
 
-def chat(client, message, *, term=MAIN, key='auto', section_id=None):
+def chat(client, message, *, term=MAIN, key='auto', section_id=None, choice_key=None):
     headers = {} if key is None else {'Idempotency-Key': str(uuid4()) if key == 'auto' else key}
     body = {'message': message, 'term_id': term, **({'section_id': section_id} if section_id else {})}
+    if choice_key:
+        body['choice_key'] = choice_key
     return client.post('/api/v1/chat', json=body, headers=headers)
 
 
@@ -114,7 +118,7 @@ def test_english_choices_actions_and_queries_use_english_names(client, catalog_t
         names = (choice['title'], choice['school_name'], choice['department_name'], choice['instructor_name'])
         assert not any(CJK.search(name) for name in names), names
     added = chat(client, 'Please enroll me in Advanced Computer Architecture.', term=CATALOG,
-                 section_id=sec('NTNU-CS-002', slug='university-catalog')).json()
+                 section_id=sec('NTNU-CS-002', slug='university-catalog'), choice_key=listed['choice_key']).json()
     assert added['action']['course_title'] == 'Advanced Computer Architecture'
     assert added['answer'].startswith('Done. You are now enrolled in NTNU-CS-002 Advanced Computer Architecture, '
                                       'section A at National Taiwan Normal University, Department of')
@@ -209,7 +213,11 @@ def test_requests_that_name_initial_registration_never_change_the_add_drop_timet
     signin(client)
     assert chat(client, 'Please enroll me in CS101, section A.').json()['mode'] == 'add_course'
     before = writes()
-    for message in ('Please cancel my initial registration for CS101, section A.', '幫我取消初選登記 CS101 A 班',
+    for message in ('Please cancel my registration for CS101 section A.',
+                    'Please cancel my CS101 section A registration.', 'Please withdraw my CS101 A application.',
+                    'Please drop CS101 A, 取消初選登記。',
+                    'Please cancel my initial registration for CS101, section A.', '幫我取消初選登記 CS101 A 班',
+                    '幫我取消 CS101 A 班',
                     '請取消登記 CS101 A班', '可以幫我把 CS101 A 班的初選登記取消嗎？',
                     'Please register me for CS201, section A in initial registration.', '我要登記初選 CS201 A 班',
                     '幫我把 CS201 A 班登記初選'):
@@ -220,13 +228,21 @@ def test_requests_that_name_initial_registration_never_change_the_add_drop_timet
     assert 'timetable was not changed' in english['message'] and not CJK.search(english['message'])
     chinese = chat(client, '幫我取消初選登記 CS101 A 班').json()
     assert chinese['message'].startswith('目前不是初選期間') and '正式課表沒有變更' in chinese['message']
+    for message, prefix in (('Can I cancel my pending registration for CS101 A?', 'Initial registration is not open'),
+                            ('我可以取消 CS101 A 班的初選登記嗎？', '目前不是初選期間')):
+        response = chat(client, message, key=None)
+        data = response.json()
+        assert response.status_code == 200 and data['mode'] == 'student_query', data
+        assert data['answer'].startswith(prefix) and data['registration']['phase'] == 'ADD_DROP', data
+        assert data.get('action') is None
+    assert writes() == before and enrolled() == {sec('CS101')}
     # Without "initial", a drop during add/drop is still a drop.
     assert chat(client, 'Please drop CS101, section A.').json()['action']['status'] == 'DROPPED'
 
     # During initial registration the same words register and cancel a pending registration.
     registered = chat(client, 'Please register me for CS101, section A in initial registration.', term=INITIAL).json()
     assert registered['action']['status'] == 'PENDING'
-    cancelled = chat(client, 'Please cancel my initial registration for CS101, section A.', term=INITIAL).json()
+    cancelled = chat(client, 'Please cancel my registration for CS101, section A.', term=INITIAL).json()
     assert cancelled['action']['status'] == 'CANCELLED' and enrolled(INITIAL) == set()
 
 
@@ -234,12 +250,20 @@ def test_a_section_the_course_does_not_have_is_never_replaced_by_another(client)
     """Review: "CS201 section AB" added section A, the only section of CS201."""
     signin(client)
     before = writes()
-    english = chat(client, 'Please enroll me in CS201 section AB.').json()
-    assert english['mode'] == 'clarify' and english['answer'].startswith('I could not find section "AB"')
-    assert [choice['section_id'] for choice in english['choices']] == [sec('CS201')]
-    for message in ('我要加選 CS201 AB 班', '幫我加選 CS201 班號 AB'):
+    for label, message in (('AB', 'Please enroll me in CS201 section AB.'),
+                           ('AB', 'Please add CS201 class AB.'), ('A-2', 'Please add CS201 section A-2.'),
+                           ('A LAB', 'Please add CS201 section A Lab.'), ('A, LAB', 'Please add CS201 section A, Lab.'),
+                           ('A OR B', 'Please add CS201 section A or B.'),
+                           ('A-2', 'Please add CS201 section number: A-2.'),
+                           ('A-2', 'Please add CS201 A-2.'), ('MORNING1', 'Please add CS201 section MORNING1.')):
+        english = chat(client, message).json()
+        assert english['mode'] == 'clarify' and english['answer'].startswith(f'I could not find section "{label}"'), english
+        assert [choice['section_id'] for choice in english['choices']] == [sec('CS201')]
+    for label, message in (('AB', '我要加選 CS201 AB 班'), ('AB', '幫我加選 CS201 班號 AB'),
+                           ('A-2', '我要加選 CS201 班號 A-2'), ('A-2', '幫我加選 CS201 A-2 班'),
+                           ('A LAB', '我要加選 CS201 班號 A Lab'), ('A LAB', '我要加選 CS201 A Lab 班')):
         chinese = chat(client, message).json()
-        assert chinese['answer'].startswith('找不到你指定的班別「AB」'), (message, chinese)
+        assert chinese['mode'] == 'clarify' and chinese['answer'].startswith(f'找不到你指定的班別「{label}」'), chinese
         assert [choice['section_id'] for choice in chinese['choices']] == [sec('CS201')]
     # A valid label that the course does not have, and two different sections in one request.
     for message in ('Please enroll me in CS101, section Z.', 'Please enroll me in CS101 section A, section B.',
@@ -248,12 +272,178 @@ def test_a_section_the_course_does_not_have_is_never_replaced_by_another(client)
         assert data['mode'] == 'clarify' and len(data['choices']) >= 1, (message, data)
     assert writes() == before and enrolled() == set()
     # Choosing an offered section is explicit, so the same request then adds that section.
-    chosen = chat(client, 'Please enroll me in CS201 section AB.', section_id=sec('CS201')).json()
+    prompt = 'Please enroll me in CS201 section AB.'
+    listed = chat(client, prompt).json()
+    chosen = chat(client, prompt, section_id=sec('CS201'), choice_key=listed['choice_key']).json()
     assert chosen['mode'] == 'add_course' and chosen['action']['section_id'] == sec('CS201')
     # A drop with a section the student does not have lists the student's own section of that course.
     drop = chat(client, '我要退選 CS201 B 班').json()
     assert drop['mode'] == 'clarify' and [choice['section_id'] for choice in drop['choices']] == [sec('CS201')]
     assert enrolled() == {sec('CS201')}
+
+
+def test_students_can_use_full_section_labels_in_both_languages(client):
+    signin(client)
+    with SessionLocal.begin() as db:
+        db.get(Section, sec('CS201')).section_no = 'A-2'
+    for message, status in (('Please add CS201 section A-2.', 'ENROLLED'), ('我要退選 CS201 班號 A-2', 'DROPPED'),
+                            ('我要加選 CS201 班號 A-2', 'ENROLLED'), ('Please drop CS201 section A-2.', 'DROPPED')):
+        data = chat(client, message).json()
+        assert data['action']['status'] == status and data['action']['section_no'] == 'A-2', data
+    label = 'Morning-Lab-Group-12345678901234'
+    assert len(label) == 32
+    with SessionLocal.begin() as db:
+        db.get(Section, sec('CS201')).section_no = label
+    added = chat(client, f'Please add CS201 section {label}.').json()
+    assert (added['action']['section_id'], added['action']['section_no']) == (sec('CS201'), label)
+    assert chat(client, '我要加選 CS101A班').json()['action']['section_id'] == sec('CS101')
+
+
+def test_multi_word_labels_and_real_course_codes_are_matched_to_the_catalog(client):
+    signin(client)
+    with SessionLocal.begin() as db:
+        seed_section(db, 'main', 'CS201', 'A Lab', uid('teacher/lin'), 30, [(5, '10:30', '12:00', 'TEST')])
+        seed_section(db, 'main', 'CS201', 'ALab', uid('teacher/lin'), 30, [(5, '10:30', '12:00', 'TEST')])
+        db.add(Course(id=uid('course/CS101A'), code='CS101A', title='專題研究', department_id=uid('dep/CS')))
+        db.flush()
+        seed_section(db, 'main', 'CS101A', 'B', uid('teacher/lin'), 30, [(4, '13:00', '14:00', 'TEST')])
+    for message, status in (('Please add CS201, section A Lab.', 'ENROLLED'), ('我要退選 CS201 A Lab 班', 'DROPPED'),
+                            ('我要加選 CS201 班號 A Lab', 'ENROLLED'), ('Please drop CS201 A Lab.', 'DROPPED')):
+        action = chat(client, message).json()['action']
+        assert action['status'] == status and action['section_id'] == sec('CS201', 'A Lab')
+    assert chat(client, 'Please add CS101A.').json()['action']['section_id'] == sec('CS101A', 'B')
+    assert chat(client, '我要退選 CS101A班').json()['action']['section_id'] == sec('CS101A', 'B')
+
+
+def test_polite_words_do_not_bypass_registration_conditions(client):
+    signin(client)
+    before = writes()
+    for message in ('Please add CS101 section A if you can find it offered on Friday.',
+                    'Please add CS101 section A if possible on Friday.', '如果 CS101 A 班是週五的話就幫我加選',
+                    'Please add CS101 section A only on Friday.', '我要加選 CS101 A 班（限週五授課）',
+                    'Please add CS101 section A on Friday.', '我要加選 CS101 A 班，若是週五授課',
+                    'Please add CS101 A when seats become available.', '等有名額再幫我加選 CS101 A 班'):
+        data = chat(client, message).json()
+        assert data['mode'] == 'clarify' and data.get('choice_key') is None and data.get('action') is None, (message, data)
+    assert writes() == before and enrolled() == set()
+    added = chat(client, 'Please add CS101 section A if possible.').json()
+    assert added['action']['status'] == 'ENROLLED' and enrolled() == {sec('CS101')}
+    assert chat(client, 'If you could, please drop CS101 section A.').json()['action']['status'] == 'DROPPED'
+
+
+def test_unresolved_section_and_daypart_requests_do_not_auto_enroll(client):
+    signin(client)
+    before = writes()
+    for message, label in (('我要加選 CS201 甲班', '甲'), ('我要加選 CS201 實驗A班', '實驗A'),
+                           ('Please add CS201 lab.', 'LAB')):
+        data = chat(client, message).json()
+        assert data['mode'] == 'clarify' and label in data['answer'], data
+        assert [choice['section_id'] for choice in data['choices']] == [sec('CS201')]
+    for message in ('我要加選下午的 CS201', 'Please add the evening CS201 class.',
+                    'Please add CS201 section A in the evening.', 'Please add CS201 tomorrow.',
+                    'Please add Data Structures after I check my other plans.', '確認課表後再幫我加選 CS201'):
+        data = chat(client, message).json()
+        assert data['mode'] == 'clarify' and not data.get('choice_key'), data
+    assert writes() == before and enrolled() == set()
+
+
+def test_literal_section_and_school_context_are_resolved_separately(client):
+    signin(client)
+    with SessionLocal.begin() as db:
+        db.get(Section, sec('CS201')).section_no = 'Morning Lab'
+    add = chat(client, 'Please add CS201 section Morning Lab, at NTUST.').json()
+    assert add['action']['section_no'] == 'Morning Lab', add
+    drop = chat(client, 'Please drop CS201 section Morning Lab for this term.').json()
+    assert drop['action']['status'] == 'DROPPED', drop
+    chinese = chat(client, '我要加選 CS201 班號 Morning Lab').json()
+    assert chinese['action']['section_no'] == 'Morning Lab', chinese
+
+
+def test_catalog_checks_full_course_mentions_even_if_model_only_returns_one(client, monkeypatch):
+    signin(client)
+    before = writes()
+
+    async def first_course_only(message, language):
+        hint = '資料結構' if language == 'zh' else 'Data Structures'
+        return registration_agent.Intent(intent='add_course', course=hint, explicit_request=True), {'stub': True}
+
+    monkeypatch.setattr(registration_agent, 'parse_intent', first_course_only)
+    for message in ('Please add Data Structures and Database Design.',
+                    'Please add Quantum Basket Weaving and Data Structures.',
+                    'Please add Data Structures and Quantum Basket Weaving.',
+                    'Please add Data Structures, section A, and Quantum Basket Weaving.',
+                    'Please add Data Structures and Quantum.',
+                    'Please add Quantum and Data Structures.',
+                    '可以幫我把資料結構和資料庫設計都加進課表嗎？',
+                    '請幫我加選資料結構和棋。'):
+        data = chat(client, message).json()
+        assert data['mode'] == 'clarify' and not data.get('choice_key'), data
+    assert writes() == before and enrolled() == set()
+    assert chat(client, 'Please add Data Structures, section A, and thank you.').json()['action']['course_code'] == 'CS201'
+
+
+def test_model_cannot_invent_or_reverse_the_requested_operation(client, monkeypatch):
+    signin(client)
+    before = writes()
+    monkeypatch.setattr(settings, 'chat_stub', False)
+    monkeypatch.setattr(settings, 'llama_base_url', 'http://192.0.2.10:11434')
+
+    async def wrong_direction(system, message, schema, *, purpose, **kwargs):
+        return {'intent': 'drop_course' if purpose == 'chinese_intent' else 'add_course',
+                'course': 'CS101', 'section': 'A', 'explicit_request': True}
+
+    monkeypatch.setattr(llama, 'chat_json', wrong_direction)
+    for message in ('Please drop CS101 A.', 'CS101 section A', '幫我把 CS101 A 班加進課表'):
+        data = chat(client, message).json()
+        assert data['mode'] == 'clarify' and data.get('action') is None and data.get('choice_key') is None, data
+    assert writes() == before and enrolled() == set()
+
+
+def test_confirmation_cannot_convert_an_initial_choice_to_add_or_drop(client, monkeypatch):
+    signin(client)
+    add_prompt = 'Please add CS101.'
+    add_key = chat(client, add_prompt, term=INITIAL).json()['choice_key']
+    assert chat(client, 'Please add CS201 section A.', term=INITIAL).json()['action']['status'] == 'PENDING'
+    drop_prompt = '我要退選 CS201 Z 班'
+    drop_choice = chat(client, drop_prompt, term=INITIAL).json()
+    assert drop_choice['choice_action'] == 'cancel'
+
+    monkeypatch.setattr(registration, 'now', lambda db: FIXED + timedelta(days=9))
+    signin(client, 'admin')
+    allocation = client.post(f'/api/v1/admin/terms/{INITIAL}/allocation')
+    assert allocation.status_code == 200 and allocation.json()['accepted_count'] == 1, allocation.text
+    signin(client)
+    before = writes()
+    for message, section_id, choice_key in ((add_prompt, sec('CS101', slug='initial'), add_key),
+                                             (drop_prompt, sec('CS201', slug='initial'), drop_choice['choice_key'])):
+        response = chat(client, message, term=INITIAL, section_id=section_id, choice_key=choice_key)
+        assert response.status_code == 409 and response.json()['code'] == 'CHAT_CHOICE_INVALID', response.text
+    assert writes() == before and enrolled(INITIAL) == {sec('CS201', slug='initial')}
+
+
+def test_confirmation_is_bound_to_original_message_student_and_offered_section(client, monkeypatch):
+    signin(client)
+    prompt = 'Please add CS101.'
+    offered = chat(client, prompt, key='offer').json()
+    choice_key, section_id = offered['choice_key'], sec('CS101')
+    assert chat(client, prompt, key='offer').json() == offered
+    for message, chosen, proof in ((prompt, section_id, None), (prompt, sec('CS201'), choice_key),
+                                   ('Please drop CS101.', section_id, choice_key)):
+        rejected = chat(client, message, section_id=chosen, choice_key=proof)
+        assert rejected.status_code == 409 and rejected.json()['code'] == 'CHAT_CHOICE_INVALID'
+    signin(client, 'student02')
+    assert chat(client, prompt, section_id=section_id, choice_key=choice_key).json()['code'] == 'CHAT_CHOICE_INVALID'
+    signin(client)
+
+    async def unexpected_model_call(*args, **kwargs):
+        raise AssertionError('Choice confirmation must use the offered action')
+
+    monkeypatch.setattr(registration_agent, 'parse_intent', unexpected_model_call)
+    added = chat(client, prompt, section_id=section_id, choice_key=choice_key, key='confirmed').json()
+    assert added['action']['status'] == 'ENROLLED' and added['action']['section_id'] == section_id
+    assert chat(client, prompt, section_id=section_id, choice_key=choice_key, key='confirmed').json() == added
+    assert chat(client, prompt, key='offer').json() == offered
+    assert chat(client, prompt, section_id=section_id, choice_key=choice_key).json()['code'] == 'CHAT_CHOICE_INVALID'
 
 
 def windows(plan):
@@ -284,6 +474,43 @@ def test_trial_schedule_keeps_every_day_time_and_count_the_student_named():
     assert chat_agent.ground_plan(model, '我有一個問題：RF 要修什麼').target_count == 3
 
 
+def test_trial_schedule_applies_exclusions_and_asks_about_invalid_times():
+    model = {'tool': 'recommend', 'topic': 'RF', 'available_times': [
+        {'weekday': 2, 'start_time': '00:00', 'end_time': '23:59'}]}
+    cases = (
+        ('I am available weekdays except Tuesday morning and all day Thursday.',
+         [(1, '00:00', '23:59'), (2, '00:00', '08:00'), (2, '12:00', '23:59'),
+          (3, '00:00', '23:59'), (5, '00:00', '23:59')]),
+        ('平日都可以，除了週二上午和週四整天。',
+         [(1, '00:00', '23:59'), (2, '00:00', '08:00'), (2, '12:00', '23:59'),
+          (3, '00:00', '23:59'), (5, '00:00', '23:59')]),
+        ('推薦 RF 的課，週二和週四下午，週二沒空', [(4, '13:00', '18:00')]),
+        ('只試排週二和週四的 RF 課，週二沒空', [(4, '00:00', '23:59')]),
+        ('Recommend RF courses, Tuesdays and Thursdays only.', [(2, '00:00', '23:59'), (4, '00:00', '23:59')]),
+        ('RF courses. I cannot attend Tuesdays or Thursdays.', [(d, '00:00', '23:59') for d in (1, 3, 5, 6, 7)]),
+        ('RF courses. I am unavailable Monday through Friday.', [(6, '00:00', '23:59'), (7, '00:00', '23:59')]),
+        ('請試排 RF 的課，週一到週五都沒空', [(6, '00:00', '23:59'), (7, '00:00', '23:59')]),
+        ('RF courses on weekdays only.', [(d, '00:00', '23:59') for d in range(1, 6)]),
+        ('RF courses on weekdays except Friday.', [(d, '00:00', '23:59') for d in range(1, 5)]),
+        ('平日除了週五，幫我試排 RF', [(d, '00:00', '23:59') for d in range(1, 5)]),
+        ('RF courses on Tuesday and Thursday afternoons, but I am unavailable Tuesday and Thursday 14:00 to 16:00.',
+         [(2, '13:00', '14:00'), (2, '16:00', '18:00'), (4, '13:00', '14:00'), (4, '16:00', '18:00')]),
+        ('試排 RF，週二至四下午', [(d, '13:00', '18:00') for d in (2, 3, 4)]),
+        ('RF courses. Tuesdays 9 a.m. to 2 p.m., except Tuesdays 10:00 to 11:00.',
+         [(2, '09:00', '10:00'), (2, '11:00', '14:00')]),
+        ('我要找 RF 的課，週四下午2點到4點', [(4, '14:00', '16:00')]),
+        ('Recommend RF courses, Tuesday 16:00 to 10:00.', None),
+        ('Recommend RF courses, weekdays 9–11.', None),
+        ('推薦 RF 的課，週二下午，但是週二沒空', None),
+    )
+    for message, expected in cases:
+        for plan in (chat_agent.ground_plan(model, message), chat_agent.local_roadmap_plan(message, 'rf_microwave')):
+            if expected is None:
+                assert plan.tool == 'clarify' and plan.availability_unclear, message
+            else:
+                assert plan.tool == 'recommend' and windows(plan) == expected, message
+
+
 def test_registration_requests_are_masked_before_the_model_like_queries(client, monkeypatch):
     """Review: the registration agent sent the raw sentence to the model; the query path masked it."""
     signin(client)
@@ -291,20 +518,31 @@ def test_registration_requests_are_masked_before_the_model_like_queries(client, 
     monkeypatch.setattr(settings, 'llama_base_url', 'http://192.0.2.10:11434')
     seen = []
 
-    async def model(system, message, schema, **_kwargs):
-        seen.append(message)
-        return registration_agent.stub_intent(message, 'zh' if CJK.search(message) else 'en')
+    async def model(system, message, schema, *, purpose, **_kwargs):
+        seen.append((purpose, message))
+        if purpose == 'course_plan':
+            return {'tool': 'courses', 'keyword': 'CS201'}
+        return registration_agent.stub_intent(message, 'zh' if purpose == 'chinese_intent' else 'en')
 
     monkeypatch.setattr(llama, 'chat_json', model)
     # The student's own name, e-mail addresses, a phone number and a password. (A login or student
     # number such as student01 is answered by the privacy guard before any model call.)
-    secrets = ('示範同學 01', 'me@mail.example.com', '0912-345-678', 'demo-secret')
+    secrets = ('示範同學 01', 'me＠mail．example．com', 'me@mail.example.com', '0912-345-678',
+               '０９１２－３４５－６７８', 'demo-secret', '+886-912-345-678', 'fixtureSecret97!',
+               'three secret words', '0912‑345‑678')
     english = chat(client, 'Please enroll me in CS101, section A. I am 示範同學 01, call 0912-345-678, '
-                           'password=demo-secret').json()
-    chinese = chat(client, '信箱 me@mail.example.com，電話 0912-345-678，幫我把 CS201 A 班加進課表').json()
-    assert len(seen) == 2 and all(code in text for code, text in zip(('CS101', 'CS201'), seen))
-    assert not any(secret in text for secret in secrets for text in seen), seen
-    assert '[redacted]' in seen[0] and '[個資]' in seen[1]
+                           'my password is demo-secret').json()
+    chinese = chat(client, '信箱me＠mail．example．com，電話０９１２－３４５－６７８，幫我把 CS201 A 班加進課表').json()
+    for message, marker in (('Show courses for CS201. Call +886-912-345-678. My password is fixtureSecret97!', '[redacted]'),
+                            ('查詢 CS201，電話0912‑345‑678。我的密碼是「three secret words」。', '[個資]')):
+        query = chat(client, message).json()
+        assert query['mode'] == 'sql_query' and query['agent']['graph'] == 'course_assistant', query
+        assert seen[-1][0] == 'course_plan' and marker in seen[-1][1], seen
+    assert [purpose for purpose, _ in seen] == ['english_intent', 'chinese_intent', 'course_plan', 'course_plan']
+    assert all(code in text for code, (_, text) in zip(('CS101', 'CS201', 'CS201', 'CS201'), seen))
+    assert not any(secret in text for secret in secrets for _, text in seen), seen
+    assert '[redacted]' in seen[0][1] and '[個資]' in seen[1][1]
+    assert seen[1][1].count('，') == 2
     # The guards and the course match still read the original sentence.
     assert english['mode'] == 'add_course' and chinese['mode'] == 'add_course'
 
