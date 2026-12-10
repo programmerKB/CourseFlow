@@ -14,6 +14,7 @@ import pytest
 
 from app.services import gmail
 from app import worker
+from app.services import mailbox
 from app.core.config import settings
 
 
@@ -69,7 +70,7 @@ def job(monkeypatch):
     monkeypatch.setattr(settings, 'smtp_password', type(settings.smtp_password)(''))
     monkeypatch.setattr(settings, 'smtp_from', '')
     return {'id': 'test-email-id', 'claim_token': 'test-claim', 'attempt_count': 1,
-            'email': 'recipient@example.test', 'type': 'ENROLLED',
+            'email': 'recipient@student.courseflow.dev', 'type': 'ENROLLED',
             'payload': {'term_code': '115-1', 'code': 'CS101', 'title': '程式設計'}}
 
 
@@ -264,7 +265,7 @@ def test_logs_explain_configuration_failure_without_credentials(job, monkeypatch
     record = json.loads(caplog.records[-1].message)
     assert record['transport'] == 'smtp' and record['error_code'] == 'SMTP_AUTH_TLS_REQUIRED'
     assert 'Mailpit' in record['hint']
-    for secret in ('sender@example.test', 'recipient@example.test', 'test-private-password'):
+    for secret in ('sender@example.test', 'recipient@student.courseflow.dev', 'test-private-password'):
         assert secret not in caplog.text
 
 
@@ -389,3 +390,49 @@ def test_verify_gmail_fails_when_sender_is_a_placeholder_even_if_the_token_works
     assert exit_code.value.code == 1 and json.loads(out)['token'] == 'OK'
     assert 'GMAIL_SENDER 格式不正確' in err and '你的帳號' in out  # readable JSON (ensure_ascii=False)
     gmail.clear_token_cache()
+
+
+@pytest.mark.parametrize('address', ['student01@example.test', 'a@sub.example', 'x@example.com', 'x@example.org',
+                                     'x@host.invalid', 'x@localhost', 'no-at-sign'])
+def test_reserved_test_domains_are_not_sent_through_real_mail(job, monkeypatch, address):
+    """A seeded @example.test inbox would only bounce: real transports refuse it before connecting."""
+    connected = []
+    install_fake(monkeypatch, FakeSMTP())
+    monkeypatch.setattr(worker, 'open_smtp', lambda: connected.append(True))
+    monkeypatch.setattr(settings, 'smtp_host', 'smtp.gmail.com')
+    job['email'] = address
+    with pytest.raises(worker.RecipientError) as exc:
+        worker.deliver(job)
+    assert exc.value.code == 'RECIPIENT_UNDELIVERABLE' and exc.value.permanent and connected == []
+    monkeypatch.setattr(settings, 'gmail_transport', 'api')
+    with pytest.raises(worker.RecipientError):
+        worker.deliver(job)
+
+
+@pytest.mark.parametrize('address', ['student01@gmail.com', 'b11500001@mail.ntust.edu.tw', 'x@example.com.tw',
+                                     'x@contest.org'])
+def test_real_domains_are_still_sent(address):
+    assert not mailbox.undeliverable(address) and mailbox.recipient(address) == address
+
+
+@pytest.mark.parametrize('sender, demo_inbox, expected', [
+    ('CourseFlow <you@gmail.com>', '', 'you+student03@gmail.com'),        # the sender's own Gmail, plus alias
+    ('you+courseflow@gmail.com', '', 'you+student03@gmail.com'),           # an existing alias is replaced
+    ('CourseFlow <you@gmail.com>', 'Demo <demo@gmail.com>', 'demo+student03@gmail.com'),  # DEMO_INBOX wins
+    ('CourseFlow <you@gmail.com>', 'demo@school.edu.tw', 'demo@school.edu.tw'),  # no plus alias outside Gmail
+    ('', '', None), ('CourseFlow <noreply@example.test>', '', None),        # no usable demo inbox: not sent
+])
+def test_demo_accounts_go_to_the_demo_inbox(monkeypatch, sender, demo_inbox, expected):
+    monkeypatch.setattr(settings, 'gmail_transport', 'api')
+    monkeypatch.setattr(settings, 'gmail_sender', sender)
+    monkeypatch.setattr(settings, 'demo_inbox', demo_inbox)
+    assert mailbox.recipient('student03@example.test') == expected
+
+
+def test_local_mailpit_preview_still_accepts_test_inboxes(job, monkeypatch):
+    smtp = FakeSMTP()
+    install_fake(monkeypatch, smtp)
+    for host in ('mailpit', '127.0.0.1', 'localhost'):
+        monkeypatch.setattr(settings, 'smtp_host', host)
+        job['email'] = 'student01@example.test'
+        assert worker.deliver(job).startswith('smtp:')

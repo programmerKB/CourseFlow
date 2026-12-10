@@ -73,6 +73,8 @@ class Settings(BaseSettings):
     gmail_client_secret: SecretStr = SecretStr('')
     gmail_refresh_token: SecretStr = SecretStr('')
     gmail_sender: str = ''
+    # 示範帳號（@example.test）的信改寄到這個信箱；空白時使用寄件人（GMAIL_SENDER 或 SMTP 帳號）。
+    demo_inbox: str = ''
 
     # 檢查 LLAMA_BASE_URL 必須是 http(s) 網址。
     @field_validator('llama_base_url')
@@ -86,7 +88,7 @@ class Settings(BaseSettings):
         return value
 
     # 文字設定去掉前後空白。
-    @field_validator('smtp_host', 'smtp_user', 'smtp_from', 'gmail_sender', 'gmail_client_id', mode='before')
+    @field_validator('smtp_host', 'smtp_user', 'smtp_from', 'gmail_sender', 'gmail_client_id', 'demo_inbox', mode='before')
     @classmethod
     def strip_text(cls, value):
         # A stray space after a value in .env must not turn into a DNS or login failure.
