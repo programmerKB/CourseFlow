@@ -16,6 +16,7 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
+  useCallback,
   type FormEvent,
 } from "react";
 import {
@@ -94,6 +95,9 @@ export default function App() {
     [check, setCheck] = useState<Eligibility | null>(null),
     [checking, setChecking] = useState(false);
   const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  // 教師在課程查詢按「查看修課名單」時要在「我的授課」打開的班別；打開後即清除。
+  const [rosterTarget, setRosterTarget] = useState<{ sectionId: string; at: number } | null>(null);
+  const clearRosterTarget = useCallback(() => setRosterTarget(null), []);
   const eligibilityRequest = useRef<AbortController | null>(null);
   const pendingKeys = useRef(new Map<string, string>()),
     operations = useRef(new Set<string>());
@@ -386,7 +390,18 @@ export default function App() {
         </button>
       );
     if (admin) return <Badge>管理員檢視</Badge>;
-    if (instructor) return <Badge>教師檢視</Badge>;
+    if (instructor)
+      return (
+        <button
+          className="small"
+          onClick={() => {
+            setRosterTarget({ sectionId: s.id, at: Date.now() });
+            navigate("teaching");
+          }}
+        >
+          查看修課名單
+        </button>
+      );
     const isEnrolled = status ? status === "ENROLLED" : table?.items.some((t) => t.id === s.id),
       isPending = status ? status === "PENDING" : apps.some((a) => a.id === s.id && a.status === "PENDING");
     if (isEnrolled)
@@ -612,7 +627,13 @@ export default function App() {
             {view === "rules" && <RulesPage />}
             {view === "teaching" &&
               (instructor ? (
-                <TeachingPage termId={termId} termCode={term?.code} onToast={setToast} />
+                <TeachingPage
+                  termId={termId}
+                  termCode={term?.code}
+                  onToast={setToast}
+                  focus={rosterTarget}
+                  onFocusApplied={clearRosterTarget}
+                />
               ) : (
                 <div className="state">
                   <h3>此頁限授課教師使用</h3>

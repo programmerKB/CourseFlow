@@ -1920,6 +1920,21 @@ fieldset:disabled {
   padding: 0 24px 16px;
   color: var(--muted);
 }
+.pending-roster {
+  margin-top: 20px;
+  border-top: 1px solid var(--border);
+  padding-top: 16px;
+}
+.pending-roster h3 {
+  margin: 0 0 4px;
+  padding: 0 24px;
+  font-size: 1rem;
+}
+.pending-roster > p {
+  margin: 0 0 12px;
+  padding: 0 24px;
+  color: var(--muted);
+}
 .teaching-sections {
   max-height: 420px;
   overflow-y: auto;
