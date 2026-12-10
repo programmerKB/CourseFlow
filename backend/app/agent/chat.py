@@ -932,8 +932,8 @@ def execute(state):
                     result = reg.eligibility(db, user['student_id'], tid, str(rows[0]['section_id']))
                     tools.append('check_my_eligibility')
                     if english:
-                        message = ('You are eligible now.' if result['eligible'] else registration_agent.english_error(
-                            result['reason_code'], tid, None, result['details'], db)['message'])
+                        message = ('You are eligible now.' if result['eligible'] else registration_agent.error_payload(
+                            result['reason_code'], tid, None, result['details'], db, 'en')['message'])
                         answer = (f'{rows[0]["code"]} {rows[0]["title"]}: {message} '
                                   f'Phase: {i18n.phase_name(result["phase"], language)}.')
                     else:
@@ -965,12 +965,9 @@ def execute(state):
                     meetings = [meeting for meeting in row['meetings'] if not day or meeting['weekday'] == day]
                     if day and not meetings:
                         continue
-                    times = registration_agent.meeting_text(meetings) if english else '、'.join(
-                        f'星期{"一二三四五六日"[m["weekday"] - 1]} {m["start_time"]:%H:%M}-{m["end_time"]:%H:%M}'
-                        for m in meetings)
                     # 列出班別，學生才知道選的是哪一班（例如「CS101 程式設計 A 班」）。
                     label = registration_agent.section_label(row, language)
-                    lines.append(f'• {label}' + localized(' ', ': ') + (times or localized('上課時間尚未安排', 'Time TBA')))
+                    lines.append(f'• {label}' + localized(' ', ': ') + i18n.meeting_text(meetings, language))
                     matches.append(row)
                 if lines:
                     parts.append(heading + '\n' + '\n'.join(lines))

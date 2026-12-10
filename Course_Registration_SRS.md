@@ -3,10 +3,10 @@
 | 項目 | 內容 |
 |---|---|
 | 專題 | 國立臺灣科技大學 資料庫設計期末專題 |
-| 文件版本 | 4.10｜沿用教師正式規格與 v3.3.1 驗收基準，補上 v3.4.0 的程式入口、v3.5.0 的中英文功能一致、v3.5.1 的候選確認、v3.6.0 的教師查看全部課程名單、v3.6.1 的待分發名單與 v3.6.2 的週課表信 |
+| 文件版本 | 4.11｜沿用教師正式規格與 v3.3.1 驗收基準，補上 v3.4.0 的程式入口、v3.5.0 的中英文功能一致、v3.5.1 的候選確認、v3.6.0 的教師查看全部課程名單、v3.6.1 的待分發名單、v3.6.2 的週課表信與 v3.6.3 的結構精簡 |
 | 日期 | 2026-12-06（Asia/Taipei）。4.0 版為 2026-11-24 |
 | 驗收依據 | 教師提供的 `Database.pdf`，University Course Registration System，第 1–4 節 |
-| 程式基準 | 本文件所在的程式目錄為 v3.6.2。已發布的驗收基準為 v3.3.1，開發起點為 v2.1.0（`a9c28f3`，見 §1.2）。 [v3.3.1 標籤](https://github.com/programmerKB/CourseFlow/tree/v3.3.1) |
+| 程式基準 | 本文件所在的程式目錄為 v3.6.3。已發布的驗收基準為 v3.3.1，開發起點為 v2.1.0（`a9c28f3`，見 §1.2）。 [v3.3.1 標籤](https://github.com/programmerKB/CourseFlow/tree/v3.3.1) |
 | 課程指定技術 | PostgreSQL、LangGraph、Llama 3.2 3B、Gmail API、Web 介面與自然語言助理。`v3.3.1` 全部實作，寄信預設使用 Gmail API（§7.2） |
 | 專題既有技術 | React、TypeScript、FastAPI、SQLAlchemy、Alembic、Docker Compose、Git、GitHub。`v3.3.1` 另用 Ollama 提供 Llama 3.2 3B、faster-whisper 轉寫語音，不使用雲端語言模型，並統計每次 Agent 推論的耗時、速度與 RAM/VRAM |
 
@@ -94,12 +94,13 @@ FR-14 擴充課程名稱參考國立臺灣大學、國立臺灣師範大學及�
 | 學期流程與預設部署（`v3.3.1`） | 公開的 115-1 依序經過初選、分發、加退選，不再停在結果公布。預設部署即為加退選期間；`manage open-add-drop` 讓初選模式的部署一步進入加退選；`ADD_DROP_*` 設定加退選時段，未設定時自動接在初選截止之後。 | [registration.py](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/backend/app/services/registration.py) · [configure_initial.py](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/backend/app/configure_initial.py) · [manage.py](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/backend/app/manage.py) |
 | 初選登記檢查（`v3.3.1`） | 登記當下執行 §4.2 規則 1–5，待分發登記與已選課一併計算；資格查詢在初選期間採同一檢查。網頁、英文與中文助理、語音共用。 | [registration.py](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/backend/app/services/registration.py) |
 | 授課教師帳號（`v3.3.1`） | 三校課庫 9 位示範教師各有 `INSTRUCTOR` 帳號（`teacher-ntu-ee` 等），所有可選班別都能查名單與登分；教師頁切換學期時只查詢新學期的班別。 | [seed.py](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/backend/app/seed.py) · [TeachingPage.tsx](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/frontend/src/pages/TeachingPage.tsx) |
-| 程式結構與註解（`v3.4.0`） | API 與通知 Worker 從 `main.py`、`worker.py` 啟動，命令列工具集中到 `cli/`（`python -m app.cli.<名稱>`），選課助理集中在 `agent/`。核心流程補上中文註解及需求對照。中英文助理的一致性另有驗收範圍。 | [程式導讀](README.md#程式導讀) · [中英文助理一致性驗收](README.md#中英文助理一致性驗收) · [v3.4.0 驗證報告](docs/history/verification-v3.4.0.md) |
-| 中英文功能一致（`v3.5.0`） | 中文與英文的自然語言加退選共用 LangGraph `registration_agent`（Llama 3.2 3B 解析，相同的防護與指定工具）；回覆、課名、學校、系所與畫面標籤只用學生使用的語言。提到初選的請求不會異動正式課表，不存在的班別請學生選擇，試排保留每天的時段與門數，送模型前兩條路徑都遮蔽個資。 | [選課 Agent](backend/app/agent/registration_agent.py) · [v3.5.0 驗證報告](docs/history/verification-v3.5.0.md) |
-| 候選確認與個資（`v3.5.1`） | 助理的候選班別以 `choice_key` 綁定原指令、學生、操作與階段，確認時在選課交易中核對；完整班號（`A-2`、`A Lab`）照原文比對；條件、時段、多門課與操作方向都以學生原句為準，模型無法推翻。試排支援排除條件；送模型前與語音重送紀錄都遮蔽個資；SMTP 備援只在 TLS 下登入。 | [選課 Agent](backend/app/agent/registration_agent.py) · [v3.5.1 驗證報告](docs/history/verification-v3.5.1.md) |
-| 教師查看全部課程名單（`v3.6.0`） | 每位教師都可列出學期所有班別並查看任一班的修課名單，本人授課的班排在最前面並標示；成績只能由授課教師登錄。另修正課表回覆缺班別、「我可以修…嗎」的資格檢查、重送鍵重播舊結果、分發信顯示代碼與登入時間差。 | [教師頁](frontend/src/pages/TeachingPage.tsx) · [v3.6.0 驗證報告](docs/history/verification-v3.6.0.md) |
-| 待分發名單（`v3.6.1`） | 教師名單另列初選登記待分發的學生（唯讀，不可登分），班別卡片顯示初選登記人數；課程查詢每班都可直接打開修課名單。 | [教師頁](frontend/src/pages/TeachingPage.tsx) · [v3.6.1 驗證報告](docs/history/verification-v3.6.1.md) |
-| 週課表信（`v3.6.2`） | 「寄送課表」的信改為與網頁相同的週課表表格（星期一到星期日，正式與待分發分色），下方附課程清單，並保留純文字版本。 | [Worker](backend/app/worker.py) · [v3.6.2 驗證報告](docs/verification-v3.6.2.md) |
+| 程式結構與註解（`v3.4.0`） | API 與通知 Worker 從 `main.py`、`worker.py` 啟動，命令列工具集中到 `cli/`（`python -m app.cli.<名稱>`），選課助理集中在 `agent/`。核心流程補上中文註解及需求對照。中英文助理的一致性另有驗收範圍。 | [程式導讀](README.md#程式導讀) · [中英文助理一致性驗收](README.md#中英文助理一致性驗收) · [v3.4.0 驗證報告](https://github.com/programmerKB/CourseFlow/blob/v3.4.0/docs/verification-v3.4.0.md) |
+| 中英文功能一致（`v3.5.0`） | 中文與英文的自然語言加退選共用 LangGraph `registration_agent`（Llama 3.2 3B 解析，相同的防護與指定工具）；回覆、課名、學校、系所與畫面標籤只用學生使用的語言。提到初選的請求不會異動正式課表，不存在的班別請學生選擇，試排保留每天的時段與門數，送模型前兩條路徑都遮蔽個資。 | [選課 Agent](backend/app/agent/registration_agent.py) · [v3.5.0 驗證報告](https://github.com/programmerKB/CourseFlow/blob/v3.5.0/docs/verification-v3.5.0.md) |
+| 候選確認與個資（`v3.5.1`） | 助理的候選班別以 `choice_key` 綁定原指令、學生、操作與階段，確認時在選課交易中核對；完整班號（`A-2`、`A Lab`）照原文比對；條件、時段、多門課與操作方向都以學生原句為準，模型無法推翻。試排支援排除條件；送模型前與語音重送紀錄都遮蔽個資；SMTP 備援只在 TLS 下登入。 | [選課 Agent](backend/app/agent/registration_agent.py) · [v3.5.1 驗證報告](https://github.com/programmerKB/CourseFlow/blob/v3.5.1/docs/verification-v3.5.1.md) |
+| 教師查看全部課程名單（`v3.6.0`） | 每位教師都可列出學期所有班別並查看任一班的修課名單，本人授課的班排在最前面並標示；成績只能由授課教師登錄。另修正課表回覆缺班別、「我可以修…嗎」的資格檢查、重送鍵重播舊結果、分發信顯示代碼與登入時間差。 | [教師頁](frontend/src/pages/TeachingPage.tsx) · [v3.6.0 驗證報告](https://github.com/programmerKB/CourseFlow/blob/v3.6.0/docs/verification-v3.6.0.md) |
+| 待分發名單（`v3.6.1`） | 教師名單另列初選登記待分發的學生（唯讀，不可登分），班別卡片顯示初選登記人數；課程查詢每班都可直接打開修課名單。 | [教師頁](frontend/src/pages/TeachingPage.tsx) · [v3.6.1 驗證報告](https://github.com/programmerKB/CourseFlow/blob/v3.6.1/docs/verification-v3.6.1.md) |
+| 週課表信（`v3.6.2`） | 「寄送課表」的信改為與網頁相同的週課表表格（星期一到星期日，正式與待分發分色），下方附課程清單，並保留純文字版本。 | [Worker](backend/app/worker.py) · [v3.6.2 驗證報告](https://github.com/programmerKB/CourseFlow/blob/v3.6.2/docs/verification-v3.6.2.md) |
+| 精簡專案結構（`v3.6.3`） | 舊版驗收報告改連到 GitHub 標籤中的原檔，刪除未使用的程式；功能、API 與資料庫不變。 | [v3.6.3 驗證報告](docs/verification-v3.6.3.md) |
 
 ## 2. 角色與主要畫面
 
@@ -625,7 +626,7 @@ API 與併發測試必須連接 PostgreSQL。使用固定測試時間、學期�
 | 英文 Agent 實測 | 全新預設部署、實際 Llama 3.2 3B（不使用 stub）：英文加選 CS101 A 後為 18 學分並排入確認信；再加 CS303 A 回 `CREDIT_LIMIT_EXCEEDED`（21 學分）；退選 CS101 A 成功；加選 CS302 A 回 `TIME_CONFLICT`（與 CS201 A 衝堂）。首次呼叫含模型載入 5.8 秒，之後每次約 0.5 秒。 |
 | 待補驗 | 正式選課確認信的實寄收件（AT-40，步驟見 README「驗收：正式選課後收到 Gmail 確認信」）、AT-13 Docker 全新冷啟與重啟、真人麥克風錄音。 |
 
-本目錄的 v3.6.2 驗證與部署方式另行記錄。 [驗證報告](docs/verification-v3.6.2.md) · [部署與升級](README.md#docker-compose-啟動)
+本目錄的 v3.6.3 驗證與部署方式另行記錄。 [驗證報告](docs/verification-v3.6.3.md) · [部署與升級](README.md#docker-compose-啟動)
 
 ## 10. 開發安排、課堂展示與交付
 
@@ -664,7 +665,7 @@ API 與併發測試必須連接 PostgreSQL。使用固定測試時間、學期�
 
 | 項目 | 做法 |
 |---|---|
-| 儲存庫 | `programmerKB/CourseFlow`，預設分支 `main`。開發起點為 `v2.1.0`（`a9c28f3`）。已發布的驗收基準為 v3.3.1，本目錄為 v3.6.2。 [GitHub 專題](https://github.com/programmerKB/CourseFlow) |
+| 儲存庫 | `programmerKB/CourseFlow`，預設分支 `main`。開發起點為 `v2.1.0`（`a9c28f3`）。已發布的驗收基準為 v3.3.1，本目錄為 v3.6.3。 [GitHub 專題](https://github.com/programmerKB/CourseFlow) |
 | 功能分支 | 依選課共用規則、教師成績、英文助理或 Gmail 通知分批提交。Pull Request 附需求編號、資料庫升級說明及測試證據。 |
 | README | 記錄啟動、從 `v2.1.0` 升級、Llama（含 Windows Ollama）、語音模型與 Gmail 設定、角色種子、Demo 步驟、核心驗收與既有功能。 |
 | 追蹤內容 | 原始碼、鎖定檔、Docker、Alembic、測試、虛構種子、README、需求書與無金鑰的 `.env.example`。實際環境檔、OAuth 資料、憑證私鑰及測試快照放在 Git 追蹤之外。 |
@@ -679,7 +680,7 @@ git clone --branch v3.3.1 https://github.com/programmerKB/CourseFlow.git
 cd CourseFlow
 ```
 
-該版本使用其目錄內的 README 和 `python -m app.<名稱>` 指令。手上的 v3.6.2 程式目錄依本版 README 部署，使用 `python -m app.cli.<名稱>`。 [v3.6.2 部署指引](README.md#首次部署)
+該版本使用其目錄內的 README 和 `python -m app.<名稱>` 指令。手上的 v3.6.3 程式目錄依本版 README 部署，使用 `python -m app.cli.<名稱>`。 [v3.6.3 部署指引](README.md#首次部署)
 
 `v3.3.1` 的發布方式（之後的版本比照辦理）：
 
@@ -759,7 +760,7 @@ git push origin release/v3.3.1 main v3.3.1
 ## 13. 技術文件
 
 - 教師正式需求為隨課提供的 `Database.pdf`，University Course Registration System，第 1–4 節。本文件的驗收對照見 §1.3。
-- 本目錄的 v3.6.2 程式入口、部署與驗收。 [README](README.md) · [架構](docs/architecture.md) · [驗證報告](docs/verification-v3.6.2.md)
+- 本目錄的 v3.6.3 程式入口、部署與驗收。 [README](README.md) · [架構](docs/architecture.md) · [驗證報告](docs/verification-v3.6.3.md)
 - CourseFlow `v3.3.1` 的原始碼、環境與部署。[版本標籤](https://github.com/programmerKB/CourseFlow/tree/v3.3.1) · [README](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/README.md) · [架構](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/docs/architecture.md) · [驗證紀錄](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/docs/verification-v3.3.1.md) · [效能報表](https://github.com/programmerKB/CourseFlow/blob/v3.3.1/docs/perf/README.md)
 - 開發起點 CourseFlow `v2.1.0`。[固定提交](https://github.com/programmerKB/CourseFlow/commit/a9c28f3269fca5a61d5c300ff1268f6026603c77) · [README](https://github.com/programmerKB/CourseFlow/blob/v2.1.0/README.md) · [既有驗證紀錄](https://github.com/programmerKB/CourseFlow/blob/v2.1.0/docs/verification-v2.md)
 - Llama 文字推論及 LangGraph、LangChain 工具與人工確認。[Llama 3.2 3B Instruct](https://huggingface.co/meta-llama/Llama-3.2-3B-Instruct) · [Ollama](https://ollama.com/library/llama3.2) · [Ollama API（chat 計時欄位、/api/ps）](https://github.com/ollama/ollama/blob/main/docs/api.md) · [LangGraph overview](https://docs.langchain.com/oss/python/langgraph/overview) · [LangGraph Interrupts](https://docs.langchain.com/oss/python/langgraph/interrupts)

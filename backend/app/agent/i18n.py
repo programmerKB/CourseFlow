@@ -16,8 +16,6 @@ from ..core.catalog_data import ADDITIONAL_TOPICS, ENGLISH_ALIASES, SCHOOLS
 from ..services.registration import REASONS as CHINESE_SERVICE_REASONS
 from .roadmap_data import TRACKS
 
-LANGUAGES = ('zh', 'en')
-
 # ---- language detection ------------------------------------------------------------------------
 CJK = re.compile(r'[　-〿㐀-䶿一-鿿豈-﫿＀-￯]')
 # 只有縮寫或課號（例如 RF、CS101）不算英文句子，沿用中文回答。
