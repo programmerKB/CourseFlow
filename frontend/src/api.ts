@@ -294,6 +294,8 @@ export type TeachingSection = {
   instructor_name?: string | null;
   // 是不是登入老師自己授課的班（只有自己的班可以登錄成績）。
   is_mine?: boolean;
+  // 初選登記待分發的人數。
+  pending_count?: number;
 };
 // 學生名單中的一位學生（學號、姓名、成績）。
 export type RosterEntry = {
@@ -303,8 +305,16 @@ export type RosterEntry = {
   score: string | null;
   graded_at: string | null;
 };
-// 一個班的學生名單。
-export type Roster = { section: TeachingSection; items: RosterEntry[]; as_of: string; can_grade?: boolean };
+// 初選登記、等待分發的學生（還不是正式選課，只能查看）。
+export type PendingRosterEntry = { student_no: string; student_name: string; submitted_at: string };
+// 一個班的學生名單（pending_items：初選登記待分發的學生）。
+export type Roster = {
+  section: TeachingSection;
+  items: RosterEntry[];
+  pending_items?: PendingRosterEntry[];
+  as_of: string;
+  can_grade?: boolean;
+};
 // 登錄成績的結果。
 export type GradeResult = { enrollment_id: string; score: string; graded_at: string; changed: boolean };
 

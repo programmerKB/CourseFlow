@@ -689,7 +689,7 @@ def test_at42_every_teacher_sees_all_sections_and_only_active_students(client):
     signin(client, 'student02')
     assert web_add(client, sec('CS101')).status_code == 201
     assert web_drop(client, sec('CS101')).status_code == 204
-    with SessionLocal.begin() as db:  # a pending application must not appear on the roster
+    with SessionLocal.begin() as db:  # a pending application is listed apart from the enrolled roster
         db.add(Application(student_id=student('student03'), term_id=MAIN, course_id=uid('course/CS101'),
                            section_id=sec('CS101'), status='PENDING'))
     path = f'/api/v1/instructor/terms/{MAIN}/sections'
@@ -707,11 +707,14 @@ def test_at42_every_teacher_sees_all_sections_and_only_active_students(client):
     assert {s['section_id'] for s in sections} == term_sections
     own = [s['code'] + s['section_no'] for s in sections if s['is_mine']]
     assert own == ['CS101A', 'CS301A', 'CS303A', 'CS399A'] and all(s['is_mine'] for s in sections[:len(own)])
-    assert next(s for s in sections if s['section_id'] == sec('CS101'))['enrolled_count'] == 1
+    cs101 = next(s for s in sections if s['section_id'] == sec('CS101'))
+    assert cs101['enrolled_count'] == 1 and cs101['pending_count'] == 1
     names = {s['section_id']: s['instructor_name'] for s in sections}
     assert names[sec('CS101')] == '示範授課教師 01' and names[sec('CS101', 'B')] == '示範授課教師 02'
     roster = client.get(f'{path}/{sec("CS101")}/roster').json()
     assert [(r['student_no'], r['score']) for r in roster['items']] == [('B11500001', None)] and roster['can_grade']
+    # Initial registration awaiting allocation is shown read-only, never as an enrolled (gradable) student.
+    assert [(r['student_no'], r['student_name']) for r in roster['pending_items']] == [('B11500003', '示範同學 03')]
     other = client.get(f'{path}/{sec("CS101", "B")}/roster')  # taught by teacher02: readable, not gradable
     assert other.status_code == 200 and other.json()['can_grade'] is False
     assert client.get(f'{path}/{uid("section/initial/CS101/A")}/roster').status_code == 404  # another term

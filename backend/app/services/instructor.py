@@ -15,7 +15,7 @@ from decimal import Decimal
 from sqlalchemy import select, func
 
 from ..core.errors import DomainError
-from ..core.models import (Course, Enrollment, Grade, Instructor, Section, SectionMeeting, Student, Department, School,
+from ..core.models import (Application, Course, Enrollment, Grade, Instructor, Section, SectionMeeting, Student, Department, School,
                            User)
 from .catalog import get_term
 from .registration import audit, now
@@ -49,9 +49,13 @@ def section_summaries(db, section_ids, instructor_id=None):
     counts = (select(Enrollment.section_id, func.count().label('n'))
               .where(Enrollment.status == 'ENROLLED', Enrollment.section_id.in_(section_ids))
               .group_by(Enrollment.section_id).subquery())
+    # 初選登記待分發的人數（還不是正式選課，分發錄取後才會進名單）。
+    pending = (select(Application.section_id, func.count().label('n'))
+               .where(Application.status == 'PENDING', Application.section_id.in_(section_ids))
+               .group_by(Application.section_id).subquery())
     rows = db.execute(
         # 授課老師顯示登入帳號的名稱（示範資料中同校教師主檔同名，帳號名稱才分得出是誰）。
-        select(Section, Course, Department, School, func.coalesce(counts.c.n, 0),
+        select(Section, Course, Department, School, func.coalesce(counts.c.n, 0), func.coalesce(pending.c.n, 0),
                func.coalesce(User.display_name, Instructor.name))
         .join(Course, Course.id == Section.course_id)
         .outerjoin(Instructor, Instructor.id == Section.instructor_id)
@@ -59,6 +63,7 @@ def section_summaries(db, section_ids, instructor_id=None):
         .join(Department, Department.id == Course.department_id)
         .join(School, School.id == Department.school_id)
         .outerjoin(counts, counts.c.section_id == Section.id)
+        .outerjoin(pending, pending.c.section_id == Section.id)
         .where(Section.id.in_(section_ids))
         .order_by(Course.code, Section.section_no, Section.id)).all()
     meetings = {}
@@ -69,10 +74,10 @@ def section_summaries(db, section_ids, instructor_id=None):
             'room': meeting.room})
     return [{'section_id': section.id, 'term_id': section.term_id, 'course_id': course.id, 'code': course.code,
              'title': course.title, 'section_no': section.section_no, 'credits': section.credits,
-             'capacity': section.capacity, 'enrolled_count': enrolled, 'school_name': school.name,
+             'capacity': section.capacity, 'enrolled_count': enrolled, 'pending_count': waiting, 'school_name': school.name,
              'department_name': department.name, 'meetings': meetings.get(section.id, []),
              'instructor_name': instructor_name, 'is_mine': section.instructor_id == instructor_id}
-            for section, course, department, school, enrolled, instructor_name in rows]
+            for section, course, department, school, enrolled, waiting, instructor_name in rows]
 
 
 # 該學期的所有班別（每位老師都看得到全部課程）；自己授課的班排在最前面。
@@ -85,6 +90,7 @@ def teaching_sections(db, instructor_id, term_id):
 
 
 # 學生名單：本班所有「已選上」的學生（學號、姓名、目前成績）。任何老師都能查；can_grade 表示能不能改成績。
+# pending_items 另列初選登記待分發的學生（只能查看；分發錄取後才成為正式選課、才能登錄成績）。
 def roster(db, instructor_id, term_id, section_id):
     term = get_term(db, term_id)
     section = term_section(db, term.id, section_id)
@@ -95,11 +101,18 @@ def roster(db, instructor_id, term_id, section_id):
         .outerjoin(Grade, Grade.enrollment_id == Enrollment.id)
         .where(Enrollment.section_id == section.id, Enrollment.term_id == term.id, Enrollment.status == 'ENROLLED')
         .order_by(Student.student_no)).all()
+    waiting = db.execute(
+        select(Student.student_no, Student.name, Application.submitted_at)
+        .join(Student, Student.id == Application.student_id)
+        .where(Application.section_id == section.id, Application.term_id == term.id, Application.status == 'PENDING')
+        .order_by(Student.student_no)).all()
     return {'section': section_summaries(db, [section.id], instructor_id)[0],
             'can_grade': section.instructor_id == instructor_id,
             'items': [{'enrollment_id': enrollment_id, 'student_no': student_no, 'student_name': name,
                        'score': None if score is None else str(score), 'graded_at': graded_at}
                       for enrollment_id, student_no, name, score, graded_at in rows],
+            'pending_items': [{'student_no': student_no, 'student_name': name, 'submitted_at': submitted_at}
+                              for student_no, name, submitted_at in waiting],
             'as_of': now(db)}
 
 

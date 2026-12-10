@@ -1,6 +1,6 @@
 // 【檔案用途】我的授課頁（教師）：每位老師都能看本學期所有班別的學生名單；自己授課的班可以登錄 / 修改成績。
 // 【對應老師需求】T-06 查詢選課學生名單、T-07 新增 / 更新成績（只限授課老師）。
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   api,
   ApiError,
@@ -41,10 +41,16 @@ export default function TeachingPage({
   termId,
   termCode,
   onToast,
+  focus,
+  onFocusApplied,
 }: {
   termId: string;
   termCode?: string;
   onToast: (message: string) => void;
+  // 從課程查詢按「查看修課名單」帶過來的班別：載入後直接打開它的名單。
+  focus?: { sectionId: string; at: number } | null;
+  // 已打開指定班別後通知上層清除，之後從側欄回到本頁不會再被拉回那一班。
+  onFocusApplied?: () => void;
 }) {
   // The section list is kept with the term it belongs to, so after a term switch the previous term's
   // list (and its selected section) is never combined with the new term in a request.
@@ -63,6 +69,18 @@ export default function TeachingPage({
   const keyword = query.trim().toLowerCase();
   const shown = (sections ?? []).filter((s) => (!mineOnly || s.is_mine) && (!keyword || searchText(s).includes(keyword)));
   const canGrade = !!roster?.can_grade;
+
+  // 指定的班別在本學期清單中時直接選取，並清除會把它藏起來的搜尋與篩選。
+  // 每次點擊只套用一次，之後老師改點其他班或按重新整理都不會被拉回來。
+  const appliedFocus = useRef(0);
+  useEffect(() => {
+    if (!focus || appliedFocus.current === focus.at || !sections?.some((s) => s.section_id === focus.sectionId)) return;
+    appliedFocus.current = focus.at;
+    setSelected(focus.sectionId);
+    setQuery("");
+    setMineOnly(false);
+    onFocusApplied?.();
+  }, [focus, sections, onFocusApplied]);
   // Only a section from the current term's list is requested.
   const rosterSection = sections?.some((s) => s.section_id === selected) ? selected : null;
 
@@ -211,6 +229,7 @@ export default function TeachingPage({
               </strong>
               <span>
                 {s.section_no} 班 · {s.credits} 學分 · 正式選課 {s.enrolled_count} / {s.capacity}
+                {s.pending_count ? ` · 初選登記 ${s.pending_count}` : ""}
               </span>
               <small>{meetingText(s)}</small>
               <small>
@@ -248,9 +267,14 @@ export default function TeachingPage({
             載入名單中…
           </div>
         ) : !roster.items.length ? (
-          <div className="state">
-            <h3>目前沒有正式選課學生</h3>
-          </div>
+          roster.pending_items?.length ? (
+            // 只有待分發登記時不放大空白區塊，讓下方的初選登記名單直接看得到。
+            <p className="teaching-empty">目前沒有正式選課學生；下方是已初選登記、等待分發的學生。</p>
+          ) : (
+            <div className="state">
+              <h3>目前沒有正式選課學生</h3>
+            </div>
+          )
         ) : (
           <div className="table-wrap">
             <table className="roster">
@@ -304,6 +328,32 @@ export default function TeachingPage({
                 ))}
               </tbody>
             </table>
+          </div>
+        )}
+        {!rosterError && !!roster?.pending_items?.length && (
+          <div className="pending-roster">
+            <h3>初選登記（待分發）· {roster.pending_items.length} 人</h3>
+            <p>這些學生已登記本班，但還沒選上：分發錄取後才會成為正式選課、出現在上方名單並可登錄成績。</p>
+            <div className="table-wrap">
+              <table className="roster">
+                <thead>
+                  <tr>
+                    <th>學號</th>
+                    <th>姓名</th>
+                    <th>登記時間</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {roster.pending_items.map((row) => (
+                    <tr key={row.student_no}>
+                      <td>{row.student_no}</td>
+                      <td>{row.student_name}</td>
+                      <td>{dateTime(row.submitted_at)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </section>

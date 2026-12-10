@@ -28,7 +28,7 @@ logging.basicConfig(level=logging.INFO, format='%(message)s')
 if settings.chat_stub:
     log.warning('CHAT_STUB=true: the assistants use fixed test rules and do not call the local Llama model.')
 # 建立 FastAPI 應用程式（/docs 會顯示這裡的標題與版本）
-app = FastAPI(title='大學選課與課程推薦系統', version='3.6.0')
+app = FastAPI(title='大學選課與課程推薦系統', version='3.6.1')
 
 
 # 啟動時在背景執行緒預先載入語音模型（faster-whisper），第一次語音輸入就不用等。

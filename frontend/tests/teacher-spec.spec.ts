@@ -73,6 +73,17 @@ test("英文助理加退選、18 學分與衝堂限制，教師名單與成績",
   await expect(page.getByRole("heading", { level: 2, name: "CS101 程式設計 · B 班" })).toBeVisible();
   await expect(page.getByText(/你只能查看名單，成績由授課老師登錄/)).toBeVisible();
   await expect(page.locator(".grade-form")).toHaveCount(0);
+  // From course search, a teacher opens any section's roster directly.
+  await page.getByRole("button", { name: "課程查詢" }).click();
+  const course = page.locator("tr").filter({ hasText: "CS201" }).filter({ hasText: "資料結構" }).first();
+  await course.getByRole("button", { name: "查看修課名單" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "CS201 資料結構 · A 班" })).toBeVisible();
+  await expect(page.locator("table.roster tbody tr").filter({ hasText: "B11500005" })).toBeVisible();
+  await expect(page.locator(".grade-form")).toHaveCount(0);
+  // The jump is applied once: returning from the sidebar does not pull the page back to CS201.
+  await page.getByRole("button", { name: "課程查詢" }).click();
+  await page.getByRole("button", { name: "我的授課" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "CS101 程式設計 · A 班" })).toBeVisible();
   expect(errors).toEqual([]);
 });
 
