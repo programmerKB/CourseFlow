@@ -46,6 +46,7 @@ x-backend: &backend
     GMAIL_CLIENT_SECRET: ${GMAIL_CLIENT_SECRET:-}
     GMAIL_REFRESH_TOKEN: ${GMAIL_REFRESH_TOKEN:-}
     GMAIL_SENDER: ${GMAIL_SENDER:-}
+    DEMO_INBOX: ${DEMO_INBOX:-}
   depends_on:
     migrate:
       condition: service_completed_successfully

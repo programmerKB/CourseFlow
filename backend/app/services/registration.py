@@ -24,11 +24,12 @@ from ..core.db import database_now as now
 from ..core.errors import DomainError
 from ..core.models import (AllocationRun, Application, AuditEvent, Course, CourseCompletion, Enrollment,
                            IdempotencyKey, NotificationOutbox, RegistrationPeriod, Section, SelectionPlan,
-                           SelectionPlanItem, Student, StudentTerm, Term)
+                           SelectionPlanItem, Student, StudentTerm, Term, User)
 # 匯入純規則，讓既有的選課與推薦呼叫者共用相同判定。
 from .admission import (AdmissionState, baseline_credits, effective_credit_limit,
                         evaluate_admission, within_availability)
 from .catalog import get_section, get_term, section_dict, section_rows
+from .mailbox import recipient
 
 REASONS = {
     'SECTION_UNAVAILABLE': '此班別目前未開放選課。',
@@ -327,7 +328,8 @@ def queue_timetable_email(db, student_id, term_id, user_id, request_key):
     notification_id = str(uuid4())
     db.add(NotificationOutbox(id=notification_id, event_key=f'timetable:{notification_id}', term_id=term_id,
                               recipient_user_id=user_id, type='TIMETABLE', payload=jsonable_encoder(payload)))
-    body = {'notification_id': notification_id}
+    # deliverable 為 false：帳號信箱是 @example.test 這類測試信箱，又沒有展示信箱可改寄，這封信不會寄出。
+    body = {'notification_id': notification_id, 'deliverable': recipient(db.get(User, user_id).email) is not None}
     record_response(db, student_id, term_id, request_key, fingerprint, 201, body)
     return 201, body
 

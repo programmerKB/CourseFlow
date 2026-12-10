@@ -45,6 +45,8 @@ const GMAIL_HINTS: Record<string, string> = {
   GMAIL_RATE_LIMITED: "超過 Gmail 寄信上限，稍後自動重試。",
   GMAIL_TIMEOUT: "連線逾時，稍後自動重試。",
   GMAIL_UNAVAILABLE: "Gmail API 暫時無法使用，稍後自動重試。",
+  RECIPIENT_UNDELIVERABLE:
+    "收件信箱是 @example.test 這類測試信箱，也沒有展示信箱可改寄，所以沒有寄出。設定 GMAIL_SENDER 或 DEMO_INBOX，或用 manage set-email 改信箱後，執行 manage retry-failed --error RECIPIENT_UNDELIVERABLE 重寄。",
 };
 
 // 「Email 通知狀態」面板：自己處理載入中、錯誤與重試，不影響時程與班別面板。

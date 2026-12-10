@@ -544,7 +544,14 @@ def test_at40_one_confirmation_per_successful_operation_and_allocation(client, m
     assert sum(len(confirmations(login)) for login in ('student02', 'student03', 'student04')) == 2
 
 
+# 真實寄信前，示範帳號的 @example.test 信箱要先用 set-email 改成收得到的信箱（測試中直接更新）。
+def deliverable_inboxes():
+    with SessionLocal.begin() as db:
+        db.execute(text("UPDATE users SET email = login || '@student.courseflow.dev'"))
+
+
 def gmail_settings(monkeypatch):
+    deliverable_inboxes()
     monkeypatch.setattr(settings, 'gmail_transport', 'api')
     monkeypatch.setattr(settings, 'gmail_client_id', 'client-id.apps.googleusercontent.com')
     monkeypatch.setattr(settings, 'gmail_client_secret', type(settings.gmail_client_secret)('test-secret'))
@@ -582,7 +589,7 @@ def test_at41_gmail_api_retry_then_sent_with_message_id(client, monkeypatch):
             return httpx.Response(503, json={'error': {'message': 'backend error with private details'}})
         raw = json.loads(request.content)['raw']
         message = email.message_from_bytes(base64.urlsafe_b64decode(raw + '=' * (-len(raw) % 4)), policy=policy.default)
-        assert message['To'] == 'student01@example.test' and 'courseflow.test@gmail.com' in message['From']
+        assert message['To'] == 'student01@student.courseflow.dev' and 'courseflow.test@gmail.com' in message['From']
         body = message.get_content()
         assert 'CS101' in body and '第 A 班' in body and '3.0 學分' in body and '/timetable?term=' in body
         return httpx.Response(200, json={'id': '18c0ffee12345678', 'threadId': '18c0ffee12345678'})
@@ -607,6 +614,7 @@ def test_at41_gmail_api_retry_then_sent_with_message_id(client, monkeypatch):
 def test_gmail_configuration_and_authorization_errors_fail_without_retry(client, monkeypatch):
     signin(client)
     first = web_add(client, sec('CS101')).json()['notification_id']
+    deliverable_inboxes()
     monkeypatch.setattr(settings, 'gmail_transport', 'api')
     monkeypatch.setattr(settings, 'gmail_client_id', '')
     gmail.clear_token_cache()
@@ -651,6 +659,7 @@ def test_failed_emails_can_be_requeued_after_gmail_is_configured(client, monkeyp
     from app.cli import manage
     signin(client)
     notification_id = web_add(client, sec('CS101')).json()['notification_id']
+    deliverable_inboxes()
     monkeypatch.setattr(settings, 'gmail_transport', 'api')
     monkeypatch.setattr(settings, 'gmail_client_id', '')
     gmail.clear_token_cache()
@@ -665,6 +674,88 @@ def test_failed_emails_can_be_requeued_after_gmail_is_configured(client, monkeyp
     assert worker.process_one()
     row = outbox(notification_id)
     assert (row.status, row.attempt_count, row.provider_message_id, row.last_error) == ('SENT', 1, 'gmail-after-fix', None)
+
+
+def gmail_capture(monkeypatch, sent):
+    def handler(request):
+        if request.url.host == 'oauth2.googleapis.com':
+            return httpx.Response(200, json={'access_token': 'test-access', 'expires_in': 3600, 'scope': gmail.SEND_SCOPE})
+        raw = json.loads(request.content)['raw']
+        sent.append(email.message_from_bytes(base64.urlsafe_b64decode(raw + '=' * (-len(raw) % 4)), policy=policy.default))
+        return httpx.Response(200, json={'id': f'gmail-{len(sent)}'})
+    use_transport(monkeypatch, handler)
+
+
+def timetable_email(client):
+    return client.post(f'/api/v1/me/terms/{MAIN}/timetable/email', headers={'Idempotency-Key': str(uuid4())})
+
+
+def test_demo_accounts_are_sent_to_the_senders_own_inbox(client, monkeypatch):
+    """Seeded @example.test inboxes would bounce: every demo account's mail goes to the sender's Gmail."""
+    from app.cli import manage
+    signin(client)
+    confirmation = web_add(client, sec('CS101')).json()['notification_id']
+    signin(client, 'student02')
+    timetable = timetable_email(client).json()['notification_id']
+    gmail_settings(monkeypatch)
+    with SessionLocal.begin() as db:  # the seeded addresses, as before set-email
+        db.execute(text("UPDATE users SET email = login || '@example.test'"))
+    sent = []
+    gmail_capture(monkeypatch, sent)
+    worker.run_once()
+    assert outbox(confirmation).status == 'SENT' and outbox(timetable).status == 'SENT'
+    assert sorted(m['To'] for m in sent) == ['courseflow.test+student01@gmail.com', 'courseflow.test+student02@gmail.com']
+    # A real address set with set-email is used as is; DEMO_INBOX overrides the sender as demo inbox.
+    manage.set_email('student01', 'student01@student.courseflow.dev')
+    monkeypatch.setattr(settings, 'demo_inbox', 'Demo Inbox <teacher.demo@gmail.com>')
+    signin(client)
+    assert timetable_email(client).json()['deliverable']
+    worker.run_once()
+    signin(client, 'student02')
+    assert timetable_email(client).json()['deliverable']
+    worker.run_once()
+    assert [m['To'] for m in sent[2:]] == ['student01@student.courseflow.dev', 'teacher.demo+student02@gmail.com']
+
+
+def test_test_inbox_without_any_demo_inbox_is_not_sent_until_fixed(client, monkeypatch, capsys):
+    from app.cli import manage
+    signin(client)
+    notification_id = web_add(client, sec('CS101')).json()['notification_id']
+    gmail_settings(monkeypatch)
+    monkeypatch.setattr(settings, 'gmail_sender', 'CourseFlow <noreply@example.test>')  # no usable demo inbox
+    with SessionLocal.begin() as db:
+        db.execute(text("UPDATE users SET email = 'student01@example.test' WHERE login = 'student01'"))
+    calls = []
+    use_transport(monkeypatch, lambda request: calls.append(request) or httpx.Response(500))
+    assert worker.process_one()
+    row = outbox(notification_id)
+    assert (row.status, row.attempt_count, row.last_error) == ('FAILED', 1, 'RECIPIENT_UNDELIVERABLE') and calls == []
+    # After set-email the same notice can be requeued and is sent to the new inbox.
+    manage.set_email('student01', 'student01@student.courseflow.dev')
+    manage.retry_failed('RECIPIENT_UNDELIVERABLE')
+    capsys.readouterr()
+    sent = []
+    gmail_capture(monkeypatch, sent)
+    assert worker.process_one()
+    assert outbox(notification_id).status == 'SENT' and sent[0]['To'] == 'student01@student.courseflow.dev'
+
+
+def test_timetable_email_response_says_whether_the_inbox_can_receive_mail(client, monkeypatch):
+    signin(client)
+    monkeypatch.setattr(settings, 'gmail_transport', 'api')
+    monkeypatch.setattr(settings, 'gmail_sender', '')
+    monkeypatch.setattr(settings, 'demo_inbox', '')
+    assert timetable_email(client).json()['deliverable'] is False  # seeded student01@example.test, no demo inbox
+    monkeypatch.setattr(settings, 'gmail_sender', 'CourseFlow <courseflow.test@gmail.com>')
+    assert timetable_email(client).json()['deliverable'] is True  # redirected to the sender's own inbox
+    monkeypatch.setattr(settings, 'gmail_sender', '')
+    deliverable_inboxes()
+    assert timetable_email(client).json()['deliverable'] is True
+    with SessionLocal.begin() as db:
+        db.execute(text("UPDATE users SET email = 'student01@example.test' WHERE login = 'student01'"))
+    monkeypatch.setattr(settings, 'gmail_transport', 'smtp')
+    monkeypatch.setattr(settings, 'smtp_host', 'mailpit')  # local preview accepts test inboxes
+    assert timetable_email(client).json()['deliverable'] is True
 
 
 def test_smtp_transport_sends_every_notice_with_the_app_password_account(client, monkeypatch):

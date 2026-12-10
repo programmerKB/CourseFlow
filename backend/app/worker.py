@@ -31,6 +31,7 @@ from sqlalchemy import select, update, or_, and_
 from .core.db import SessionLocal
 from .core.config import settings
 from .services.gmail import GMAIL_HINTS, GmailError, build_confirmation, sender, send_message
+from .services.mailbox import recipient
 from .core.models import NotificationOutbox, User
 from .services.registration import CONFIRMATION_TYPE, now
 
@@ -59,9 +60,25 @@ class SMTPConfigurationError(smtplib.SMTPNotSupportedError):
         super().__init__(SMTP_HINTS[code])
 
 
+RECIPIENT_HINTS = {
+    'RECIPIENT_UNDELIVERABLE': '收件信箱是 @example.test 這類測試網域，也沒有可用的展示信箱（DEMO_INBOX 或寄件人），'
+                               '寄出只會退信，所以沒有寄出。設定寄件人或 DEMO_INBOX，或用 manage set-email 改信箱後，'
+                               '執行 manage retry-failed --error RECIPIENT_UNDELIVERABLE 重寄。',
+}
+
+
+# 收件信箱無效：不寄出，直接記為永久失敗（不重試）。
+class RecipientError(Exception):
+    permanent = True
+
+    def __init__(self, code):
+        self.code = code
+        super().__init__(RECIPIENT_HINTS[code])
+
+
 # 例外轉成要存進資料庫的錯誤代碼。
 def error_code(error):
-    return error.code if isinstance(error, (SMTPConfigurationError, GmailError)) else type(error).__name__
+    return error.code if isinstance(error, (SMTPConfigurationError, GmailError, RecipientError)) else type(error).__name__
 
 
 # 讀取 Gmail 應用程式密碼（去掉複製時夾帶的空白）。
@@ -274,7 +291,10 @@ def deliver_smtp(msg, event_id):
 # 寄出一封信（依 GMAIL_TRANSPORT 選 Gmail API 或 SMTP），回傳寄送憑證（訊息 ID）。
 def deliver(job, *, transport=None):
     """Send one outbox event and return the message ID kept as delivery evidence."""
-    message = build_message(job)
+    address = recipient(job['email'])
+    if address is None:
+        raise RecipientError('RECIPIENT_UNDELIVERABLE')
+    message = build_message({**job, 'email': address})
     if settings.gmail_transport == 'api':
         return send_message(message, transport=transport)
     deliver_smtp(message, job['id'])
@@ -315,7 +335,8 @@ def process_one():
                          'transport': 'gmail_api' if settings.gmail_transport == 'api' else 'smtp',
                          'error_class': type(error).__name__ if error else None,
                          'error_code': error_code(error) if error else None,
-                         'hint': (GMAIL_HINTS.get(error_code(error)) or SMTP_HINTS.get(error_code(error)))
+                         'hint': (GMAIL_HINTS.get(error_code(error)) or SMTP_HINTS.get(error_code(error))
+                                  or RECIPIENT_HINTS.get(error_code(error)))
                          if error else None}, ensure_ascii=False))
     return True
 

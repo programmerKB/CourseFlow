@@ -375,8 +375,12 @@ export default function App() {
   // 「寄送課表」按鈕：請後端把課表寄到自己的信箱。
   async function emailTimetable() {
     try {
-      await mutate(`/me/terms/${termId}/timetable/email`, "POST");
-      setToast("課表已排入寄送，將寄到你的帳號信箱。");
+      const sent = await mutate<{ deliverable?: boolean }>(`/me/terms/${termId}/timetable/email`, "POST");
+      setToast(
+        sent?.deliverable === false
+          ? "你的帳號信箱是測試用的信箱（例如 @example.test），且系統沒有設定展示信箱，課表不會寄出。請管理員設定寄件信箱或更新帳號信箱。"
+          : "課表已排入寄送，將寄到你的帳號信箱。",
+      );
     } catch (e) {
       setToast(message(e));
     }
