@@ -21,19 +21,19 @@ class GradeInput(StrictModel):
     score: Decimal = Field(ge=0, le=100, max_digits=5, decimal_places=2, description='0–100，最多兩位小數。')
 
 
-# GET /instructor/terms/{id}/sections：我在該學期教的班別。
+# GET /instructor/terms/{id}/sections：該學期所有班別（自己授課的排在前面，is_mine 標示）。
 @router.get(prefix + '/instructor/terms/{term_id}/sections')
 def instructor_sections(term_id: UUIDStr, user=Depends(instructor_user), db=Depends(get_db)):
     return teaching.teaching_sections(db, user['instructor_id'], term_id)
 
 
-# GET …/sections/{id}/roster：班上已選上學生的名單與成績。
+# GET …/sections/{id}/roster：任何班別已選上學生的名單與成績（can_grade 表示能否改成績）。
 @router.get(prefix + '/instructor/terms/{term_id}/sections/{section_id}/roster')
 def instructor_roster(term_id: UUIDStr, section_id: UUIDStr, user=Depends(instructor_user), db=Depends(get_db)):
     return teaching.roster(db, user['instructor_id'], term_id, section_id)
 
 
-# PUT …/roster/{enrollment}/grade：新增或修改一位學生的成績。
+# PUT …/roster/{enrollment}/grade：新增或修改一位學生的成績（只限自己授課的班，否則 403）。
 @router.put(prefix + '/instructor/terms/{term_id}/sections/{section_id}/roster/{enrollment_id}/grade')
 def instructor_grade(term_id: UUIDStr, section_id: UUIDStr, enrollment_id: UUIDStr, body: GradeInput,
                      user=Depends(instructor_user), db=Depends(get_db)):

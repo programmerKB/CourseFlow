@@ -90,6 +90,8 @@ export function useConversation({
       });
       if (control.signal.aborted) return;
       if (attempt.kind === "text") keys.current.delete(attempt.signature);
+      // 選課已變更：之前失敗而保留的請求編號不再沿用，重打同一句會是新的請求，不會重播舊結果。
+      if (result.action) keys.current.clear();
       setMessages((current) => [...labelVoice(result.action ? closeChoice(current, attempt) : current, attempt, result.language), {
         role: "assistant",
         ...result,

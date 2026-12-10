@@ -291,6 +291,9 @@ export type TeachingSection = {
   school_name: string;
   department_name: string;
   meetings: Meeting[];
+  instructor_name?: string | null;
+  // 是不是登入老師自己授課的班（只有自己的班可以登錄成績）。
+  is_mine?: boolean;
 };
 // 學生名單中的一位學生（學號、姓名、成績）。
 export type RosterEntry = {
@@ -301,7 +304,7 @@ export type RosterEntry = {
   graded_at: string | null;
 };
 // 一個班的學生名單。
-export type Roster = { section: TeachingSection; items: RosterEntry[]; as_of: string };
+export type Roster = { section: TeachingSection; items: RosterEntry[]; as_of: string; can_grade?: boolean };
 // 登錄成績的結果。
 export type GradeResult = { enrollment_id: string; score: string; graded_at: string; changed: boolean };
 

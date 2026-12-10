@@ -128,6 +128,10 @@ THIRD_PARTY = re.compile(
     r"friday|saturday|sunday)'s)\w+'s)\s+(?:schedule|timetable|courses?|classes|registration|grades?)\b|"
     r"\bstudent\s*\d{1,3}\b|\b[bB]\d{7,}\b|\bother\s+(?:student|people)'?s?\b", re.I)
 SECOND_ACTION = re.compile(r'\b(?:and|&|plus|then|also)\s+(?:also\s+)?(?:add|drop|enroll|remove|register|take)\b', re.I)
+# 「全部的課」"all my courses" 也是多門課：一次只處理一門，請學生分開送出。
+ALL_COURSES = re.compile(r'\b(?:all|every|each)\s+(?:of\s+)?(?:my\s+|the\s+|these\s+|those\s+)?'
+                         r'(?:courses?|classes|class|sections?|registrations?)\b|\beverything\b|'
+                         r'(?:所有|全部)(?:的)?(?:課|班|登記|選課)|全部(?:都)?(?:退|加|取消)|(?:都|全)退掉', re.I)
 VAGUE = {'', 'it', 'this', 'that', 'course', 'thecourse', 'thiscourse', 'thatcourse', 'class', 'theclass',
          'thisclass', 'thatclass', 'one', 'thatone', 'thisone', 'something', 'acourse', 'mycourse', 'courses',
          'allcourses', 'everything', 'all',
@@ -162,9 +166,9 @@ ZH_SECTION_TOKEN = re.compile(rf'班(?:別|號)\s*[:：]?\s*(?P<label>.+?)'
 UNPARSED_ZH_SECTION = re.compile(r'[\u3400-\u9fff](?<!碩士|博士|學士|專業|在職)班(?![級號別])')
 # 明確提到初選（或「登記」，本系統的初選用語）：只走初選登記，不會變動加退選的正式課表。
 ZH_INITIAL = re.compile(r'初選|登記|取消(?!選課)')
-# 會改變課表的動詞：加選、退選、登記、取消登記…（「修」只在「我要修／我想修」這類請求後面才算）。
+# 會改變課表的動詞：加選、退選、登記、取消登記…（「修」只在「我要修／我想修／我可以修」這類說法後面才算）。
 ZH_WRITE = (r'(?:加選|退選|退掉|退課|登記|報名|選修|取消(?:初選)?(?:登記|選課)?|加入|加進|加到|放進|排進|'
-            r'(?<=[要想請我])修(?!過|改))')
+            r'(?:(?<=[要想請我能])|(?<=可以))修(?!過|改))')
 ZH_WRITE_VERBS = re.compile(ZH_WRITE)
 # 明確請求：我要／我想／請／幫我… 後面緊接動詞（可夾「把 某課」），或句首就是動詞（「退選 CS101 A 班」）。
 ZH_EXPLICIT = re.compile(
@@ -184,7 +188,7 @@ ZH_CONDITIONAL = re.compile(r'如果|假如|要是|若|倘若|萬一|只要|除�
                             r'後\s*(?:再|才)\s*(?:幫我)?(?:加選|退選|登記)')
 ZH_ACTION = re.compile(r'(?P<drop_course>退選|退掉|退課|取消(?:初選)?(?:登記|選課)?)|'
                        r'(?P<add_course>加選|(?<!的)初選登記|(?<!的)(?<!初選)登記|報名|選修|加入|加進|加到|放進|排進|'
-                       r'(?<=[要想請我])修(?!過|改))')
+                       r'(?:(?<=[要想請我能])|(?<=可以))修(?!過|改))')
 ZH_QUOTE = re.compile(r'[「『“"]([^」』”"]*)[」』”"]?')
 ZH_REPORTED = re.compile(r'(?:說|講|告訴我|叫我|要我)\s*[：:，,]?\s*[「『“"]')
 ZH_THIRD_PARTY = re.compile(
@@ -304,7 +308,7 @@ def analyze(message, language='en'):
         conditional=has_condition(text_value),
         quoted=bool(QUOTED.search(text_value)),
         third_party=bool(THIRD_PARTY.search(text_value)),
-        multiple=len(codes) > 1 or bool(SECOND_ACTION.search(text_value)),
+        multiple=len(codes) > 1 or bool(SECOND_ACTION.search(text_value) or ALL_COURSES.search(text_value)),
         initial=bool(INITIAL_WORDS.search(text_value) or ZH_INITIAL.search(text_value)),
         codes=codes, sections=sections, actions=action_words(text_value),
     )
@@ -326,7 +330,7 @@ def analyze_chinese(text_value):
         conditional=has_condition(text_value),
         quoted=quoted,
         third_party=bool(ZH_THIRD_PARTY.search(text_value)),
-        multiple=len(codes) > 1 or bool(ZH_SECOND_ACTION.search(text_value)),
+        multiple=len(codes) > 1 or bool(ZH_SECOND_ACTION.search(text_value) or ALL_COURSES.search(text_value)),
         initial=bool(ZH_INITIAL.search(text_value) or INITIAL_WORDS.search(text_value)),
         codes=codes, sections=sections, actions=action_words(text_value),
     )
@@ -487,7 +491,7 @@ def stub_intent(message, language='en'):
 ZH_STUB_TARGETS = (
     re.compile(r'把\s*(?P<c>[^，,。！!?？「」『』]+?)\s*(?:第?\s*[A-Za-z0-9]{1,3}\s*班)?\s*(?:的)?'
                r'(?:加選|退選|退掉|加進|加入|加到|登記|取消)'),
-    re.compile(r'(?:加選|退選|退掉|退課|選修|(?<=[要想])修(?!過)|取消(?:初選)?登記|取消選課|取消|登記)\s*(?:初選)?\s*'
+    re.compile(r'(?:加選|退選|退掉|退課|選修|(?:(?<=[要想能])|(?<=可以))修(?!過|改)|取消(?:初選)?登記|取消選課|取消|登記)\s*(?:初選)?\s*'
                r'[:：、，,]?\s*(?P<c>[^，,。！!?？「」『』]+?)\s*(?:第?\s*[A-Za-z0-9]{1,3}\s*班)?\s*'
                r'(?:的?(?:初選登記|登記|選課|這門課))?\s*(?:嗎|呢|吧)?\s*[。！!?？]*$'),
 )
@@ -508,7 +512,7 @@ def stub_intent_chinese(message):
                 or f'週{name}' in text_value), None)
     if re.search(r'退選|退掉|退課|取消', text_value):
         intent = 'drop_course'
-    elif re.search(r'加選|登記|選修|加入|加進|加到|報名|(?<=[要想])修', text_value):
+    elif re.search(r'加選|登記|選修|加入|加進|加到|報名|(?:(?<=[要想能])|(?<=可以))修(?!過|改)', text_value):
         intent = 'add_course'
     elif re.search(r'課表|學分', text_value):
         intent = 'my_timetable'

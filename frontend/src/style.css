@@ -1894,6 +1894,41 @@ fieldset:disabled {
 .teaching-section small {
   color: var(--muted);
 }
+/* 每位老師都能看全部班別：搜尋、只看自己的班，清單過長時捲動。 */
+.teaching-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 0 24px 12px;
+}
+.teaching-filters input[type="search"] {
+  flex: 1 1 240px;
+}
+.teaching-filters label {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.teaching-filters input[type="checkbox"] {
+  width: auto;
+  margin: 0;
+}
+.teaching-empty {
+  padding: 0 24px 16px;
+  color: var(--muted);
+}
+.teaching-sections {
+  max-height: 420px;
+  overflow-y: auto;
+}
+.teaching-section .badge.mine {
+  margin-left: 6px;
+  color: #fff;
+  background: var(--accent);
+}
 .roster td small {
   display: block;
   color: var(--muted);
