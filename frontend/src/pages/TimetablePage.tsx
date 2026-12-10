@@ -85,7 +85,7 @@ export default function TimetablePage({
                           {short(meeting.start_time)}–{short(meeting.end_time)}
                         </span>
                         <strong>{section.title}</strong>
-                        <small>{meeting.room}{status === "PENDING" && " · 待分發"}</small>
+                        <small>{[meeting.room, status === "PENDING" ? "待分發" : ""].filter(Boolean).join(" · ")}</small>
                       </button>
                     ))}
                     {!meetings.length && <p className="no-class">尚無課程</p>}

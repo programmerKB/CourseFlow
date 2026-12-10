@@ -4,9 +4,11 @@ The default Gmail API transport is covered in test_teacher_spec.py (AT-40/41).
 """
 # 【測試內容】信件內容與寄送（Gmail API / SMTP 皆以模擬方式測試，不會真的寄信）。老師需求 T-03。
 
+import email
 import json
 import logging
 import smtplib
+from email import policy
 
 import pytest
 
@@ -188,7 +190,42 @@ def test_timetable_notice_renders_every_course(job):
                       'url': '/timetable', 'items': [{'code': 'CS101', 'title': '程式設計', 'section_no': 'A',
                                                       'credits': '3.0', 'meetings': []}]}
     message = worker.build_message(job)
-    assert '每週課表' in str(message['Subject']) and 'CS101 程式設計（A 班，3.0 學分）' in message.get_content()
+    plain = message.get_body(('plain',)).get_content()
+    assert '每週課表' in str(message['Subject']) and 'CS101 程式設計（A 班，3.0 學分）' in plain
+
+
+def test_timetable_email_is_a_weekly_grid_like_the_web_page(job):
+    """The timetable email carries an HTML week grid (Monday to Sunday) with the plain text as fallback."""
+    meeting = lambda day, start, end: {'weekday': day, 'start_time': start, 'end_time': end, 'room': 'R-1'}
+    job.update(type='TIMETABLE', term_id='example-term', payload={
+        'term_code': '115-1', 'total_credits': '3.0', 'credit_limit': '18.0', 'url': '/timetable',
+        'items': [{'code': 'CS101', 'title': '程式設計', 'section_no': 'A', 'credits': '3.0',
+                   'meetings': [meeting(1, '18:00:00', '21:00:00'), meeting(3, '09:00:00', '10:30:00')]}],
+        'pending_items': [
+            {'code': 'NTU-CS-001', 'title': '自然語言處理', 'section_no': 'A', 'credits': '3.0',
+             'meetings': [meeting(1, '15:00:00', '18:00:00')]},
+            {'code': 'X<1>', 'title': '<b>未排</b>', 'section_no': 'B', 'credits': '2.0', 'meetings': []},
+            {'code': 'EE101', 'title': '電路學', 'section_no': 'A', 'credits': '3.0',
+             'meetings': [{'weekday': 5, 'start_time': '09:00:00', 'end_time': '12:00:00', 'room': ''}]}]})
+    message = worker.build_message(job)
+    assert message.get_content_type() == 'multipart/alternative'
+    assert 'CS101 程式設計（A 班，3.0 學分）' in message.get_body(('plain',)).get_content()
+    page = message.get_body(('html',)).get_content()
+    days = page.split('星期')[1:]
+    assert [day[0] for day in days] == list('一二三四五六日')
+    # Monday lists its classes by start time; a pending class is marked like on the web page.
+    monday = days[0]
+    assert monday.index('15:00–18:00') < monday.index('18:00–21:00')
+    assert '自然語言處理' in monday and '待分發' in monday and '程式設計' in monday
+    assert '程式設計' in days[2] and '尚無課程' in days[1] and '尚無課程' in days[6]
+    # Every section, also one without meeting times, is listed below the grid; text is escaped.
+    assert '<b>未排</b>' not in page and '&lt;b&gt;未排&lt;/b&gt;' in page and '上課時間尚未安排' in page
+    assert '/timetable?term=example-term' in page
+    # A meeting without a room shows only the pending mark, not a dangling separator.
+    assert '>待分發<' in days[4] and '> · 待分發' not in days[4]
+    # Sent through the Gmail API as raw bytes: both parts survive encoding.
+    raw = email.message_from_bytes(message.as_bytes(), policy=policy.default)
+    assert '每週課表' in raw.get_body(('html',)).get_content() and raw.get_body(('plain',)) is not None
 
 
 def test_allocation_notice_shows_results_in_chinese(job):

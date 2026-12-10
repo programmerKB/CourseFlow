@@ -1,6 +1,6 @@
 # CourseFlow 大學選課與課程推薦系統
 
-**版本 3.6.1**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用中英文對話加選、退選與取消初選登記（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail API 寄出確認信。每位授課教師都可查詢學期內所有課程的修課名單，並為自己授課的班登錄成績。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型；每次 Agent 推論的耗時、速度與 RAM/VRAM 用量會自動統計。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
+**版本 3.6.2**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用中英文對話加選、退選與取消初選登記（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail API 寄出確認信。每位授課教師都可查詢學期內所有課程的修課名單，並為自己授課的班登錄成績。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型；每次 Agent 推論的耗時、速度與 RAM/VRAM 用量會自動統計。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
 
 介面使用繁體中文，時間以臺北時間顯示。示範班別的時間、容量、學分及教師均為虛構資料。系統使用 React、FastAPI、PostgreSQL、LangGraph、Llama 3.2 3B、faster-whisper、Gmail API 與 Docker Compose。 [需求說明書](Course_Registration_SRS.md)
 
@@ -10,6 +10,15 @@
 
 ![115-1 待分發課表與寄送課表按鈕](docs/images/timetable.png)
 
+### v3.6.2 主要變更：課表信改為週課表表格
+
+資料庫仍為 migration `0007`，`.env` 不需修改。
+
+- **課表信**：「寄送課表」寄出的信改成和網頁「我的課表」相同的週課表表格：星期一到星期日七欄，同一天依開始時間排序，正式選課紫色、初選待分發黃色並標示「待分發」；下方列出每門課的班別、學分與狀態（含尚未安排上課時間的課）。不顯示 HTML 的信箱仍收到純文字版本。
+- **沒有教室的時段**：網頁課表與課表信不再顯示多餘的「 · 」分隔符。
+
+驗收方式與結果見 [v3.6.2 驗證報告](docs/verification-v3.6.2.md)。
+
 ### v3.6.1 主要變更：教師名單顯示待分發學生
 
 資料庫仍為 migration `0007`，`.env` 不需修改。
@@ -17,7 +26,7 @@
 - **待分發學生**：初選期間學生登記的班別要等分發錄取後才算正式選課，原本教師名單是空的。現在名單下方另列「初選登記（待分發）」的學生（學號、姓名、登記時間，只能查看），班別卡片顯示「初選登記 N」。
 - **從課程查詢打開名單**：教師在「課程查詢」的每一班都有「查看修課名單」，直接在「我的授課」打開該班名單；之後從側欄回到「我的授課」不會被拉回同一班。
 
-驗收方式與結果見 [v3.6.1 驗證報告](docs/verification-v3.6.1.md)。
+驗收方式與結果見 [v3.6.1 驗證報告](docs/history/verification-v3.6.1.md)。
 
 ### v3.6.0 主要變更：教師查看全部課程名單與錯誤修正
 
@@ -97,7 +106,7 @@ sudo docker compose version
 
 ### 首次部署
 
-以下指令在含有本 README 的 v3.6.1 專案目錄執行。若使用已發布的 v3.5.1 標籤，請依該版本的 README 操作。 [v3.5.1 README](https://github.com/programmerKB/CourseFlow/blob/v3.5.1/README.md)
+以下指令在含有本 README 的 v3.6.2 專案目錄執行。若使用已發布的 v3.5.1 標籤，請依該版本的 README 操作。 [v3.5.1 README](https://github.com/programmerKB/CourseFlow/blob/v3.5.1/README.md)
 
 ```bash
 sudo ./deploy.sh --llm
@@ -117,11 +126,11 @@ sudo ./deploy.sh --llm
 
 ### 更新既有部署
 
-將既有部署的程式更新至含有本 README 的 v3.6.1，保留原有 `.env` 與資料庫 volume。在既有專案目錄依來源版本執行以下指令（v3.3.1 或更早的部署會一併改用 v3.4.0 起搬移後的命令列工具）。原本使用 `--https` 的部署，更新時一併帶上該選項。
+將既有部署的程式更新至含有本 README 的 v3.6.2，保留原有 `.env` 與資料庫 volume。在既有專案目錄依來源版本執行以下指令（v3.3.1 或更早的部署會一併改用 v3.4.0 起搬移後的命令列工具）。原本使用 `--https` 的部署，更新時一併帶上該選項。
 
 | 來源版本 | 部署指令 | 資料處理 |
 |---|---|---|
-| v3.6.0、v3.5.1、v3.5.0 或 v3.4.0 | `sudo ./deploy.sh --skip-seed` | 沿用既有示範資料；沒有新的 migration，`.env` 不變（SMTP 備援填了 `SMTP_USER` 時須啟用 `SMTP_STARTTLS` 或使用 465 埠） |
+| v3.6.1、v3.6.0、v3.5.1、v3.5.0 或 v3.4.0 | `sudo ./deploy.sh --skip-seed` | 沿用既有示範資料；沒有新的 migration，`.env` 不變（SMTP 備援填了 `SMTP_USER` 時須啟用 `SMTP_STARTTLS` 或使用 465 埠） |
 | v3.3.1，且已補齊示範教師帳號 | `sudo ./deploy.sh --skip-seed` | 沿用既有示範資料 |
 | v3.3.0 或更早，或尚未補齊示範教師帳號 | `sudo ./deploy.sh` | 保留既有資料並補建三校課庫 9 位示範教師的帳號 |
 
@@ -129,7 +138,7 @@ sudo ./deploy.sh --llm
 
 從 v3.1.0 升級：migration `0007` 會自動建立 `llm_inference_metrics`，之後每次 Agent 推論自動記錄。若要在記憶體圖畫出模型主機的容量，在 `.env` 加上 `LLM_HOST_VRAM_MB`、`LLM_HOST_RAM_MB`（見 [LLM 推論效能統計](#llm-推論效能統計)），其餘設定不變。
 
-從 v2.1.0 升級到 v3.6.1 時另需：
+從 v2.1.0 升級到 v3.6.2 時另需：
 
 1. **編輯 `.env`**（可對照 [.env.example](.env.example)）：刪除 `GEMINI_MODEL`、`GEMINI_AUDIO_MODEL`、`GEMINI_API_KEY`；設定 `LLAMA_BASE_URL`（中文與英文助理都需要，Windows 主機的 Ollama 見[教師規格](#使用-windows-本機的-ollamavm-透過-vmware-nat-連線)）；依 [Gmail API 寄信設定](#gmail-api-寄信設定) 用 `scripts/gmail-oauth.py` 寫入 `GMAIL_*`（舊的 `SMTP_USER`、`SMTP_PASSWORD` 等可刪除）。
 2. **重新建置映像**：不要加 `--no-build`。建置時會下載 Whisper 語音模型（`base` 約 145 MB），之後容器不需連外。
@@ -151,7 +160,7 @@ sudo ./deploy.sh --llm
 
 ## 教師規格（SRS 4.0）
 
-依教師提供的 `Database.pdf` 第 1–4 節提供下列功能（自 3.1.0 起，3.3.1 依審查補強，3.4.0 補上程式位置，3.5.0 讓中文與英文功能一致，3.5.1 補強候選確認與個資遮蔽，3.6.0 讓每位教師都能查看所有課程名單，3.6.1 在名單另列初選待分發的學生）。Web 與中英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
+依教師提供的 `Database.pdf` 第 1–4 節提供下列功能（自 3.1.0 起，3.3.1 依審查補強，3.4.0 補上程式位置，3.5.0 讓中文與英文功能一致，3.5.1 補強候選確認與個資遮蔽，3.6.0 讓每位教師都能查看所有課程名單，3.6.1 在名單另列初選待分發的學生，3.6.2 課表信改為週課表表格）。Web 與中英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
 
 | 教師項目 | 實作 | 程式位置 | 驗收測試 |
 |---|---|---|---|
@@ -595,7 +604,7 @@ PostgreSQL 使用 `course_db` volume，`docker compose down` 後資料仍會保�
 1. 用學生帳號登入。在「課程查詢」選擇班別，點「登記初選」。也可以在「選課助理」詢問「我是電子系學生，給我修課建議」，選擇試排班別後一次確認。
 2. 到「我的選課」或「我的課表」查看已登記的班別。課表會立即標示「待分發」，錄取後才計入正式學分。
 3. 在初選開放期間點「取消登記」，該班別會從「我的選課」和課表移除。
-4. 在「我的課表」點「寄送課表」。系統將當下的課表寄到本人帳號信箱。登記、取消與加退選只更新選課資料，分發公布時另寄結果摘要。
+4. 在「我的課表」點「寄送課表」。系統將當下的課表寄到本人帳號信箱：信中是和網頁相同的週課表表格（星期一到星期日，正式選課紫色、待分發黃色），下方列出每門課的班別、學分與狀態；不顯示 HTML 的信箱會收到純文字版本。登記、取消與加退選只更新選課資料，分發公布時另寄結果摘要。
 
 ## 測試帳號與資料
 
@@ -702,7 +711,7 @@ sudo ./deploy.sh --scenario short
 
 ### 中英文助理一致性驗收
 
-以下為中英文文字與語音的一致性驗收範圍。以相同學期、課程資料和學生身分比對查詢結果與資料庫異動。完整測試結果另見版本驗收報告。 [v3.6.1 驗證報告](docs/verification-v3.6.1.md)
+以下為中英文文字與語音的一致性驗收範圍。以相同學期、課程資料和學生身分比對查詢結果與資料庫異動。完整測試結果另見版本驗收報告。 [v3.6.2 驗證報告](docs/verification-v3.6.2.md)
 
 | 功能 | 中英文共通的驗收結果 |
 |---|---|
@@ -908,4 +917,4 @@ API 由 [main.py](backend/app/main.py) 掛載路由。資料表與約束見 [mod
 
 [架構、核心 ERD 與交易設計](docs/architecture.md)、[SQL 與 EXPLAIN ANALYZE BUFFERS](docs/results/explain.txt)、[效能數據](docs/results/performance.json)、[LLM 推論效能報表](docs/perf/README.md)、[課程查詢畫面](docs/images/desktop.png)、[手機畫面](docs/images/mobile.png)。
 
-本版驗收紀錄見 [v3.6.1 驗證報告](docs/verification-v3.6.1.md)。歷史驗收紀錄在 [docs/history/](docs/history/)：[v3.5.1](docs/history/verification-v3.5.1.md)、[v3.5.0](docs/history/verification-v3.5.0.md)、[v3.4.0](docs/history/verification-v3.4.0.md)、[v3.3.1](docs/history/verification-v3.3.1.md)、[v3.3.0](docs/history/verification-v3.3.0.md)、[v3.2.0](docs/history/verification-v3.2.0.md)、[v3.1.0](docs/history/verification-v3.1.0.md)、[v2.0.0](docs/history/verification-v2.md) 與 [v1.0.0](docs/history/verification.md)。
+本版驗收紀錄見 [v3.6.2 驗證報告](docs/verification-v3.6.2.md)。歷史驗收紀錄在 [docs/history/](docs/history/)：[v3.5.1](docs/history/verification-v3.5.1.md)、[v3.5.0](docs/history/verification-v3.5.0.md)、[v3.4.0](docs/history/verification-v3.4.0.md)、[v3.3.1](docs/history/verification-v3.3.1.md)、[v3.3.0](docs/history/verification-v3.3.0.md)、[v3.2.0](docs/history/verification-v3.2.0.md)、[v3.1.0](docs/history/verification-v3.1.0.md)、[v2.0.0](docs/history/verification-v2.md) 與 [v1.0.0](docs/history/verification.md)。
