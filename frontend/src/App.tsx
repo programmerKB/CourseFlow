@@ -324,7 +324,10 @@ export default function App() {
         headers,
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       });
-      pendingKeys.current.delete(signature);
+      // 選課狀態已改變：其他失敗操作保留的舊 key 不能再沿用，否則後端會重播當時的結果
+      // （例如先前連線中斷的加選，在退選後再按一次會顯示舊的「選課成功」）。
+      for (const other of [...pendingKeys.current.keys()])
+        if (!operations.current.has(other) || other === signature) pendingKeys.current.delete(other);
       return result;
     } catch (e) {
       if (e instanceof ApiError && e.status > 0 && e.status !== 408 && e.status < 500)

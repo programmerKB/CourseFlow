@@ -33,7 +33,7 @@ from app.core.auth import hash_password
 from app.core.config import settings
 from app.core.db import SessionLocal, engine
 from app.core.models import (Application, AuditEvent, Enrollment, Grade, IdempotencyKey, Instructor, NotificationOutbox,
-                        StudentTerm, User)
+                        Section, StudentTerm, User)
 from app.cli.seed import FIFTEEN_CREDIT_DEMO, seed, uid
 from conftest import FIXED, signin
 
@@ -683,7 +683,7 @@ def test_smtp_transport_sends_every_notice_with_the_app_password_account(client,
 
 
 # ---- AT-42 / AT-43: instructor roster and grades ----------------------------------------------
-def test_at42_roster_shows_only_own_sections_and_active_students(client):
+def test_at42_every_teacher_sees_all_sections_and_only_active_students(client):
     signin(client, 'student01')
     assert web_add(client, sec('CS101')).status_code == 201
     signin(client, 'student02')
@@ -701,11 +701,20 @@ def test_at42_roster_shows_only_own_sections_and_active_students(client):
     me = client.get('/api/v1/auth/me').json()
     assert me['role'] == 'INSTRUCTOR' and me['instructor_id'] == uid('teacher/chen') and me['student_id'] is None
     sections = client.get(path).json()['items']
-    assert {s['code'] + s['section_no'] for s in sections} == {'CS101A', 'CS301A', 'CS303A', 'CS399A'}
+    # Every teacher sees all sections of the term; their own sections come first and are marked.
+    with SessionLocal() as db:
+        term_sections = set(db.scalars(select(Section.id).where(Section.term_id == MAIN)))
+    assert {s['section_id'] for s in sections} == term_sections
+    own = [s['code'] + s['section_no'] for s in sections if s['is_mine']]
+    assert own == ['CS101A', 'CS301A', 'CS303A', 'CS399A'] and all(s['is_mine'] for s in sections[:len(own)])
     assert next(s for s in sections if s['section_id'] == sec('CS101'))['enrolled_count'] == 1
+    names = {s['section_id']: s['instructor_name'] for s in sections}
+    assert names[sec('CS101')] == '示範授課教師 01' and names[sec('CS101', 'B')] == '示範授課教師 02'
     roster = client.get(f'{path}/{sec("CS101")}/roster').json()
-    assert [(r['student_no'], r['score']) for r in roster['items']] == [('B11500001', None)]
-    assert client.get(f'{path}/{sec("CS101", "B")}/roster').status_code == 404  # taught by teacher02
+    assert [(r['student_no'], r['score']) for r in roster['items']] == [('B11500001', None)] and roster['can_grade']
+    other = client.get(f'{path}/{sec("CS101", "B")}/roster')  # taught by teacher02: readable, not gradable
+    assert other.status_code == 200 and other.json()['can_grade'] is False
+    assert client.get(f'{path}/{uid("section/initial/CS101/A")}/roster').status_code == 404  # another term
     assert client.get(f'/api/v1/me/terms/{MAIN}/timetable').status_code == 403
     client.post('/api/v1/auth/logout')
     assert client.get(path).status_code == 401
@@ -737,8 +746,11 @@ def test_at43_assign_update_validate_and_isolate_grades(client):
     roster = client.get(f'/api/v1/instructor/terms/{MAIN}/sections/{sec("CS101")}/roster').json()
     assert roster['items'][0]['score'] == '90.00' and roster['items'][0]['graded_at']
 
-    signin(client, 'teacher02')
-    assert client.put(url, json={'score': 10}).status_code == 404
+    signin(client, 'teacher02')  # sees the roster, but only the teacher of the section can grade it
+    roster = client.get(f'/api/v1/instructor/terms/{MAIN}/sections/{sec("CS101")}/roster').json()
+    assert roster['can_grade'] is False and roster['items'][0]['score'] == '90.00'
+    refused = client.put(url, json={'score': 10})
+    assert refused.status_code == 403 and refused.json()['code'] == 'NOT_SECTION_INSTRUCTOR'
     with SessionLocal() as db:
         grade = db.get(Grade, enrollment_id)
         assert grade.score == Decimal('90.00') and grade.graded_by_user_id == uid('user/teacher01')

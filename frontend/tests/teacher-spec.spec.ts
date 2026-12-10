@@ -48,6 +48,10 @@ test("英文助理加退選、18 學分與衝堂限制，教師名單與成績",
   await login(page, "teacher01");
   await expect(page.getByRole("button", { name: "我的選課" })).toHaveCount(0);
   await page.getByRole("button", { name: "我的授課" }).click();
+  // Every teacher sees all sections; their own are marked and can be filtered.
+  await expect(page.getByText(/全部 \d+ 班，你授課 4 班/)).toBeVisible();
+  await page.getByLabel("只看我教的班").check();
+  await expect(page.locator(".teaching-section")).toHaveCount(4);
   await page.getByRole("listitem").filter({ hasText: "CS301" }).click();
   const row = page.locator("table.roster tbody tr").filter({ hasText: "B11500005" });
   await expect(row).toContainText("未評分");
@@ -62,6 +66,13 @@ test("英文助理加退選、18 學分與衝堂限制，教師名單與成績",
   await row.getByRole("button", { name: "儲存" }).click();
   await expect(row).toContainText("90.50");
   await page.screenshot({ path: testInfo.outputPath("instructor-grades.png"), fullPage: true });
+  // Another teacher's section: the roster is readable, grades are not editable.
+  await page.getByLabel("只看我教的班").uncheck();
+  await page.getByLabel("搜尋班別").fill("CS101");
+  await page.getByRole("listitem").filter({ hasText: "CS101 程式設計" }).filter({ hasText: "B 班" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "CS101 程式設計 · B 班" })).toBeVisible();
+  await expect(page.getByText(/你只能查看名單，成績由授課老師登錄/)).toBeVisible();
+  await expect(page.locator(".grade-form")).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -90,7 +101,7 @@ test("教師切換學期只查新學期的班別，名單不會卡在錯誤頁",
   );
   await select.selectOption({ label: "115-2 初選登記示範" });
   expect((await firstRoster).status()).toBe(200);
-  await expect(page.getByText("115-2 初選登記示範 · 只列出你授課的班別")).toBeVisible();
+  await expect(page.getByText(/115-2 初選登記示範 · 全部 \d+ 班/)).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: /· A 班$/ })).toBeVisible();
   await expect(page.locator(".state.error")).toHaveCount(0);
   expect(rosterFailures).toEqual([]);

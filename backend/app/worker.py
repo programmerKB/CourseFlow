@@ -113,6 +113,8 @@ def timetable_email_lines(payload):
 
 NOTICE_LABELS = {'ENROLLED': '加選成功', 'DROPPED': '退選成功', 'ALLOCATION': '初選分發結果',
                  'INITIAL_RECEIPT': '初選登記確認', 'TIMETABLE': '每週課表'}
+# 分發結果在信中用中文顯示，不寫 ACCEPTED / REJECTED 這類代碼。
+ALLOCATION_STATUS = {'ACCEPTED': '錄取', 'REJECTED': '未錄取'}
 
 
 # 組出課表信、初選登記回條或分發結果通知的信件內容。
@@ -128,7 +130,8 @@ def build_notice(job):
     content = [f'{p.get("term_code", "")} {label}']
     if notice_type == 'ALLOCATION':
         for result in p.get('results', []):
-            content.append(f'{result["code"]} {result["title"]}：{result["status"]} {result.get("reason") or ""}')
+            status = ALLOCATION_STATUS.get(result['status'], result['status'])
+            content.append(f'{result["code"]} {result["title"]}：{status} {result.get("reason") or ""}'.rstrip())
     elif notice_type == 'INITIAL_RECEIPT':
         content.append('以下班別已登記，等待初選分發。正式錄取以分發公布為準。')
         for section in p['sections']:

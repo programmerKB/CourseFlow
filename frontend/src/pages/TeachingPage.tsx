@@ -1,5 +1,5 @@
-// 【檔案用途】我的授課頁（教師）：選授課班別 → 看學生名單 → 登錄 / 修改成績。
-// 【對應老師需求】T-06 查詢選課學生名單、T-07 新增 / 更新成績。
+// 【檔案用途】我的授課頁（教師）：每位老師都能看本學期所有班別的學生名單；自己授課的班可以登錄 / 修改成績。
+// 【對應老師需求】T-06 查詢選課學生名單、T-07 新增 / 更新成績（只限授課老師）。
 import { useEffect, useState, type FormEvent } from "react";
 import {
   api,
@@ -30,7 +30,13 @@ function meetingText(section: TeachingSection) {
     : "上課時間待公告";
 }
 
-// 授課班別清單 + 名單表格；每列可輸入成績並儲存。
+// 搜尋用的文字：課號、課名、班別、授課老師、學校與系所。
+function searchText(section: TeachingSection) {
+  return [section.code, section.title, section.section_no, section.instructor_name, section.school_name,
+    section.department_name].join(" ").toLowerCase();
+}
+
+// 班別清單 + 名單表格；自己授課的班每列可輸入成績並儲存，其他班只能查看。
 export default function TeachingPage({
   termId,
   termCode,
@@ -51,7 +57,12 @@ export default function TeachingPage({
   const [loadError, setLoadError] = useState("");
   const [rosterError, setRosterError] = useState("");
   const [revision, setRevision] = useState(0);
+  const [query, setQuery] = useState("");
+  const [mineOnly, setMineOnly] = useState(false);
   const sections = loaded?.termId === termId ? loaded.items : null;
+  const keyword = query.trim().toLowerCase();
+  const shown = (sections ?? []).filter((s) => (!mineOnly || s.is_mine) && (!keyword || searchText(s).includes(keyword)));
+  const canGrade = !!roster?.can_grade;
   // Only a section from the current term's list is requested.
   const rosterSection = sections?.some((s) => s.section_id === selected) ? selected : null;
 
@@ -63,6 +74,7 @@ export default function TeachingPage({
       .then((data) => {
         if (!active) return;
         setLoaded({ termId, items: data.items });
+        // 預設打開自己授課的第一個班（清單中自己的班排在最前面）。
         setSelected((current) =>
           data.items.some((s) => s.section_id === current) ? current : data.items[0]?.section_id ?? null,
         );
@@ -118,6 +130,7 @@ export default function TeachingPage({
       onToast(result.changed ? `成績已儲存：${result.score} 分。` : "成績與目前紀錄相同，未變更。");
     } catch (e) {
       const message = e instanceof ApiError && e.status === 422 ? "成績須為 0–100，最多兩位小數。"
+        : e instanceof ApiError && e.status === 403 ? "只能登錄或修改自己授課班別的成績。"
         : e instanceof ApiError && e.status === 404 ? "此學生已不在本班正式名單，請重新整理。"
           : e instanceof Error ? e.message : "成績未儲存，請重試。";
       if (e instanceof ApiError && e.status === 404) {
@@ -150,7 +163,7 @@ export default function TeachingPage({
   if (!sections.length)
     return (
       <div className="state">
-        <h3>{termCode || "本學期"} 沒有你授課的班別</h3>
+        <h3>{termCode || "本學期"} 沒有開設任何班別</h3>
         <p>可在上方切換學期。</p>
       </div>
     );
@@ -159,15 +172,32 @@ export default function TeachingPage({
       <section className="panel">
         <div className="panel-title">
           <div>
-            <h2>我的授課班別</h2>
-            <p>{termCode} · 只列出你授課的班別</p>
+            <h2>授課班別</h2>
+            <p>
+              {termCode} · 全部 {sections.length} 班，你授課 {sections.filter((s) => s.is_mine).length} 班 ·
+              每位老師都可查看名單，成績只能由授課老師登錄
+            </p>
           </div>
           <button className="small" onClick={() => setRevision((x) => x + 1)}>
             重新整理
           </button>
         </div>
+        <div className="teaching-filters">
+          <input
+            type="search"
+            aria-label="搜尋班別"
+            placeholder="搜尋課號、課名、老師或系所"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <label>
+            <input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} />
+            只看我教的班
+          </label>
+        </div>
+        {!shown.length && <p className="teaching-empty">沒有符合條件的班別。</p>}
         <div className="teaching-sections" role="list">
-          {sections.map((s) => (
+          {shown.map((s) => (
             <button
               key={s.section_id}
               role="listitem"
@@ -177,11 +207,16 @@ export default function TeachingPage({
             >
               <strong>
                 {s.code} {s.title}
+                {s.is_mine && <span className="badge mine">我的授課</span>}
               </strong>
               <span>
                 {s.section_no} 班 · {s.credits} 學分 · 正式選課 {s.enrolled_count} / {s.capacity}
               </span>
               <small>{meetingText(s)}</small>
+              <small>
+                {s.school_name} {s.department_name}
+                {s.instructor_name ? ` · ${s.instructor_name}` : ""}
+              </small>
             </button>
           ))}
         </div>
@@ -192,7 +227,12 @@ export default function TeachingPage({
             <h2>
               {roster ? `${roster.section.code} ${roster.section.title} · ${roster.section.section_no} 班` : "修課名單"}
             </h2>
-            <p>正式選課（ENROLLED）學生依學號排列 · 成績 0–100，最多兩位小數</p>
+            <p>
+              正式選課（ENROLLED）學生依學號排列 ·{" "}
+              {!roster || canGrade
+                ? "成績 0–100，最多兩位小數"
+                : `由 ${roster.section.instructor_name || "其他老師"} 授課，你只能查看名單，成績由授課老師登錄`}
+            </p>
           </div>
           {roster && <small>查詢時間 {dateTime(roster.as_of)}</small>}
         </div>
@@ -219,7 +259,7 @@ export default function TeachingPage({
                   <th>學號</th>
                   <th>姓名</th>
                   <th>目前成績</th>
-                  <th>登錄或修改成績</th>
+                  {canGrade && <th>登錄或修改成績</th>}
                 </tr>
               </thead>
               <tbody>
@@ -231,6 +271,7 @@ export default function TeachingPage({
                       {row.score ?? "未評分"}
                       {row.graded_at && <small>更新 {dateTime(row.graded_at)}</small>}
                     </td>
+                    {canGrade && (
                     <td>
                       <form className="grade-form" onSubmit={(e) => save(e, row.enrollment_id)} noValidate>
                         <label className="sr-only" htmlFor={`grade-${row.enrollment_id}`}>
@@ -258,6 +299,7 @@ export default function TeachingPage({
                         )}
                       </form>
                     </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

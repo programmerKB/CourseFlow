@@ -113,9 +113,12 @@ def test_every_selectable_section_has_an_instructor_who_can_sign_in(client):
     grade = client.put(f'/api/v1/instructor/terms/{MAIN}/sections/{catalog.id}/roster/{row["enrollment_id"]}/grade',
                        json={'score': '88'})
     assert grade.status_code == 200 and grade.json()['score'] == '88.00'
-    # Another catalog teacher still cannot see this class.
+    # Another catalog teacher can read this class roster, but cannot grade it.
     signin(client, reference_teacher_login('NTU-EE'))
-    assert client.get(f'/api/v1/instructor/terms/{MAIN}/sections/{catalog.id}/roster').status_code == 404
+    other = client.get(f'/api/v1/instructor/terms/{MAIN}/sections/{catalog.id}/roster').json()
+    assert other['can_grade'] is False and any(item['student_no'] == 'B11500001' for item in other['items'])
+    assert client.put(f'/api/v1/instructor/terms/{MAIN}/sections/{catalog.id}/roster/{row["enrollment_id"]}/grade',
+                      json={'score': '10'}).status_code == 403
 
 
 def test_eligibility_during_initial_registration_uses_the_initial_rules(client):
@@ -135,3 +138,25 @@ def test_eligibility_during_initial_registration_uses_the_initial_rules(client):
     chinese = client.post('/api/v1/chat', json={'message': '我可以加選電子學嗎', 'term_id': INITIAL}).json()
     # Chinese replies name the phase in Chinese instead of showing the INITIAL code.
     assert '先修' in chinese['answer'] and '初選' in chinese['answer'] and 'INITIAL' not in chinese['answer']
+
+
+def test_unknown_account_login_also_verifies_a_password_hash(client, monkeypatch):
+    """Review (v3.6.0): an unknown login returned without hashing, so timing revealed which accounts exist."""
+    from app.core import auth
+    calls = []
+    original = auth.hasher
+
+    class CountingHasher:
+        def verify(self, stored, password):
+            calls.append(stored)
+            return original.verify(stored, password)
+
+        def hash(self, password):
+            return original.hash(password)
+
+    monkeypatch.setattr(auth, 'hasher', CountingHasher())
+    for name in ('nobody-here', 'student01'):
+        response = client.post('/api/v1/auth/login', json={'login': name, 'password': 'wrong-password'})
+        assert response.status_code == 401 and response.json()['code'] == 'INVALID_CREDENTIALS'
+    assert len(calls) == 2
+    assert client.post('/api/v1/auth/login', json={'login': 'student01', 'password': 'Demo123!'}).status_code == 200

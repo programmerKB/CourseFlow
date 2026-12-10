@@ -1,12 +1,13 @@
 """Instructor rosters and grades (FR-25, FR-26, FR-27).
 
-Every query is scoped by the signed-in instructor's ID. A section taught by someone else,
-or an enrollment outside the instructor's section, is reported as not found (404) so that
-other classes are not disclosed. Grade writes lock the term and section in share mode,
-then take an exclusive lock on the enrollment row and, when present, its grade row.
+Every instructor can list all sections of a term and read any section's roster. Grades can only
+be assigned or changed in the instructor's own sections: another teacher's section answers 403
+(NOT_SECTION_INSTRUCTOR), and an enrollment outside the section is reported as not found (404).
+Grade writes lock the term and section in share mode, then take an exclusive lock on the
+enrollment row and, when present, its grade row.
 """
-# 【檔案用途】授課教師功能：查自己的授課班別、學生名單、登錄 / 修改成績。
-# 【對應老師需求】T-06 查詢選課學生名單、T-07 新增 / 更新成績、T-12 權限分開（只能看自己的班）。
+# 【檔案用途】授課教師功能：查學期所有班別與學生名單（每位老師都看得到全部課程）、登錄 / 修改成績（只限自己授課的班）。
+# 【對應老師需求】T-06 查詢選課學生名單、T-07 新增 / 更新成績、T-12 權限分開（學生不能用教師功能；成績只由授課老師登錄）。
 # 【呼叫者】api/instructor.py
 
 from decimal import Decimal
@@ -14,35 +15,47 @@ from decimal import Decimal
 from sqlalchemy import select, func
 
 from ..core.errors import DomainError
-from ..core.models import Course, Enrollment, Grade, Section, SectionMeeting, Student, Department, School
+from ..core.models import (Course, Enrollment, Grade, Instructor, Section, SectionMeeting, Student, Department, School,
+                           User)
 from .catalog import get_term
 from .registration import audit, now
 
 SCORE_STEP = Decimal('0.01')
 
 
-# 取得「這位老師自己教的」班別；不是他的班一律回 404（不洩漏班別是否存在）。
-def owned_section(db, instructor_id, term_id, section_id, *, lock=False):
-    stmt = select(Section).where(Section.id == section_id, Section.term_id == term_id,
-                                 Section.instructor_id == instructor_id)
+# 取得該學期的一個班別（任何老師都可以查名單）；不在這個學期回 404。
+def term_section(db, term_id, section_id, *, lock=False):
+    stmt = select(Section).where(Section.id == section_id, Section.term_id == term_id)
     if lock:
         stmt = stmt.with_for_update(read=True)
     section = db.scalar(stmt.execution_options(populate_existing=True))
     if section is None:
-        raise DomainError(404, 'SECTION_NOT_FOUND', '找不到你在此學期授課的班別。')
+        raise DomainError(404, 'SECTION_NOT_FOUND', '找不到此學期的這個班別。')
     return section
 
 
-# 授課班別的摘要（課程、時段、正式選課人數）。
-def section_summaries(db, section_ids):
+# 取得「這位老師自己教的」班別（登錄成績用）；別人的班回 403，只能查看名單、不能改成績。
+def owned_section(db, instructor_id, term_id, section_id, *, lock=False):
+    section = term_section(db, term_id, section_id, lock=lock)
+    if section.instructor_id != instructor_id:
+        raise DomainError(403, 'NOT_SECTION_INSTRUCTOR', '只能登錄或修改自己授課班別的成績。')
+    return section
+
+
+# 班別的摘要（課程、時段、授課老師、正式選課人數）；is_mine 表示是不是這位老師自己教的班。
+def section_summaries(db, section_ids, instructor_id=None):
     if not section_ids:
         return []
     counts = (select(Enrollment.section_id, func.count().label('n'))
               .where(Enrollment.status == 'ENROLLED', Enrollment.section_id.in_(section_ids))
               .group_by(Enrollment.section_id).subquery())
     rows = db.execute(
-        select(Section, Course, Department, School, func.coalesce(counts.c.n, 0))
+        # 授課老師顯示登入帳號的名稱（示範資料中同校教師主檔同名，帳號名稱才分得出是誰）。
+        select(Section, Course, Department, School, func.coalesce(counts.c.n, 0),
+               func.coalesce(User.display_name, Instructor.name))
         .join(Course, Course.id == Section.course_id)
+        .outerjoin(Instructor, Instructor.id == Section.instructor_id)
+        .outerjoin(User, User.id == Instructor.user_id)
         .join(Department, Department.id == Course.department_id)
         .join(School, School.id == Department.school_id)
         .outerjoin(counts, counts.c.section_id == Section.id)
@@ -57,21 +70,24 @@ def section_summaries(db, section_ids):
     return [{'section_id': section.id, 'term_id': section.term_id, 'course_id': course.id, 'code': course.code,
              'title': course.title, 'section_no': section.section_no, 'credits': section.credits,
              'capacity': section.capacity, 'enrolled_count': enrolled, 'school_name': school.name,
-             'department_name': department.name, 'meetings': meetings.get(section.id, [])}
-            for section, course, department, school, enrolled in rows]
+             'department_name': department.name, 'meetings': meetings.get(section.id, []),
+             'instructor_name': instructor_name, 'is_mine': section.instructor_id == instructor_id}
+            for section, course, department, school, enrolled, instructor_name in rows]
 
 
-# 老師在該學期的所有授課班別。
+# 該學期的所有班別（每位老師都看得到全部課程）；自己授課的班排在最前面。
 def teaching_sections(db, instructor_id, term_id):
     term = get_term(db, term_id)
-    ids = list(db.scalars(select(Section.id).where(Section.term_id == term.id, Section.instructor_id == instructor_id)))
-    return {'term_id': term.id, 'term_code': term.code, 'items': section_summaries(db, ids), 'as_of': now(db)}
+    ids = list(db.scalars(select(Section.id).where(Section.term_id == term.id)))
+    items = section_summaries(db, ids, instructor_id)
+    items.sort(key=lambda item: not item['is_mine'])  # stable: keeps course-code order within each group
+    return {'term_id': term.id, 'term_code': term.code, 'items': items, 'as_of': now(db)}
 
 
-# 學生名單：本班所有「已選上」的學生（學號、姓名、目前成績）。
+# 學生名單：本班所有「已選上」的學生（學號、姓名、目前成績）。任何老師都能查；can_grade 表示能不能改成績。
 def roster(db, instructor_id, term_id, section_id):
     term = get_term(db, term_id)
-    section = owned_section(db, instructor_id, term.id, section_id)
+    section = term_section(db, term.id, section_id)
     # One query reads active enrollments and their current score (NULL until graded).
     rows = db.execute(
         select(Enrollment.id, Student.student_no, Student.name, Grade.score, Grade.updated_at)
@@ -79,7 +95,8 @@ def roster(db, instructor_id, term_id, section_id):
         .outerjoin(Grade, Grade.enrollment_id == Enrollment.id)
         .where(Enrollment.section_id == section.id, Enrollment.term_id == term.id, Enrollment.status == 'ENROLLED')
         .order_by(Student.student_no)).all()
-    return {'section': section_summaries(db, [section.id])[0],
+    return {'section': section_summaries(db, [section.id], instructor_id)[0],
+            'can_grade': section.instructor_id == instructor_id,
             'items': [{'enrollment_id': enrollment_id, 'student_no': student_no, 'student_name': name,
                        'score': None if score is None else str(score), 'graded_at': graded_at}
                       for enrollment_id, student_no, name, score, graded_at in rows],

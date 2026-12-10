@@ -191,6 +191,17 @@ def test_timetable_notice_renders_every_course(job):
     assert '每週課表' in str(message['Subject']) and 'CS101 程式設計（A 班，3.0 學分）' in message.get_content()
 
 
+def test_allocation_notice_shows_results_in_chinese(job):
+    job['type'] = 'ALLOCATION'
+    job['payload'] = {'term_code': '115-2', 'url': '/applications', 'results': [
+        {'code': 'CS101', 'title': '程式設計', 'status': 'ACCEPTED', 'reason': None},
+        {'code': 'EE101', 'title': '電路學', 'status': 'REJECTED', 'reason': '名額已滿。'},
+    ]}
+    body = worker.build_message(job).get_content()
+    assert 'CS101 程式設計：錄取\n' in body and 'EE101 電路學：未錄取 名額已滿。' in body
+    assert 'ACCEPTED' not in body and 'REJECTED' not in body
+
+
 def test_quit_failure_preserves_acceptance_and_old_term_link(job, monkeypatch, caplog):
     smtp = FakeSMTP()
     monkeypatch.setattr(smtp, 'quit', lambda: (421, b'temporarily unavailable'))

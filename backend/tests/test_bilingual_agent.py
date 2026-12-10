@@ -553,3 +553,34 @@ def test_unclear_english_recording_is_explained_in_english():
     chinese = voice.unclear('我要加選臺科大', 'UNCLEAR')
     assert chinese.message.startswith('沒有聽清楚') and chinese.details['language'] == 'zh'
     assert 'language' not in voice.unclear(status='SILENT').details
+
+
+def test_timetable_eligibility_and_all_course_requests_match_in_both_languages(client):
+    """Review (v3.5.2): the assistant timetable named no section, 「我可以修…嗎」 was answered with a
+    catalog list instead of an eligibility check, "my classes" listed the catalog, and "drop all my
+    courses" was read as a course name."""
+    signin(client)
+    assert chat(client, 'Please enroll me in CS101, section A.').json()['mode'] == 'add_course'
+    english = chat(client, 'What is my timetable?').json()
+    assert 'Your enrolled courses:\n• CS101 Programming, section A: Mon 09:00-10:30' in english['answer']
+    chinese = chat(client, '我的課表').json()
+    assert '正式課表：\n• CS101 程式設計 A 班 星期一 09:00-10:30' in chinese['answer']
+    monday = chat(client, 'Show my classes on Monday').json()
+    assert monday['mode'] == 'student_query' and 'get_my_timetable' in monday['agent']['tools']
+    assert 'CS101 Programming, section A' in monday['answer'] and 'CS201' not in monday['answer']
+
+    before = writes()
+    # 「我可以修…嗎」 and 「我可以加選…嗎」 use the same eligibility tool, like "Can I take …?".
+    for message in ('我可以修 CS201 嗎？', 'CS201 可以修嗎？', '我能修資料結構嗎'):
+        answer = chat(client, message).json()
+        assert answer['agent']['graph'] == 'registration_agent' and 'check_eligibility' in answer['agent']['tools'], message
+        assert answer['answer'].startswith('可以。CS201 資料結構 A 班：目前符合加選條件'), message
+    unknown = chat(client, '我可以修 CS101 Z 班嗎').json()
+    assert unknown['answer'].startswith('找不到你指定的班別「Z」') and len(unknown['choices']) == 2
+    assert chat(client, '我修過 CS101 嗎').json()['agent']['graph'] == 'course_assistant'
+    for message in ('drop all my courses', 'Please drop all of my classes.', 'Drop everything',
+                    '幫我退選所有課', '我要把課全部退掉'):
+        answer = chat(client, message).json()
+        assert answer['mode'] == 'clarify' and answer['answer'].startswith(
+            ('I can add or drop one course', '我一次只能')), message
+    assert writes() == before

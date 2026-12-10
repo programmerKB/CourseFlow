@@ -138,8 +138,8 @@ MY_SELECTIONS = re.compile(
     r'|(?:查詢|查一下)?\s*我的選課紀錄)[\s。?!？！]*'
 )
 ELIGIBILITY_QUESTION = re.compile(
-    r'(?:請問\s*)?(?:我(?:現在)?(?:能|可(?:以)?)加選\s*(?P<target>.{1,100}?)'
-    r'|(?P<before>.{1,100}?)\s*(?:可(?:以)?|能)加選)(?:嗎[?。]?|\?)'
+    r'(?:請問\s*)?(?:我(?:現在)?(?:能|可(?:以)?)(?:加選|修(?![過改]))\s*(?P<target>.{1,100}?)'
+    r'|(?P<before>.{1,100}?)\s*(?:可(?:以)?|能)(?:加選|修(?![過改])))(?:嗎[?。？]?|[?？])'
 )
 WEEKDAY_COURSE_SEARCH = re.compile(
     r'(?:請\s*)?(?:幫我\s*)?(?:找|查詢|查|列出)\s*(?:這學期\s*)?'
@@ -166,7 +166,7 @@ ENGLISH_QUERIES = (
                              r'(?:what|which) courses? should i (?:take|study)|course advice)\b', re.I)),
     ('status', re.compile(r'\b(?:when (?:does|is|do|can)|(?:registration|add/drop) '
                           r'(?:dates|hours|deadline|phase|status)|current (?:registration )?phase)\b', re.I)),
-    ('timetable', re.compile(r"\b(?:timetable|my schedule|my credits|my (?:enrolled )?courses|"
+    ('timetable', re.compile(r"\b(?:timetable|my schedule|my credits|my (?:enrolled )?(?:courses|classes)|"
                              r"do i have (?:any )?(?:class|classes)|whose schedule)\b", re.I)),
     ('courses', re.compile(r'\b(?:(?:find|search|list|show|look up|which|what).{0,100}\b'
                            r'(?:courses?|classes|sections?|seats?)|courses? on|open seats|remaining seats)\b', re.I)),
@@ -958,8 +958,8 @@ def execute(state):
             days = named_weekdays(state['message'])
             day = plan.weekday or (next(iter(days)) if len(days) == 1 else None)
             parts, matches = [], []
-            for key, heading in (('items', localized('正式課表', 'Your enrolled courses')),
-                                 ('pending_items', localized('初選待分發', 'Pending initial registrations'))):
+            for key, heading in (('items', localized('正式課表：', 'Your enrolled courses:')),
+                                 ('pending_items', localized('初選待分發：', 'Pending initial registrations:'))):
                 lines = []
                 for row in data[key]:
                     meetings = [meeting for meeting in row['meetings'] if not day or meeting['weekday'] == day]
@@ -968,8 +968,9 @@ def execute(state):
                     times = registration_agent.meeting_text(meetings) if english else '、'.join(
                         f'星期{"一二三四五六日"[m["weekday"] - 1]} {m["start_time"]:%H:%M}-{m["end_time"]:%H:%M}'
                         for m in meetings)
-                    title = i18n.course_title(row['code'], row['title'], language)
-                    lines.append(f'• {row["code"]} {title} ' + (times or localized('上課時間尚未安排', 'Time TBA')))
+                    # 列出班別，學生才知道選的是哪一班（例如「CS101 程式設計 A 班」）。
+                    label = registration_agent.section_label(row, language)
+                    lines.append(f'• {label}' + localized(' ', ': ') + (times or localized('上課時間尚未安排', 'Time TBA')))
                     matches.append(row)
                 if lines:
                     parts.append(heading + '\n' + '\n'.join(lines))

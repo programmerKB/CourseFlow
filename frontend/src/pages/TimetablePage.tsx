@@ -103,7 +103,7 @@ export default function TimetablePage({
                 >
                   {section.code} {section.title}
                 </button>
-                <span>{section.credits} 學分</span>
+                <span>{section.section_no} 班 · {section.credits} 學分</span>
                 {sectionAction(section, status)}
               </div>
             ))}

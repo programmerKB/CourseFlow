@@ -17,6 +17,15 @@ from .errors import DomainError
 
 hasher = PasswordHasher()
 COOKIE_NAME = 'course_session'
+# 帳號不存在時也驗證一次假的雜湊，讓回應時間和「密碼錯誤」一樣，無法從時間差猜出哪些帳號存在。
+_dummy_hash = None
+
+
+def dummy_hash():
+    global _dummy_hash
+    if _dummy_hash is None:
+        _dummy_hash = hasher.hash(secrets.token_urlsafe(16))
+    return _dummy_hash
 
 
 # 用 Argon2id 計算密碼雜湊（資料庫不存明碼）。
@@ -45,7 +54,7 @@ def login(db, login_name, password):
     from .models import User, AuthSession
     user = db.scalar(select(User).where(User.login == login_name.strip().lower(), User.is_active.is_(True)))
     try:
-        valid = user is not None and hasher.verify(user.password_hash, password)
+        valid = hasher.verify(user.password_hash if user is not None else dummy_hash(), password) and user is not None
     except (VerificationError, InvalidHashError):
         valid = False
     if not valid:

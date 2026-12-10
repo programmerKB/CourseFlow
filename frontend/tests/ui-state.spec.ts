@@ -331,3 +331,38 @@ test("英文回覆的標籤、班別、推薦卡片與錯誤都用英文，中�
   await expect(reply).toContainText("I could not hear that clearly. Please record again or type your question.");
   expect(await reply.innerText()).not.toMatch(cjk);
 });
+
+test("選課變更後，先前失敗保留的請求編號不再沿用，同一句會是新的請求", async ({ page }) => {
+  const keys: string[] = [];
+  await mockApi(page, "STUDENT", async (route, path) => {
+    if (path !== "/chat") return false;
+    const body = route.request().postDataJSON();
+    keys.push(`${body.message}|${route.request().headers()["idempotency-key"]}`);
+    if (keys.length === 1) {
+      await route.fulfill({ status: 503, json: { code: "CHAT_UNAVAILABLE", message: "助理暫時無法使用。" } });
+      return true;
+    }
+    await route.fulfill({ json: {
+      mode: body.message.includes("退選") ? "drop_course" : "add_course",
+      answer: `完成：${body.message}`, language: "zh", sources: [],
+      action: { status: "ENROLLED", term_id: "term-one", section_id: "section-one", school_code: "NTUST",
+                school_name: "國立臺灣科技大學", department_name: "資訊工程系", course_title: "程式設計",
+                section_no: "A", total_credits: "3.0", remaining: 29, submitted_at: now },
+    } });
+    return true;
+  });
+  await page.goto("/chat");
+  const send = async (text: string) => {
+    await page.getByLabel("輸入選課問題").fill(text);
+    await page.getByRole("button", { name: "送出", exact: true }).click();
+  };
+  await send("我要加選 CS101 A 班");
+  await expect(page.getByText("助理暫時無法使用。")).toBeVisible();
+  await send("我要退選 CS201 A 班");
+  await expect(page.getByText("完成：我要退選 CS201 A 班")).toBeVisible();
+  await send("我要加選 CS101 A 班");
+  await expect(page.getByText("完成：我要加選 CS101 A 班")).toBeVisible();
+  const [first, , third] = keys.map((entry) => entry.split("|")[1]);
+  expect(first).toBeTruthy();
+  expect(third).not.toBe(first);
+});
