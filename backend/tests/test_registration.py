@@ -13,7 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from app.main import app
 from app.core.db import SessionLocal
 from app.core.models import (Application, Enrollment, AuditEvent, NotificationOutbox, IdempotencyKey,
-                        AllocationRun, RegistrationPeriod, Section, StudentTerm, Term)
+                        AllocationRun, RegistrationPeriod, Section, StudentTerm)
 from app.services import registration as reg
 from app.cli.seed import uid, seed
 from conftest import signin, FIXED

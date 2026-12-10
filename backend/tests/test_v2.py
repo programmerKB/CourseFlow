@@ -23,7 +23,7 @@ from app.agent import voice
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.main import app
-from app.core.models import Application, AuditEvent, Enrollment, NotificationOutbox, SectionMeeting, SelectionPlan, StudentTerm, Term
+from app.core.models import AuditEvent, Enrollment, NotificationOutbox, SectionMeeting, SelectionPlan, StudentTerm, Term
 from app.agent.roadmap_data import TRACKS
 from app.core.auth import hash_password
 from app.cli.seed import seed_university_catalog, uid

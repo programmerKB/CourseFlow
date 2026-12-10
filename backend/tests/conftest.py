@@ -8,7 +8,7 @@ import sys
 from datetime import datetime, timezone, timedelta
 
 import pytest
-from sqlalchemy import text, select
+from sqlalchemy import text
 
 url = os.environ.get('TEST_DATABASE_URL')
 if not url or not url.rsplit('/', 1)[-1].endswith('_test'):

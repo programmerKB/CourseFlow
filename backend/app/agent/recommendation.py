@@ -21,7 +21,6 @@ from .roadmap_data import REFERENCES, TRACKS
 
 
 # Changes to this mapping change how the same research question is ranked.
-TOPIC_MAP_VERSION = '3.2'
 TOPIC_MAP = {
     **{code: {'label': track.title, 'aliases': (track.title, *track.aliases),
               'keywords': (track.title, *track.aliases), 'related': ()} for code, track in TRACKS.items()},

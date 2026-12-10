@@ -44,7 +44,7 @@ from sqlalchemy.exc import DBAPIError
 from ..llm import llama
 from ..services import registration as reg
 from ..core.catalog_data import department_names, normalize_name, school_prefix
-from .chat_enrollment import fingerprint, normalize_section_no, parse_command, record_chat, replay_chat, transcript_digest
+from .chat_enrollment import fingerprint, normalize_section_no, record_chat, replay_chat, transcript_digest
 from .chat_sources import source
 from .privacy import INTENT_TRACE_FIELDS, redact
 from . import i18n, roadmap
@@ -877,11 +877,6 @@ def search_link(term_id, language='en'):
     return source(term_id, title=i18n.pick(language, '課程查詢', 'Course search'))
 
 
-# 上課時間的顯示文字（相容舊的英文呼叫方式）。
-def meeting_text(meetings, language='en'):
-    return i18n.meeting_text(meetings, language)
-
-
 # 學分顯示成一位小數，例如 3.0。
 def credits_text(value):
     return f'{Decimal(value):.1f}'
@@ -1062,11 +1057,6 @@ def error_payload(code, term_id, section_id=None, details=None, db=None, languag
                if section_id else [])
     return {**details, 'section_id': section_id, 'sources': sources + web_sources(term_id, language),
             'language': language, 'message': message}
-
-
-# 相容舊名稱：英文錯誤說明（查詢助理與推薦使用）。
-def english_error(code, term_id, section_id=None, details=None, db=None):
-    return error_payload(code, term_id, section_id, details, db, 'en')
 
 
 # 回覆附帶的追蹤資訊：圖名稱、模型、意圖、依序使用的工具。

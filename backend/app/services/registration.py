@@ -26,7 +26,7 @@ from ..core.models import (AllocationRun, Application, AuditEvent, Course, Cours
                            IdempotencyKey, NotificationOutbox, RegistrationPeriod, Section, SelectionPlan,
                            SelectionPlanItem, Student, StudentTerm, Term)
 # 匯入純規則，讓既有的選課與推薦呼叫者共用相同判定。
-from .admission import (AdmissionState, MAX_TERM_CREDITS, baseline_credits, effective_credit_limit,
+from .admission import (AdmissionState, baseline_credits, effective_credit_limit,
                         evaluate_admission, within_availability)
 from .catalog import get_section, get_term, section_dict, section_rows
 
