@@ -1,7 +1,7 @@
 """Transactional outbox: leases committed before delivery, token guarded completion.
 
-Every email (registration confirmations, timetables and allocation
-results) uses one transport chosen by GMAIL_TRANSPORT:
+Every email (registration confirmations, timetables, allocation results and
+login alerts) uses one transport chosen by GMAIL_TRANSPORT:
 
 * ``api`` (default): the Gmail API (``users.messages.send``), as the teacher specification requires.
 * ``smtp``: Gmail SMTP with an app password (smtp.gmail.com:587, STARTTLS), or the bundled Mailpit
@@ -31,6 +31,7 @@ from sqlalchemy import select, update, or_, and_
 from .core.db import SessionLocal
 from .core.config import settings
 from .services.gmail import GMAIL_HINTS, GmailError, build_confirmation, sender, send_message
+from .services.login_alert import LOGIN_ALERT_TYPE, build_login_alert
 from .services.mailbox import recipient
 from .core.models import NotificationOutbox, User
 from .services.registration import CONFIRMATION_TYPE, now
@@ -231,9 +232,11 @@ def build_notice(job):
     return msg
 
 
-# 依信件類型選擇：選課確認信（gmail.build_confirmation）或其他通知（build_notice）。
+# 依信件類型選擇：選課確認信（gmail.build_confirmation）、登入通知（build_login_alert）或其他通知（build_notice）。
 def build_message(job):
-    return build_confirmation(job) if job['type'] == CONFIRMATION_TYPE else build_notice(job)
+    if job['type'] == CONFIRMATION_TYPE:
+        return build_confirmation(job)
+    return build_login_alert(job) if job['type'] == LOGIN_ALERT_TYPE else build_notice(job)
 
 
 # 連線 SMTP → 升級 TLS → 登入；絕不使用明文登入。

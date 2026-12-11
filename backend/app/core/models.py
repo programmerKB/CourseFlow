@@ -343,7 +343,8 @@ class NotificationOutbox(Base):
     __tablename__ = 'notification_outbox'
     id = ident()
     event_key = Column(String(255), nullable=False, unique=True)
-    term_id = ref('terms')
+    # 不屬於任何學期的通知（登入通知 LOGIN_ALERT）為 NULL。
+    term_id = Column(UUID(as_uuid=False), ForeignKey('terms.id', ondelete='RESTRICT'))
     recipient_user_id = ref('users')
     type = Column(String(64), nullable=False)
     payload = Column(JSONB, nullable=False, default=dict)
@@ -357,7 +358,10 @@ class NotificationOutbox(Base):
     provider_message_id = Column(String(255))
     __table_args__ = (CheckConstraint("status IN ('PENDING','PROCESSING','SENT','FAILED')", name='ck_outbox_status'),
                       CheckConstraint('attempt_count BETWEEN 0 AND 3', name='ck_outbox_attempts'),
-                      Index('ix_outbox_poll', 'status', 'next_attempt_at'))
+                      Index('ix_outbox_poll', 'status', 'next_attempt_at'),
+                      # 登入通知的重複與每小時上限檢查（services/login_alert.py）。
+                      Index('ix_outbox_login_alert_recipient', 'recipient_user_id',
+                            postgresql_where=text("type = 'LOGIN_ALERT'")))
 
 
 # 成績：每筆選課目前的分數（0–100）；修改歷程記在 audit_events（老師需求 T-07）。

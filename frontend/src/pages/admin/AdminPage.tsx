@@ -32,6 +32,8 @@ export default function AdminPage({
   const [termForm, setTermForm] = useState(TERM_FORM);
   const { busy, mutate, onReloadTerms, onToast } = actions;
   const options = useAdminQuery<CatalogOptions>("/admin/catalog");
+  // 登入通知不屬於任何學期，獨立列在學期面板之後。
+  const loginAlerts = useAdminQuery<NotificationList>("/admin/notifications?page_size=100", revision);
 
   async function create(event: FormEvent) {
     event.preventDefault();
@@ -107,6 +109,7 @@ export default function AdminPage({
         </form>
       </section>
       {term && <AdminTerm key={term.id} term={term} options={options} revision={revision} {...actions} />}
+      <AdminNotifications {...loginAlerts} title="登入通知狀態" headingId="login-alert-heading" />
       <LlmMetrics revision={revision} />
     </div>
   );

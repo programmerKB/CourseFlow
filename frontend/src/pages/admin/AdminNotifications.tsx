@@ -14,6 +14,9 @@ type Notification = {
   sent_at: string | null;
   last_error: string | null;
   provider_message_id: string | null;
+  // 帳號通知（登入通知）另附收件帳號與登入的裝置、IP。
+  recipient_login?: string;
+  detail?: string;
 };
 
 // GET /admin/terms/{id}/notifications 的回應。
@@ -26,6 +29,7 @@ const NOTIFICATION_LABELS: Record<string, string> = {
   REGISTRATION_CONFIRMATION: "選課確認信",
   ENROLLED: "加選成功",
   DROPPED: "退選成功",
+  LOGIN_ALERT: "登入通知",
 };
 
 // 對應 Worker 儲存的寄信錯誤代碼。
@@ -50,23 +54,28 @@ const GMAIL_HINTS: Record<string, string> = {
 };
 
 // 「Email 通知狀態」面板：自己處理載入中、錯誤與重試，不影響時程與班別面板。
+// 學期通知與帳號通知（登入通知）各用一個面板，以 title 區分。
 export default function AdminNotifications({
   data,
   loading,
   error,
   refresh,
+  title = "Email 通知狀態",
+  headingId = "notification-heading",
 }: {
   data?: NotificationList;
   loading: boolean;
   error?: string;
   refresh: () => void;
+  title?: string;
+  headingId?: string;
 }) {
   const notes = data?.items;
   return (
-    <section className="panel" aria-labelledby="notification-heading">
+    <section className="panel" aria-labelledby={headingId}>
       <div className="panel-title">
         <div>
-          <h2 id="notification-heading">Email 通知狀態</h2>
+          <h2 id={headingId}>{title}</h2>
           <p>最近 100 筆寄送紀錄 · 通知信經 Gmail 寄出（訊息 ID 以 smtp: 開頭為 Gmail SMTP，其餘為 Gmail API）</p>
         </div>
         <button className="small" onClick={refresh}>
@@ -91,6 +100,8 @@ export default function AdminNotifications({
                 <tr key={n.id}>
                   <td>
                     {NOTIFICATION_LABELS[n.type] || n.type}
+                    {n.recipient_login && <small>帳號 {n.recipient_login}</small>}
+                    {n.detail && <small>{n.detail}</small>}
                     <small>{n.id.slice(0, 8)}</small>
                   </td>
                   <td>
