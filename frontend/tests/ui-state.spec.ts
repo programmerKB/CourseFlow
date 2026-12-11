@@ -49,6 +49,7 @@ async function mockApi(
     if (path.endsWith("/sections") || path.endsWith("/applications")) {
       return route.fulfill({ json: { total: 1, items: [section] } });
     }
+    if (path.endsWith("/students")) return route.fulfill({ json: { items: [], total: 0, page: 1, page_size: 50 } });
     if (path.endsWith("/timetable")) return route.fulfill({ json: { items: [], pending_items: [] } });
     if (path === "/admin/catalog") return route.fulfill({ json: { courses: [], departments: [], instructors: [] } });
     if (path === "/admin/llm-metrics") {
@@ -125,7 +126,7 @@ test("教務班別分頁保留時程草稿，通知錯誤只影響通知面板",
   const before = notificationRequests;
   await initialStart.fill("2026-12-06T20:00");
   await seed.fill("未儲存的分發種子");
-  await page.getByRole("button", { name: "下一頁" }).click();
+  await page.getByRole("region", { name: "開課班別" }).getByRole("button", { name: "下一頁" }).click();
   await expect(page.getByText("第二頁課程")).toBeVisible();
   await expect(initialStart).toHaveValue("2026-12-06T20:00");
   await expect(seed).toHaveValue("未儲存的分發種子");
@@ -141,6 +142,50 @@ test("教務班別分頁保留時程草稿，通知錯誤只影響通知面板",
   await notices.getByRole("button", { name: "重試" }).click();
   await expect(notices.getByText("尚無通知事件")).toBeVisible();
   await expect(seed).toHaveValue("未儲存的分發種子");
+});
+
+test("教務可搜尋學生並查看課表，不用登入學生帳號", async ({ page }) => {
+  const student = {
+    id: "student-one", student_no: "B11500001", name: "王小明", login: "student01",
+    school_name: "國立臺灣科技大學", department_name: "資訊工程系", credit_limit: "18.0",
+    enrolled_count: 1, total_credits: "3.0", pending_count: 1,
+  };
+  const searches: (string | null)[] = [];
+  await mockApi(page, "ADMIN", async (route, path, url) => {
+    if (path === "/admin/terms/term-one/students") {
+      searches.push(url.searchParams.get("q"));
+      await route.fulfill({ json: { items: [student], total: 1, page: 1, page_size: 50 } });
+      return true;
+    }
+    if (path === "/admin/terms/term-one/students/student-one/timetable") {
+      await route.fulfill({ json: {
+        student: { id: student.id, student_no: student.student_no, name: student.name, login: student.login },
+        items: [{ ...section, instructor_name: "林老師" }],
+        pending_items: [{ ...section, id: "section-two", code: "EE101", title: "電路學" }],
+        total_credits: "3.0", credit_limit: "18.0", as_of: now,
+      } });
+      return true;
+    }
+    return false;
+  });
+  await page.goto("/admin");
+  const panel = page.getByRole("region", { name: "學生選課" });
+  await expect(panel.getByText("B11500001 王小明")).toBeVisible();
+  await expect(panel.getByText("1 門 · 3.0 / 18.0 學分")).toBeVisible();
+  await panel.getByPlaceholder("搜尋學號、姓名或帳號…").fill(" B115 ");
+  await panel.getByRole("button", { name: "搜尋" }).click();
+  await expect.poll(() => searches.at(-1)).toBe("B115");
+
+  await panel.getByRole("button", { name: "查看課表" }).click();
+  const dialog = page.getByRole("dialog", { name: "B11500001 王小明 的課表" });
+  await expect(dialog.getByText("CS101 程式設計")).toBeVisible();
+  await expect(dialog.getByText("林老師")).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "初選待分發" })).toBeVisible();
+  await expect(dialog.getByText("EE101 電路學")).toBeVisible();
+  // 唯讀：對話框只有關閉，沒有加選或退選按鈕。
+  await expect(dialog.getByRole("button", { name: /退選|加選/ })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "關閉", exact: true }).click();
+  await expect(dialog).toBeHidden();
 });
 
 test("英文語音用英文朗讀，對話跨頁保留並在切換學期時清空", async ({ page }) => {

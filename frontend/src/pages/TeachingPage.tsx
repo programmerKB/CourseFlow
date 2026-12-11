@@ -113,7 +113,10 @@ export default function TeachingPage({
       .then((data) => {
         if (!active) return;
         setRoster(data);
-        setDrafts(Object.fromEntries(data.items.map((row) => [row.enrollment_id, row.score ?? ""])));
+        setDrafts(Object.fromEntries([
+          ...data.items.map((row) => [row.enrollment_id, row.score ?? ""]),
+          ...(data.pending_items ?? []).map((row) => [row.application_id, row.score ?? ""]),
+        ]));
       })
       .catch((e) => active && setRosterError(e instanceof Error ? e.message : "無法載入修課名單。"));
     return () => {
@@ -121,46 +124,80 @@ export default function TeachingPage({
     };
   }, [termId, rosterSection, revision]);
 
-  // 儲存一位學生的成績（PUT …/grade）。
-  async function save(event: FormEvent, enrollmentId: string) {
+  // 儲存一位學生的成績：正式選課 PUT …/roster/{enrollment}/grade，待分發 PUT …/applications/{application}/grade。
+  async function save(event: FormEvent, id: string, pending: boolean) {
     event.preventDefault();
     if (!rosterSection || saving) return;
-    const value = drafts[enrollmentId] ?? "";
+    const value = drafts[id] ?? "";
     const problem = scoreError(value);
-    setErrors((current) => ({ ...current, [enrollmentId]: problem }));
+    setErrors((current) => ({ ...current, [id]: problem }));
     if (problem) return;
-    setSaving(enrollmentId);
+    setSaving(id);
     try {
       const result = await api<GradeResult>(
-        `/instructor/terms/${termId}/sections/${rosterSection}/roster/${enrollmentId}/grade`,
+        `/instructor/terms/${termId}/sections/${rosterSection}/${pending ? "applications" : "roster"}/${id}/grade`,
         { method: "PUT", body: JSON.stringify({ score: value.trim() }) },
       );
       // The server's stored value is authoritative.
+      const graded = { score: result.score, graded_at: result.graded_at };
       setRoster((current) =>
         current && {
           ...current,
-          items: current.items.map((row) =>
-            row.enrollment_id === enrollmentId ? { ...row, score: result.score, graded_at: result.graded_at } : row,
-          ),
+          items: current.items.map((row) => (row.enrollment_id === id ? { ...row, ...graded } : row)),
+          pending_items: current.pending_items?.map((row) => (row.application_id === id ? { ...row, ...graded } : row)),
         },
       );
-      setDrafts((current) => ({ ...current, [enrollmentId]: result.score }));
+      setDrafts((current) => ({ ...current, [id]: result.score }));
       onToast(result.changed ? `成績已儲存：${result.score} 分。` : "成績與目前紀錄相同，未變更。");
     } catch (e) {
       const message = e instanceof ApiError && e.status === 422 ? "成績須為 0–100，最多兩位小數。"
         : e instanceof ApiError && e.status === 403 ? "只能登錄或修改自己授課班別的成績。"
-        : e instanceof ApiError && e.status === 404 ? "此學生已不在本班正式名單，請重新整理。"
+        : e instanceof ApiError && e.status === 404
+          ? pending
+            ? "此學生已不在待分發名單（可能已分發或取消登記），請重新整理。"
+            : "此學生已不在本班正式名單，請重新整理。"
           : e instanceof Error ? e.message : "成績未儲存，請重試。";
       if (e instanceof ApiError && e.status === 404) {
         // Reloading clears row errors, so say why in a toast that outlives the refresh.
         onToast(message);
         setRevision((x) => x + 1);
       } else {
-        setErrors((current) => ({ ...current, [enrollmentId]: message }));
+        setErrors((current) => ({ ...current, [id]: message }));
       }
     } finally {
       setSaving(null);
     }
+  }
+
+  // 一列的成績輸入欄與儲存按鈕（正式選課與待分發共用）。
+  function gradeForm(id: string, studentNo: string, pending: boolean) {
+    return (
+      <form className="grade-form" onSubmit={(e) => save(e, id, pending)} noValidate>
+        <label className="sr-only" htmlFor={`grade-${id}`}>
+          {studentNo} 成績
+        </label>
+        <input
+          id={`grade-${id}`}
+          inputMode="decimal"
+          value={drafts[id] ?? ""}
+          aria-invalid={!!errors[id]}
+          aria-describedby={errors[id] ? `grade-error-${id}` : undefined}
+          onChange={(e) => {
+            const value = e.target.value;
+            setDrafts((current) => ({ ...current, [id]: value }));
+            setErrors((current) => ({ ...current, [id]: "" }));
+          }}
+        />
+        <button className="primary small" disabled={saving !== null}>
+          {saving === id ? "儲存中…" : "儲存"}
+        </button>
+        {errors[id] && (
+          <p className="error" role="alert" id={`grade-error-${id}`}>
+            {errors[id]}
+          </p>
+        )}
+      </form>
+    );
   }
 
   if (loadError)
@@ -295,35 +332,7 @@ export default function TeachingPage({
                       {row.score ?? "未評分"}
                       {row.graded_at && <small>更新 {dateTime(row.graded_at)}</small>}
                     </td>
-                    {canGrade && (
-                    <td>
-                      <form className="grade-form" onSubmit={(e) => save(e, row.enrollment_id)} noValidate>
-                        <label className="sr-only" htmlFor={`grade-${row.enrollment_id}`}>
-                          {row.student_no} 成績
-                        </label>
-                        <input
-                          id={`grade-${row.enrollment_id}`}
-                          inputMode="decimal"
-                          value={drafts[row.enrollment_id] ?? ""}
-                          aria-invalid={!!errors[row.enrollment_id]}
-                          aria-describedby={errors[row.enrollment_id] ? `grade-error-${row.enrollment_id}` : undefined}
-                          onChange={(e) => {
-                            const value = e.target.value;
-                            setDrafts((current) => ({ ...current, [row.enrollment_id]: value }));
-                            setErrors((current) => ({ ...current, [row.enrollment_id]: "" }));
-                          }}
-                        />
-                        <button className="primary small" disabled={saving !== null}>
-                          {saving === row.enrollment_id ? "儲存中…" : "儲存"}
-                        </button>
-                        {errors[row.enrollment_id] && (
-                          <p className="error" role="alert" id={`grade-error-${row.enrollment_id}`}>
-                            {errors[row.enrollment_id]}
-                          </p>
-                        )}
-                      </form>
-                    </td>
-                    )}
+                    {canGrade && <td>{gradeForm(row.enrollment_id, row.student_no, false)}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -333,7 +342,12 @@ export default function TeachingPage({
         {!rosterError && !!roster?.pending_items?.length && (
           <div className="pending-roster">
             <h3>初選登記（待分發）· {roster.pending_items.length} 人</h3>
-            <p>這些學生已登記本班，但還沒選上：分發錄取後才會成為正式選課、出現在上方名單並可登錄成績。</p>
+            <p>
+              這些學生已登記本班、等待分發。
+              {canGrade
+                ? "還沒分發也可以先登錄或修改成績；分發錄取後成績會隨學生轉到上方的正式名單，未錄取則不採用。"
+                : "分發錄取後會成為正式選課、出現在上方名單。"}
+            </p>
             <div className="table-wrap">
               <table className="roster">
                 <thead>
@@ -341,14 +355,21 @@ export default function TeachingPage({
                     <th>學號</th>
                     <th>姓名</th>
                     <th>登記時間</th>
+                    <th>目前成績</th>
+                    {canGrade && <th>登錄或修改成績</th>}
                   </tr>
                 </thead>
                 <tbody>
                   {roster.pending_items.map((row) => (
-                    <tr key={row.student_no}>
+                    <tr key={row.application_id}>
                       <td>{row.student_no}</td>
                       <td>{row.student_name}</td>
                       <td>{dateTime(row.submitted_at)}</td>
+                      <td>
+                        {row.score ?? "未評分"}
+                        {row.graded_at && <small>更新 {dateTime(row.graded_at)}</small>}
+                      </td>
+                      {canGrade && <td>{gradeForm(row.application_id, row.student_no, true)}</td>}
                     </tr>
                   ))}
                 </tbody>

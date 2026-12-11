@@ -3,8 +3,10 @@
 Every instructor can list all sections of a term and read any section's roster. Grades can only
 be assigned or changed in the instructor's own sections: another teacher's section answers 403
 (NOT_SECTION_INSTRUCTOR), and an enrollment outside the section is reported as not found (404).
-Grade writes lock the term and section in share mode, then take an exclusive lock on the
-enrollment row and, when present, its grade row.
+Students whose initial registration still awaits allocation can be graded too (application_grades);
+allocation moves an accepted student's score to the new enrollment in its own transaction.
+Grade writes lock the term and section in share mode (allocation holds the term exclusively), then
+take an exclusive lock on the enrollment or application row and, when present, its grade row.
 """
 # 【檔案用途】授課教師功能：查學期所有班別與學生名單（每位老師都看得到全部課程）、登錄 / 修改成績（只限自己授課的班）。
 # 【對應老師需求】T-06 查詢選課學生名單、T-07 新增 / 更新成績、T-12 權限分開（學生不能用教師功能；成績只由授課老師登錄）。
@@ -15,7 +17,7 @@ from decimal import Decimal
 from sqlalchemy import select, func
 
 from ..core.errors import DomainError
-from ..core.models import (Application, Course, Enrollment, Grade, Instructor, Section, SectionMeeting, Student, Department, School,
+from ..core.models import (Application, ApplicationGrade, Course, Enrollment, Grade, Instructor, Section, SectionMeeting, Student, Department, School,
                            User)
 from .catalog import get_term
 from .registration import audit, now
@@ -90,7 +92,7 @@ def teaching_sections(db, instructor_id, term_id):
 
 
 # 學生名單：本班所有「已選上」的學生（學號、姓名、目前成績）。任何老師都能查；can_grade 表示能不能改成績。
-# pending_items 另列初選登記待分發的學生（只能查看；分發錄取後才成為正式選課、才能登錄成績）。
+# pending_items 另列初選登記待分發的學生；授課老師也可先登錄成績，分發錄取時轉為正式選課的成績。
 def roster(db, instructor_id, term_id, section_id):
     term = get_term(db, term_id)
     section = term_section(db, term.id, section_id)
@@ -102,8 +104,10 @@ def roster(db, instructor_id, term_id, section_id):
         .where(Enrollment.section_id == section.id, Enrollment.term_id == term.id, Enrollment.status == 'ENROLLED')
         .order_by(Student.student_no)).all()
     waiting = db.execute(
-        select(Student.student_no, Student.name, Application.submitted_at)
+        select(Application.id, Student.student_no, Student.name, Application.submitted_at, ApplicationGrade.score,
+               ApplicationGrade.updated_at)
         .join(Student, Student.id == Application.student_id)
+        .outerjoin(ApplicationGrade, ApplicationGrade.application_id == Application.id)
         .where(Application.section_id == section.id, Application.term_id == term.id, Application.status == 'PENDING')
         .order_by(Student.student_no)).all()
     return {'section': section_summaries(db, [section.id], instructor_id)[0],
@@ -111,15 +115,16 @@ def roster(db, instructor_id, term_id, section_id):
             'items': [{'enrollment_id': enrollment_id, 'student_no': student_no, 'student_name': name,
                        'score': None if score is None else str(score), 'graded_at': graded_at}
                       for enrollment_id, student_no, name, score, graded_at in rows],
-            'pending_items': [{'student_no': student_no, 'student_name': name, 'submitted_at': submitted_at}
-                              for student_no, name, submitted_at in waiting],
+            'pending_items': [{'application_id': application_id, 'student_no': student_no, 'student_name': name,
+                               'submitted_at': submitted_at, 'score': None if score is None else str(score),
+                               'graded_at': graded_at}
+                              for application_id, student_no, name, submitted_at, score, graded_at in waiting],
             'as_of': now(db)}
 
 
-# 新增或修改一位學生的成績時寫入稽核紀錄；相同分數重送只回傳原成績。
+# 新增或修改正式選課學生的成績，寫入稽核紀錄；相同分數重送只回傳原成績。
 def set_grade(db, user, term_id, section_id, enrollment_id, score):
     """Assign or update one current score; an identical resend returns the stored grade."""
-    score = Decimal(score).quantize(SCORE_STEP)
     term = get_term(db, term_id, 'share')
     section = owned_section(db, user['instructor_id'], term.id, section_id, lock=True)
     enrollment = db.scalar(select(Enrollment).where(
@@ -127,28 +132,47 @@ def set_grade(db, user, term_id, section_id, enrollment_id, score):
     ).with_for_update().execution_options(populate_existing=True))
     if enrollment is None or enrollment.status != 'ENROLLED':
         raise DomainError(404, 'ENROLLMENT_NOT_FOUND', '找不到此班別的有效選課學生。')
-    grade = db.scalar(select(Grade).where(Grade.enrollment_id == enrollment.id).with_for_update()
+    return save_score(db, user, term, section, Grade, 'enrollment_id', enrollment.id, enrollment.student_id, score)
+
+
+# 新增或修改初選登記、還在等待分發的學生的成績（分發錄取時轉為正式選課的成績）。
+def set_pending_grade(db, user, term_id, section_id, application_id, score):
+    """Grade a student whose initial registration in this section still awaits allocation."""
+    term = get_term(db, term_id, 'share')
+    section = owned_section(db, user['instructor_id'], term.id, section_id, lock=True)
+    application = db.scalar(select(Application).where(
+        Application.id == application_id, Application.section_id == section.id, Application.term_id == term.id,
+    ).with_for_update().execution_options(populate_existing=True))
+    if application is None or application.status != 'PENDING':
+        raise DomainError(404, 'APPLICATION_NOT_FOUND', '找不到此班別待分發的初選登記，可能已分發或取消。')
+    return save_score(db, user, term, section, ApplicationGrade, 'application_id', application.id,
+                      application.student_id, score)
+
+
+# 寫入一筆成績（grades 或 application_grades）並記錄稽核；分數相同時不變更。
+def save_score(db, user, term, section, model, key, target_id, student_id, score):
+    score = Decimal(score).quantize(SCORE_STEP)
+    grade = db.scalar(select(model).where(getattr(model, key) == target_id).with_for_update()
                       .execution_options(populate_existing=True))
-    at = now(db)
     previous = grade.score if grade else None
     if grade is not None and grade.score == score:
-        return grade_dict(grade, changed=False)
+        return grade_dict(grade, key, changed=False)
+    at = now(db)
     if grade is None:
-        grade = Grade(enrollment_id=enrollment.id, score=score, graded_by_user_id=user['id'], created_at=at, updated_at=at)
+        grade = model(**{key: target_id}, score=score, graded_by_user_id=user['id'], created_at=at, updated_at=at)
         db.add(grade)
     else:
         grade.score, grade.graded_by_user_id, grade.updated_at = score, user['id'], at
     db.flush()
     course = db.get(Course, section.course_id)
-    audit(db, user['id'], term.id, 'GRADE_ASSIGNED' if previous is None else 'GRADE_UPDATED', 'enrollment',
-          enrollment.id, {'instructor_id': user['instructor_id'], 'section_id': section.id,
-                          'course_code': course.code, 'section_no': section.section_no,
-                          'student_id': enrollment.student_id,
-                          'previous_score': None if previous is None else str(previous), 'score': str(score)})
-    return grade_dict(grade, changed=True)
+    audit(db, user['id'], term.id, 'GRADE_ASSIGNED' if previous is None else 'GRADE_UPDATED',
+          'enrollment' if model is Grade else 'application', target_id,
+          {'instructor_id': user['instructor_id'], 'section_id': section.id, 'course_code': course.code,
+           'section_no': section.section_no, 'student_id': student_id,
+           'previous_score': None if previous is None else str(previous), 'score': str(score)})
+    return grade_dict(grade, key, changed=True)
 
 
-# 成績的顯示資料。
-def grade_dict(grade, *, changed):
-    return {'enrollment_id': grade.enrollment_id, 'score': str(grade.score), 'graded_at': grade.updated_at,
-            'changed': changed}
+# 成績的顯示資料（enrollment_id 或 application_id）。
+def grade_dict(grade, key, *, changed):
+    return {key: getattr(grade, key), 'score': str(grade.score), 'graded_at': grade.updated_at, 'changed': changed}

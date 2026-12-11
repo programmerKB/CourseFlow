@@ -1,6 +1,6 @@
 """Administrator routes (/admin): terms, registration periods, sections, publishing, allocation,
-email notifications and the agents' LLM inference statistics."""
-# 【檔案用途】教務管理 API（/admin，限 ADMIN 角色）：學期、時段、班別、公開、分發、通知、LLM 效能統計。
+students' selections, email notifications and the agents' LLM inference statistics."""
+# 【檔案用途】教務管理 API（/admin，限 ADMIN 角色）：學期、時段、班別、公開、分發、學生選課查詢、通知、LLM 效能統計。
 
 from typing import Annotated, Literal
 
@@ -105,6 +105,19 @@ def notifications(term_id: UUIDStr, page: int = Query(1, ge=1), page_size: int =
                        'next_attempt_at': n.next_attempt_at, 'sent_at': n.sent_at, 'last_error': n.last_error,
                        'provider_message_id': n.provider_message_id}
                       for n in db.scalars(select(NotificationOutbox).where(NotificationOutbox.term_id == term_id).order_by(NotificationOutbox.next_attempt_at.desc(), NotificationOutbox.id).offset((page - 1) * page_size).limit(page_size))]}
+
+
+# GET …/students：學生選課總覽（可依學號、姓名或帳號搜尋）。
+@router.get(prefix + '/admin/terms/{term_id}/students')
+def admin_students(term_id: UUIDStr, q: str | None = Query(None, max_length=100), page: int = Query(1, ge=1),
+                   page_size: int = Query(50, ge=1, le=100), user=Depends(admin_user), db=Depends(get_db)):
+    return admin.list_students(db, term_id, q, page, page_size)
+
+
+# GET …/students/{student}/timetable：一位學生的課表（正式選課與待分發），不需登入學生帳號。
+@router.get(prefix + '/admin/terms/{term_id}/students/{student_id}/timetable')
+def admin_student_timetable(term_id: UUIDStr, student_id: UUIDStr, user=Depends(admin_user), db=Depends(get_db)):
+    return admin.student_timetable(db, term_id, student_id)
 
 
 MetricDays = Annotated[int, Query(ge=1, le=365, description='統計最近幾天的 Agent 推論紀錄。')]

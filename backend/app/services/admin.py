@@ -5,13 +5,14 @@
 from datetime import date, datetime, time
 from decimal import Decimal
 from pydantic import Field, model_validator
-from sqlalchemy import select, delete, func
+from sqlalchemy import select, delete, func, or_
 from ..core.models import (Term, RegistrationPeriod, Section, SectionMeeting, SectionPrerequisite, Course,
-                           Instructor, Enrollment)
+                           Instructor, Enrollment, Application, Department, School, Student, StudentTerm, User)
 from ..core.errors import DomainError
 from ..core.schemas import UUIDStr, StrictModel
+from .admission import effective_credit_limit
 from .catalog import get_section, get_term, section_dict, term_dict
-from .registration import audit, now
+from .registration import audit, now, timetable_snapshot
 
 
 # 建立學期的輸入：代碼、起訖日。
@@ -206,3 +207,45 @@ def publish(db, term_id, actor):
     term.catalog_published_at = now(db)
     audit(db, actor, term_id, 'CATALOG_PUBLISHED', 'term', term_id)
     return term_dict(term)
+
+
+# 教務查詢學生選課（唯讀）：本學期有修課資格的學生，附正式選課學分、門數與待分發門數。
+def list_students(db, term_id, q=None, page=1, page_size=50):
+    get_term(db, term_id, public=False)
+    enrolled = (Enrollment.student_id == Student.id, Enrollment.term_id == term_id, Enrollment.status == 'ENROLLED')
+    enrolled_count = select(func.count()).select_from(Enrollment).where(*enrolled).scalar_subquery()
+    enrolled_credits = (select(func.coalesce(func.sum(Section.credits), 0)).select_from(Enrollment)
+                        .join(Section, Section.id == Enrollment.section_id).where(*enrolled).scalar_subquery())
+    pending_count = (select(func.count()).select_from(Application)
+                     .where(Application.student_id == Student.id, Application.term_id == term_id,
+                            Application.status == 'PENDING').scalar_subquery())
+    stmt = (select(Student.id, Student.student_no, Student.name, User.login, Department.name, School.name,
+                   StudentTerm.credit_limit, enrolled_count, enrolled_credits, pending_count)
+            .join(StudentTerm, StudentTerm.student_id == Student.id)
+            .join(User, User.id == Student.user_id)
+            .join(Department, Department.id == Student.department_id)
+            .join(School, School.id == Department.school_id)
+            .where(StudentTerm.term_id == term_id))
+    if q and (q := q.strip()):
+        stmt = stmt.where(or_(Student.student_no.icontains(q, autoescape=True), Student.name.icontains(q, autoescape=True),
+                              User.login.icontains(q, autoescape=True)))
+    total = db.scalar(select(func.count()).select_from(stmt.subquery()))
+    rows = db.execute(stmt.order_by(Student.student_no, Student.id).offset((page - 1) * page_size).limit(page_size))
+    items = [{'id': sid, 'student_no': no, 'name': name, 'login': login, 'department_name': department,
+              'school_name': school, 'credit_limit': effective_credit_limit(limit), 'enrolled_count': count,
+              'total_credits': credits, 'pending_count': pending}
+             for sid, no, name, login, department, school, limit, count, credits, pending in rows]
+    return {'items': items, 'total': total, 'page': page, 'page_size': page_size, 'as_of': now(db)}
+
+
+# 教務查看一位學生本學期的課表（與學生「我的課表」相同內容，唯讀）。
+def student_timetable(db, term_id, student_id):
+    get_term(db, term_id, public=False)
+    row = db.execute(select(Student, StudentTerm, User.login).join(StudentTerm, StudentTerm.student_id == Student.id)
+                     .join(User, User.id == Student.user_id)
+                     .where(Student.id == student_id, StudentTerm.term_id == term_id)).first()
+    if not row:
+        raise DomainError(404, 'STUDENT_NOT_FOUND', '找不到此學期的這位學生。')
+    student, st, login = row
+    return {'student': {'id': student.id, 'student_no': student.student_no, 'name': student.name, 'login': login},
+            **timetable_snapshot(db, st)}

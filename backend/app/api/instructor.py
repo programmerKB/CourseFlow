@@ -39,3 +39,12 @@ def instructor_grade(term_id: UUIDStr, section_id: UUIDStr, enrollment_id: UUIDS
                      user=Depends(instructor_user), db=Depends(get_db)):
     with db.begin():
         return teaching.set_grade(db, user, term_id, section_id, enrollment_id, body.score)
+
+
+# PUT …/applications/{application}/grade：還沒分發的初選登記學生也可先登錄成績（只限自己授課的班）；
+# 分發錄取時成績轉為正式選課的成績。
+@router.put(prefix + '/instructor/terms/{term_id}/sections/{section_id}/applications/{application_id}/grade')
+def instructor_pending_grade(term_id: UUIDStr, section_id: UUIDStr, application_id: UUIDStr, body: GradeInput,
+                             user=Depends(instructor_user), db=Depends(get_db)):
+    with db.begin():
+        return teaching.set_pending_grade(db, user, term_id, section_id, application_id, body.score)

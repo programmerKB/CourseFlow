@@ -373,6 +373,20 @@ class Grade(Base):
                       CheckConstraint('created_at <= updated_at', name='ck_grade_times'))
 
 
+# 初選登記、還在等待分發的學生的成績。分發錄取時在同一交易轉成正式選課的成績（grades）；
+# 未錄取或取消登記時不顯示，同一位學生再登記同一班時會再出現。
+class ApplicationGrade(Base):
+    """Score given while an initial registration awaits allocation; moved to grades on acceptance."""
+    __tablename__ = 'application_grades'
+    application_id = Column(UUID(as_uuid=False), ForeignKey('applications.id', ondelete='RESTRICT'), primary_key=True)
+    score = Column(Numeric(5, 2), nullable=False)
+    graded_by_user_id = ref('users')
+    created_at = stamp()
+    updated_at = stamp()
+    __table_args__ = (CheckConstraint('score BETWEEN 0 AND 100', name='ck_application_grade_score'),
+                      CheckConstraint('created_at <= updated_at', name='ck_application_grade_times'))
+
+
 # 每次 Agent 呼叫 Llama 的效能紀錄：耗時、token 數、tokens/s、RAM / VRAM（不記錄訊息內容）。
 class LlmInferenceMetric(Base):
     """One agent call to the local Llama model: timings, tokens and memory, never the message."""

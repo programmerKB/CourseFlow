@@ -118,3 +118,46 @@ test("教師切換學期只查新學期的班別，名單不會卡在錯誤頁",
   expect(rosterFailures).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test("初選還沒分發也能登錄與修改成績", async ({ page }) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto("/courses");
+  // student17 registers for CS101 A (teacher01) in the initial-registration term.
+  await login(page, "student17");
+  const status = await page.evaluate(async () => {
+    const terms: { id: string; code: string }[] = await (await fetch("/api/v1/terms")).json();
+    const term = terms.find((t) => t.code === "115-2 初選登記示範")!;
+    const list = await (await fetch(`/api/v1/terms/${term.id}/sections?q=CS101`)).json();
+    const section = list.items.find((s: { code: string; section_no: string }) => s.code === "CS101" && s.section_no === "A");
+    return (await fetch(`/api/v1/me/terms/${term.id}/applications/${section.id}`, { method: "PUT" })).status;
+  });
+  expect(status).toBe(200);
+  await page.getByRole("button", { name: "登出" }).click();
+
+  await login(page, "teacher01");
+  await page.getByRole("button", { name: "我的授課" }).click();
+  await page.getByLabel("選擇學期").selectOption({ label: "115-2 初選登記示範" });
+  await expect(page.getByText(/115-2 初選登記示範 · 全部 \d+ 班/)).toBeVisible();
+  await page.getByLabel("搜尋班別").fill("CS101");
+  await page.getByRole("listitem").filter({ hasText: "CS101 程式設計" }).filter({ hasText: "A 班" }).click();
+  await expect(page.getByRole("heading", { level: 2, name: "CS101 程式設計 · A 班" })).toBeVisible();
+  const pending = page.locator(".pending-roster");
+  await expect(pending).toContainText("還沒分發也可以先登錄或修改成績");
+  const row = pending.locator("tr").filter({ hasText: "B11500017" });
+  await expect(row).toContainText("未評分");
+  const input = row.getByLabel("B11500017 成績");
+  await input.fill("101");
+  await row.getByRole("button", { name: "儲存" }).click();
+  await expect(row.getByRole("alert")).toContainText("0–100");
+  await input.fill("78");
+  await row.getByRole("button", { name: "儲存" }).click();
+  await expect(page.locator(".toast")).toContainText("成績已儲存：78.00 分");
+  await input.fill("84.5");
+  await row.getByRole("button", { name: "儲存" }).click();
+  await expect(row.locator("td").nth(3)).toContainText("84.50");
+  // The saved grade is kept after reloading the roster.
+  await page.getByRole("button", { name: "重新整理" }).click();
+  await expect(pending.locator("tr").filter({ hasText: "B11500017" }).locator("td").nth(3)).toContainText("84.50");
+  expect(errors).toEqual([]);
+});

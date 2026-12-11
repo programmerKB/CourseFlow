@@ -143,6 +143,48 @@ def prepare_allocation():
                                section_id=sec('CS303', slug='initial'), status='PENDING'))
 
 
+def test_admin_sees_each_students_courses_without_their_account(client):
+    student = uid('student/student01')
+    base = f'/api/v1/admin/terms/{INITIAL}/students'
+    with SessionLocal.begin() as db:
+        reg.enroll(db, student, INITIAL, reg.get_section(db, INITIAL, sec('EE101', slug='initial')), 'INITIAL')
+    signin(client)
+    assert client.put(f'/api/v1/me/terms/{INITIAL}/applications/{sec("CS101", slug="initial")}').status_code == 200
+    # Students and signed-out visitors cannot list other students.
+    assert client.get(base).status_code == 403
+    assert client.get(f'{base}/{student}/timetable').status_code == 403
+    own = client.get(f'/api/v1/me/terms/{INITIAL}/timetable').json()
+    client.post('/api/v1/auth/logout')
+    assert client.get(base).status_code == 401
+
+    signin(client, 'admin')
+    before = count(AuditEvent)
+    listed = client.get(base, params={'q': 'student01'}).json()
+    row = next(item for item in listed['items'] if item['id'] == student)
+    assert row['login'] == 'student01' and row['enrolled_count'] == 1 and row['pending_count'] == 1
+    assert float(row['total_credits']) == float(own['total_credits']) and float(row['credit_limit']) == float(own['credit_limit'])
+    everyone = client.get(base, params={'page_size': 100}).json()
+    with SessionLocal() as db:
+        eligible = db.scalar(select(func.count()).select_from(StudentTerm).where(StudentTerm.term_id == INITIAL))
+    assert everyone['total'] == eligible and listed['total'] < everyone['total']
+    numbers = [item['student_no'] for item in everyone['items']]
+    assert numbers == sorted(numbers)
+    nobody = client.get(base, params={'q': '查無此人'}).json()
+    assert (nobody['items'], nobody['total']) == ([], 0)
+
+    # The admin sees exactly what the student sees on 我的課表, enrolled and pending apart.
+    seen = client.get(f'{base}/{student}/timetable').json()
+    assert seen['student']['login'] == 'student01'
+    assert [s['id'] for s in seen['items']] == [s['id'] for s in own['items']] == [sec('EE101', slug='initial')]
+    assert [s['id'] for s in seen['pending_items']] == [s['id'] for s in own['pending_items']] == [sec('CS101', slug='initial')]
+    assert seen['total_credits'] == own['total_credits'] and seen['credit_limit'] == own['credit_limit']
+    # Read only: nothing is written, and an unknown student or term is a clean 404.
+    assert count(AuditEvent) == before
+    assert client.get(f'{base}/{uuid4()}/timetable').json()['code'] == 'STUDENT_NOT_FOUND'
+    assert client.get(f'/api/v1/admin/terms/{uuid4()}/students').status_code == 404
+    assert client.get(base, params={'page_size': 101}).status_code == 422
+
+
 def test_at04_deterministic_allocation_and_replay(client):
     prepare_allocation()
     signin(client, 'admin')

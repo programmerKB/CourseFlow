@@ -41,7 +41,7 @@ FastAPI 驗證登入身分並提供文字、語音和正式選課入口。選課
 
 查詢工具受登入身分與公開課庫權限限制。寫入工具呼叫與網頁共用的選課交易，由應用程式檢查資格並讀寫 PostgreSQL。正式加選確認事件在交易中建立，由通知 Worker 於提交後處理。
 
-## 圖中元件對應的程式（v3.6.4）
+## 圖中元件對應的程式（v3.6.5）
 
 | 圖中元件 | 程式位置（`backend/app/`） |
 |---|---|
@@ -58,6 +58,7 @@ FastAPI 驗證登入身分並提供文字、語音和正式選課入口。選課
 | FFmpeg 及 faster-whisper | `agent/voice.py` |
 | Llama 3.2 3B | `llm/llama.py` |
 | 教師名單與成績服務 | `services/instructor.py` |
+| 教務查看學生選課（唯讀） | `api/admin.py`、`services/admin.py`（`list_students`、`student_timetable`，課表共用 `timetable_snapshot`） |
 | 通知 Outbox、Worker、Gmail API | `core/models.py`（`NotificationOutbox`）、`worker.py`、`services/gmail.py`、`services/mailbox.py`（收件人） |
 | PostgreSQL schema 與約束 | `core/models.py`、`backend/alembic/versions/` |
 
@@ -141,7 +142,7 @@ Worker 以 SKIP LOCKED 領取、60 秒租約與 UUID claim token 防止舊工作
 
 英文流程只在模型意圖為加選或退選、學生原句是明確的第一人稱要求，且沒有否定、條件、引述、第二門課或他人時才寫入。模型給的課號必須出現在原句；班別由後端比對課號、課名與 `course_aliases`（含英文別名），退選只比對本人正式選課。寫入在一個交易內依 `terms FOR SHARE → student_terms FOR UPDATE → sections FOR UPDATE` 執行，並與冪等回應一起提交。模型呼叫在交易之外，逾時、錯誤或輸出不符 schema 時回 503，資料不變。
 
-每位教師都可列出學期所有班別並查看任一班的名單（v3.6.0 起），初選登記待分發的學生另列為唯讀清單（v3.6.1 起）；成績寫入只限授課教師，否則回 `403 NOT_SECTION_INSTRUCTOR`。成績寫入依 `terms FOR SHARE → sections FOR SHARE（核對授課教師）→ enrollments FOR UPDATE → grades FOR UPDATE` 鎖定，與退選在選課列上互斥。修改前後分數、課號與教師寫入 `audit_events`。重新加選同班沿用原 `enrollment_id`，原成績保留。
+每位教師都可列出學期所有班別並查看任一班的名單（v3.6.0 起），初選登記待分發的學生另列（v3.6.1 起），授課教師也可先為他們登錄成績（`application_grades`，migration `0008`）；分發錄取時在分發交易內把成績移到新的選課（`grades`，稽核 `GRADE_CARRIED_OVER`），分發持有學期的排他鎖，與待分發成績寫入（學期 FOR SHARE → `applications` FOR UPDATE）互斥。成績寫入只限授課教師，否則回 `403 NOT_SECTION_INSTRUCTOR`。成績寫入依 `terms FOR SHARE → sections FOR SHARE（核對授課教師）→ enrollments FOR UPDATE → grades FOR UPDATE` 鎖定，與退選在選課列上互斥。修改前後分數、課號與教師寫入 `audit_events`。重新加選同班沿用原 `enrollment_id`，原成績保留。
 
 Gmail Worker 以 refresh token 換取 `gmail.send` access token，傳送 base64url RFC 2822 訊息。逾時、429 與 5xx 依原規則重試；未設定、授權失敗或權限不足直接記為 `FAILED`。錯誤欄只存固定代碼。
 
