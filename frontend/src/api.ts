@@ -305,8 +305,15 @@ export type RosterEntry = {
   score: string | null;
   graded_at: string | null;
 };
-// 初選登記、等待分發的學生（還不是正式選課，只能查看）。
-export type PendingRosterEntry = { student_no: string; student_name: string; submitted_at: string };
+// 初選登記、等待分發的學生：授課老師可先登錄成績，分發錄取時轉為正式選課的成績。
+export type PendingRosterEntry = {
+  application_id: string;
+  student_no: string;
+  student_name: string;
+  submitted_at: string;
+  score: string | null;
+  graded_at: string | null;
+};
 // 一個班的學生名單（pending_items：初選登記待分發的學生）。
 export type Roster = {
   section: TeachingSection;
@@ -316,7 +323,13 @@ export type Roster = {
   can_grade?: boolean;
 };
 // 登錄成績的結果。
-export type GradeResult = { enrollment_id: string; score: string; graded_at: string; changed: boolean };
+export type GradeResult = {
+  enrollment_id?: string;
+  application_id?: string;
+  score: string;
+  graded_at: string;
+  changed: boolean;
+};
 
 // 產生隨機的 Idempotency-Key（重送鍵）：同一個操作重送時沿用，後端就不會重複選課。
 export function newRequestKey() {

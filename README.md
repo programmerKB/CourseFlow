@@ -1,6 +1,6 @@
 # CourseFlow 大學選課與課程推薦系統
 
-**版本 3.6.4**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用中英文對話加選、退選與取消初選登記（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail API 寄出確認信。每位授課教師都可查詢學期內所有課程的修課名單，並為自己授課的班登錄成績。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型；每次 Agent 推論的耗時、速度與 RAM/VRAM 用量會自動統計。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
+**版本 3.6.5**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用中英文對話加選、退選與取消初選登記（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail API 寄出確認信。每位授課教師都可查詢學期內所有課程的修課名單，並為自己授課的班登錄成績（初選待分發的學生也可先登錄）；管理員可直接查看每位學生的選課。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型；每次 Agent 推論的耗時、速度與 RAM/VRAM 用量會自動統計。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
 
 介面使用繁體中文，時間以臺北時間顯示。示範班別的時間、容量、學分及教師均為虛構資料。系統使用 React、FastAPI、PostgreSQL、LangGraph、Llama 3.2 3B、faster-whisper、Gmail API 與 Docker Compose。 [需求說明書](Course_Registration_SRS.md)
 
@@ -10,14 +10,13 @@
 
 ![115-1 待分發課表與寄送課表按鈕](docs/images/timetable.png)
 
-### v3.6.4 主要變更：所有帳號的通知信都寄得出去
+### v3.6.5 主要變更：管理員查看學生選課、待分發學生也能登錄成績
 
-示範帳號的信箱是 `@example.test` 這類測試網域，寄出只會退信。本版改寄到寄件人自己的 Gmail，資料庫（migration `0007`）與既有 `.env` 都不用改。
+- **管理員查看學生選課**：「教務管理」新增「學生選課」面板，可依學號、姓名或帳號搜尋該學期的學生，看到正式選課門數、學分與待分發門數；「查看課表」顯示與學生「我的課表」相同的內容（唯讀），不需登入學生帳號。
+- **還沒分發也能登錄成績**：「我的授課」的「初選登記（待分發）」名單也可登錄、修改成績。分發錄取時成績在同一交易轉到正式選課；未錄取的成績不採用。
+- **資料庫**：migration `0008` 新增 `application_grades`，既有資料不變；`.env` 不需修改。
 
-- **改寄展示信箱**：測試網域帳號的信寄到 `GMAIL_SENDER` 的「+帳號」別名（例如 `你的帳號+student03@gmail.com`），全部在同一個收件匣；可用新的選填設定 `DEMO_INBOX` 改寄別的信箱。用 `set-email` 設定的真實信箱照原樣寄送，本機 Mailpit 預覽不變。
-- **不會退信**：連寄件人都沒有時不寄出，通知記為 `RECIPIENT_UNDELIVERABLE`（不重試），「寄送課表」與管理頁會提示如何設定與重寄。
-
-驗收方式與結果見 [v3.6.4 驗證報告](docs/verification-v3.6.4.md)。
+驗收方式與結果見 [v3.6.5 驗證報告](docs/verification-v3.6.5.md)。
 
 ### 版本紀錄
 
@@ -25,6 +24,7 @@
 
 | 版本 | 重點 | 紀錄 |
 |---|---|---|
+| v3.6.4 | 示範帳號（`@example.test`）的通知信改寄寄件人的 Gmail「+帳號」別名，不再退信 | [驗收報告](https://github.com/programmerKB/CourseFlow/blob/v3.6.4/docs/verification-v3.6.4.md) |
 | v3.6.3 | 精簡專案結構：舊版驗收報告改連到 GitHub 標籤，刪除未使用的程式 | [驗收報告](https://github.com/programmerKB/CourseFlow/blob/v3.6.3/docs/verification-v3.6.3.md) |
 | v3.6.2 | 「寄送課表」的信改為和網頁相同的週課表表格 | [驗收報告](https://github.com/programmerKB/CourseFlow/blob/v3.6.2/docs/verification-v3.6.2.md) |
 | v3.6.1 | 教師名單另列初選待分發的學生；課程查詢可直接打開修課名單 | [驗收報告](https://github.com/programmerKB/CourseFlow/blob/v3.6.1/docs/verification-v3.6.1.md) |
@@ -58,7 +58,7 @@ sudo docker compose version
 
 ### 首次部署
 
-以下指令在含有本 README 的 v3.6.4 專案目錄執行。若使用已發布的 v3.5.1 標籤，請依該版本的 README 操作。 [v3.5.1 README](https://github.com/programmerKB/CourseFlow/blob/v3.5.1/README.md)
+以下指令在含有本 README 的 v3.6.5 專案目錄執行。若使用已發布的 v3.5.1 標籤，請依該版本的 README 操作。 [v3.5.1 README](https://github.com/programmerKB/CourseFlow/blob/v3.5.1/README.md)
 
 ```bash
 sudo ./deploy.sh --llm
@@ -78,11 +78,11 @@ sudo ./deploy.sh --llm
 
 ### 更新既有部署
 
-將既有部署的程式更新至含有本 README 的 v3.6.4，保留原有 `.env` 與資料庫 volume。在既有專案目錄依來源版本執行以下指令（v3.3.1 或更早的部署會一併改用 v3.4.0 起搬移後的命令列工具）。原本使用 `--https` 的部署，更新時一併帶上該選項。
+將既有部署的程式更新至含有本 README 的 v3.6.5，保留原有 `.env` 與資料庫 volume。在既有專案目錄依來源版本執行以下指令（v3.3.1 或更早的部署會一併改用 v3.4.0 起搬移後的命令列工具）。原本使用 `--https` 的部署，更新時一併帶上該選項。
 
 | 來源版本 | 部署指令 | 資料處理 |
 |---|---|---|
-| v3.6.2、v3.6.1、v3.6.0、v3.5.1、v3.5.0 或 v3.4.0 | `sudo ./deploy.sh --skip-seed` | 沿用既有示範資料；沒有新的 migration，`.env` 不變（SMTP 備援填了 `SMTP_USER` 時須啟用 `SMTP_STARTTLS` 或使用 465 埠） |
+| v3.6.4、v3.6.3、v3.6.2、v3.6.1、v3.6.0、v3.5.1、v3.5.0 或 v3.4.0 | `sudo ./deploy.sh --skip-seed` | 沿用既有示範資料；migration `0008` 自動新增 `application_grades`（初選待分發學生的成績），既有資料不變，`.env` 不變（SMTP 備援填了 `SMTP_USER` 時須啟用 `SMTP_STARTTLS` 或使用 465 埠） |
 | v3.3.1，且已補齊示範教師帳號 | `sudo ./deploy.sh --skip-seed` | 沿用既有示範資料 |
 | v3.3.0 或更早，或尚未補齊示範教師帳號 | `sudo ./deploy.sh` | 保留既有資料並補建三校課庫 9 位示範教師的帳號 |
 
@@ -90,11 +90,11 @@ sudo ./deploy.sh --llm
 
 從 v3.1.0 升級：migration `0007` 會自動建立 `llm_inference_metrics`，之後每次 Agent 推論自動記錄。若要在記憶體圖畫出模型主機的容量，在 `.env` 加上 `LLM_HOST_VRAM_MB`、`LLM_HOST_RAM_MB`（見 [LLM 推論效能統計](#llm-推論效能統計)），其餘設定不變。
 
-從 v2.1.0 升級到 v3.6.4 時另需：
+從 v2.1.0 升級到 v3.6.5 時另需：
 
 1. **編輯 `.env`**（可對照 [.env.example](.env.example)）：刪除 `GEMINI_MODEL`、`GEMINI_AUDIO_MODEL`、`GEMINI_API_KEY`；設定 `LLAMA_BASE_URL`（中文與英文助理都需要，Windows 主機的 Ollama 見[教師規格](#使用-windows-本機的-ollamavm-透過-vmware-nat-連線)）；依 [Gmail API 寄信設定](#gmail-api-寄信設定) 用 `scripts/gmail-oauth.py` 寫入 `GMAIL_*`（舊的 `SMTP_USER`、`SMTP_PASSWORD` 等可刪除）。
 2. **重新建置映像**：不要加 `--no-build`。建置時會下載 Whisper 語音模型（`base` 約 145 MB），之後容器不需連外。
-3. **資料庫**：migration `0006`、`0007` 自動套用。個人學分上限大於 18 的學期會改為 18 並留稽核紀錄，原有選課保留；`sudo docker compose exec api python -m app.cli.manage credit-overloads` 可列出已選超過 18 學分、需要輔導退選的學生。
+3. **資料庫**：migration `0006`–`0008` 自動套用。個人學分上限大於 18 的學期會改為 18 並留稽核紀錄，原有選課保留；`sudo docker compose exec api python -m app.cli.manage credit-overloads` 可列出已選超過 18 學分、需要輔導退選的學生。
 4. **驗證模型**：`sudo docker compose exec api python -m app.cli.verify_llama` 與 `python -m app.cli.verify_assistant`。
 5. **LLM 效能紀錄**：migration `0007` 建立 `llm_inference_metrics`，之後每次 Agent 推論自動記錄，見 [LLM 推論效能統計](#llm-推論效能統計)。
 
@@ -112,7 +112,7 @@ sudo ./deploy.sh --llm
 
 ## 教師規格（SRS 4.0）
 
-依教師提供的 `Database.pdf` 第 1–4 節提供下列功能（自 3.1.0 起，3.3.1 依審查補強，3.4.0 補上程式位置，3.5.0 讓中文與英文功能一致，3.5.1 補強候選確認與個資遮蔽，3.6.0 讓每位教師都能查看所有課程名單，3.6.1 在名單另列初選待分發的學生，3.6.2 課表信改為週課表表格，3.6.3 精簡專案結構，3.6.4 讓示範帳號的通知信改寄展示信箱）。Web 與中英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
+依教師提供的 `Database.pdf` 第 1–4 節提供下列功能（自 3.1.0 起，3.3.1 依審查補強，3.4.0 補上程式位置，3.5.0 讓中文與英文功能一致，3.5.1 補強候選確認與個資遮蔽，3.6.0 讓每位教師都能查看所有課程名單，3.6.1 在名單另列初選待分發的學生，3.6.2 課表信改為週課表表格，3.6.3 精簡專案結構，3.6.4 讓示範帳號的通知信改寄展示信箱，3.6.5 讓管理員查看學生選課、待分發學生也能登錄成績）。Web 與中英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
 
 | 教師項目 | 實作 | 程式位置 | 驗收測試 |
 |---|---|---|---|
@@ -454,8 +454,9 @@ SMTP 的錯誤代碼有：
 教師帳號 `teacher01`～`teacher04` 與三校課庫的 9 個示範教師帳號（`teacher-ntu-ee` 等，密碼都是 `Demo123!`）各自連結教師主檔，所有開放選課的班別都有可登入的授課教師。登入後只看到「課程查詢」、「我的授課」與「選課規則」。
 
 1. 「我的授課」列出所選學期的**所有班別**與正式選課人數、授課老師；本人授課的班排在最前面並標示「我的授課」。可用搜尋框找課號、課名、老師或系所，或勾選「只看我教的班」。
-2. 點選任何班別都會顯示 `ENROLLED` 學生（依學號排序），已退選學生不列入。初選登記、尚待分發的學生另列在下方「初選登記（待分發）」（只能查看），分發錄取後才成為正式選課並可登錄成績；班別卡片也會顯示初選登記人數。
+2. 點選任何班別都會顯示 `ENROLLED` 學生（依學號排序），已退選學生不列入。初選登記、尚待分發的學生另列在下方「初選登記（待分發）」；班別卡片也會顯示初選登記人數。
 3. 本人授課的班可輸入 0–100、最多兩位小數的成績後按「儲存」；其他老師的班只能查看名單與目前成績，不顯示成績輸入欄。同一筆修課紀錄只有一筆目前成績，每次新增或修改都寫入稽核（教師帳號、時間、課號、修改前後分數）。
+4. **還沒分發也能登錄成績**：「初選登記（待分發）」名單同樣有成績欄，可先登錄或修改。分發錄取時，成績在同一交易轉到該生的正式選課（稽核記 `GRADE_CARRIED_OVER`），之後在上方正式名單修改；未錄取的成績不採用。取消登記的學生會移出名單，同一位學生再登記同一班時，先前的成績會再出現。
 
 替非本人授課班別登錄成績回 `403 NOT_SECTION_INSTRUCTOR`；不在該學期的班別或錯配的修課紀錄回 `404`；學生或管理員呼叫教師 API 回 `403`。
 
@@ -571,7 +572,7 @@ PostgreSQL 使用 `course_db` volume，`docker compose down` 後資料仍會保�
 
 | 帳號 | 密碼 | 用途 |
 |---|---|---|
-| `admin` | `Demo123!` | 學期、時段、班別、容量、分發與通知管理 |
+| `admin` | `Demo123!` | 學期、時段、班別、容量、分發與通知管理；「學生選課」面板可直接查看每位學生的課表 |
 | `student01`～`student10` | `Demo123!` | 資工系學生，已於歷史學期通過程式設計、資料結構 |
 | `student11`～`student20` | `Demo123!` | 電子系學生，包含先修未通過案例 |
 | `teacher01`～`teacher04` | `Demo123!` | 授課教師；teacher01 教 CS101 A、CS301 A、CS303 A、CS399 A，teacher02 教 CS101 B、CS201 A、CS302 A、CS304 A |
@@ -672,7 +673,7 @@ sudo ./deploy.sh --scenario short
 
 ### 中英文助理一致性驗收
 
-以下為中英文文字與語音的一致性驗收範圍。以相同學期、課程資料和學生身分比對查詢結果與資料庫異動。完整測試結果另見版本驗收報告。 [v3.6.4 驗證報告](docs/verification-v3.6.4.md)
+以下為中英文文字與語音的一致性驗收範圍。以相同學期、課程資料和學生身分比對查詢結果與資料庫異動。完整測試結果另見版本驗收報告。 [v3.6.5 驗證報告](docs/verification-v3.6.5.md)
 
 | 功能 | 中英文共通的驗收結果 |
 |---|---|
@@ -858,11 +859,14 @@ PUBLIC_DATABASE_URL=postgresql+psycopg://course_public:course_public@127.0.0.1:5
 | `POST /api/v1/me/terms/{term_id}/enrollments` | 網頁加選。`201` 回傳選課、剩餘名額、總學分、學分上限與確認信 `notification_id`。 |
 | `POST /api/v1/chat` | 傳送 `message` 與 `term_id`。英文訊息走 Llama 3.2 3B 流程，成功時 `mode` 為 `add_course` 或 `drop_course`，`action.status` 為 `ENROLLED` 或 `DROPPED`。加退選帶 `Idempotency-Key`。從候選選班時附原指令與 `section_id`（`choice_action` 指出加選、退選或初選登記）。已選定研究方向後可用 `track_code` 接續試排。 |
 | `GET /api/v1/instructor/terms/{term_id}/sections` | 該學期所有班別、授課老師、正式選課人數與初選待分發人數（`pending_count`）；`is_mine` 標示本人授課的班（排在最前面）。 |
-| `GET /api/v1/instructor/terms/{term_id}/sections/{section_id}/roster` | 任一班 `ENROLLED` 學生的 `enrollment_id`、學號、姓名、`score` 與 `graded_at`；`pending_items` 列出初選待分發的學生（學號、姓名、登記時間，唯讀）；`can_grade` 表示能否登錄成績。 |
+| `GET /api/v1/instructor/terms/{term_id}/sections/{section_id}/roster` | 任一班 `ENROLLED` 學生的 `enrollment_id`、學號、姓名、`score` 與 `graded_at`；`pending_items` 列出初選待分發的學生（`application_id`、學號、姓名、登記時間、`score`、`graded_at`）；`can_grade` 表示能否登錄成績。 |
 | `PUT /api/v1/instructor/terms/{term_id}/sections/{section_id}/roster/{enrollment_id}/grade` | 以 `{"score": 90.5}` 新增或更新成績（0–100，兩位小數），只限本人授課的班。相同分數重送回原成績。 |
+| `PUT /api/v1/instructor/terms/{term_id}/sections/{section_id}/applications/{application_id}/grade` | 為初選登記、尚待分發的學生先登錄或修改成績（規則同上，`application_id` 取自名單的 `pending_items`）。已分發或已取消的登記回 `404 APPLICATION_NOT_FOUND`。分發錄取時成績轉到新的正式選課。 |
 | `POST /api/v1/chat/voice` | 以 `multipart/form-data` 傳送 `audio`、`term_id` 並附 `Idempotency-Key`。可用 `track_code` 接續研究方向試排。回傳轉寫及與文字助理相同的結果。 |
 | `POST /api/v1/me/terms/{term_id}/selection-plans/{plan_id}/confirm` | 只接受本人草案中的 1–5 班。`section_ids` 是確定送出的班別集合。任一班失敗時整批回滾，回應以 `details.section_id` 指出班別。 |
-| `POST /api/v1/me/terms/{term_id}/timetable/email` | 將當下課表排入本人信箱的寄送佇列。`201` 回傳 `notification_id`。 |
+| `POST /api/v1/me/terms/{term_id}/timetable/email` | 將當下課表排入本人信箱的寄送佇列。`201` 回傳 `notification_id` 與 `deliverable`（`false` 表示信箱是測試網域又沒有展示信箱，不會寄出）。 |
+| `GET /api/v1/admin/terms/{term_id}/students` | 管理員：該學期有修課資格的學生（學號、姓名、帳號、學校系所），附正式選課門數、學分、上限與初選待分發門數；`q` 依學號、姓名或帳號搜尋，`page`、`page_size`（最多 100）分頁。唯讀。 |
+| `GET /api/v1/admin/terms/{term_id}/students/{student_id}/timetable` | 管理員：一位學生的課表，內容與學生「我的課表」相同（`items` 正式選課、`pending_items` 待分發、`total_credits`、`credit_limit`），另附 `student`。不需登入學生帳號，不寫入任何資料；查無此學期的學生回 `404 STUDENT_NOT_FOUND`。 |
 
 ### 程式導讀
 
@@ -873,9 +877,10 @@ PUBLIC_DATABASE_URL=postgresql+psycopg://course_public:course_public@127.0.0.1:5
 | 中英文查詢與研究試排 | [選課助理頁面](frontend/src/pages/chat/ChatPage.tsx) → [查詢 LangGraph](backend/app/agent/chat.py) → [課庫服務](backend/app/services/catalog.py)／[試排服務](backend/app/agent/recommendation.py) |
 | Gmail 確認信 | [選課交易建立 Outbox](backend/app/services/registration.py) → [通知 Worker](backend/app/worker.py) → [Gmail API](backend/app/services/gmail.py) |
 | 教師名單與成績 | [教師頁](frontend/src/pages/TeachingPage.tsx) → [教師 API](backend/app/api/instructor.py) → [名單與成績服務](backend/app/services/instructor.py) |
+| 教務查看學生選課 | [學生選課面板](frontend/src/pages/admin/AdminStudents.tsx) → [教務 API](backend/app/api/admin.py) → [學生清單與課表](backend/app/services/admin.py)（課表內容共用 [registration.py](backend/app/services/registration.py) 的 `timetable_snapshot`） |
 
 API 由 [main.py](backend/app/main.py) 掛載路由。資料表與約束見 [models.py](backend/app/core/models.py) 和 [Alembic migrations](backend/alembic/versions/)。部署與維運指令由 [deploy.sh](deploy.sh) 和 [`app.cli`](backend/app/cli/) 進入。需要查找其他元件時，可對照 [完整架構與交易邊界](docs/architecture.md)。
 
 [架構、核心 ERD 與交易設計](docs/architecture.md)、[SQL 與 EXPLAIN ANALYZE BUFFERS](docs/results/explain.txt)、[效能數據](docs/results/performance.json)、[LLM 推論效能報表](docs/perf/README.md)、[課程查詢畫面](docs/images/desktop.png)、[手機畫面](docs/images/mobile.png)。
 
-本版驗收紀錄見 [v3.6.4 驗證報告](docs/verification-v3.6.4.md)。各版本的驗收報告見[版本紀錄](#版本紀錄)。
+本版驗收紀錄見 [v3.6.5 驗證報告](docs/verification-v3.6.5.md)。各版本的驗收報告見[版本紀錄](#版本紀錄)。

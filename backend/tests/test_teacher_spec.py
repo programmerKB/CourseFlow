@@ -32,7 +32,7 @@ from app.services import registration as reg
 from app.core.auth import hash_password
 from app.core.config import settings
 from app.core.db import SessionLocal, engine
-from app.core.models import (Application, AuditEvent, Enrollment, Grade, IdempotencyKey, Instructor, NotificationOutbox,
+from app.core.models import (Application, ApplicationGrade, AuditEvent, Enrollment, Grade, IdempotencyKey, Instructor, NotificationOutbox,
                         Section, StudentTerm, User)
 from app.cli.seed import FIFTEEN_CREDIT_DEMO, seed, uid
 from conftest import FIXED, signin
@@ -542,6 +542,78 @@ def test_at40_one_confirmation_per_successful_operation_and_allocation(client, m
     assert by_student['student04'][0].event_key.endswith(f':allocation:{run["run_id"]}')
     assert client.post(f'/api/v1/admin/terms/{INITIAL}/allocation').json() == run
     assert sum(len(confirmations(login)) for login in ('student02', 'student03', 'student04')) == 2
+
+
+def test_pending_students_can_be_graded_before_allocation_and_keep_the_grade(client, monkeypatch):
+    section = sec('CS303', slug='initial')  # taught by teacher01, one seat
+    for login in ('student02', 'student03'):
+        signin(client, login)
+        assert client.put(f'/api/v1/me/terms/{INITIAL}/applications/{section}').status_code == 200
+    base = f'/api/v1/instructor/terms/{INITIAL}/sections/{section}'
+
+    def pending_url(application_id):
+        return f'{base}/applications/{application_id}/grade'
+
+    signin(client, 'teacher01')
+    roster = client.get(f'{base}/roster').json()
+    assert roster['can_grade'] and roster['items'] == []
+    waiting = {row['student_no']: row for row in roster['pending_items']}
+    assert set(waiting) == {'B11500002', 'B11500003'} and all(row['score'] is None for row in waiting.values())
+    first, second = waiting['B11500002']['application_id'], waiting['B11500003']['application_id']
+
+    created = client.put(pending_url(first), json={'score': 85.5})
+    assert created.status_code == 200, created.text
+    assert created.json() == {**created.json(), 'application_id': first, 'score': '85.50', 'changed': True}
+    assert client.put(pending_url(first), json={'score': '85.5'}).json()['changed'] is False
+    assert client.put(pending_url(first), json={'score': 88}).json()['score'] == '88.00'
+    assert client.put(pending_url(second), json={'score': 70}).status_code == 200
+    assert client.put(pending_url(second), json={'score': 101}).status_code == 422
+    assert client.put(pending_url(str(uuid4())), json={'score': 60}).json()['code'] == 'APPLICATION_NOT_FOUND'
+    with SessionLocal() as db:
+        actions = list(db.scalars(select(AuditEvent.action).where(AuditEvent.target_type == 'application',
+                                                                  AuditEvent.target_id == first)
+                                  .where(AuditEvent.action.like('GRADE_%')).order_by(AuditEvent.occurred_at)))
+    assert actions == ['GRADE_ASSIGNED', 'GRADE_UPDATED']
+    scores = {row['student_no']: row['score'] for row in client.get(f'{base}/roster').json()['pending_items']}
+    assert scores == {'B11500002': '88.00', 'B11500003': '70.00'}
+
+    # Only the section's own teacher can grade; students cannot.
+    signin(client, 'teacher02')
+    assert client.put(pending_url(first), json={'score': 10}).json()['code'] == 'NOT_SECTION_INSTRUCTOR'
+    signin(client, 'student02')
+    assert client.put(pending_url(first), json={'score': 100}).status_code == 403
+
+    # A cancelled registration leaves the roster; registering again for the same section brings the grade back.
+    signin(client, 'student03')
+    assert client.delete(f'/api/v1/me/terms/{INITIAL}/applications/{section}').status_code == 204
+    signin(client, 'teacher01')
+    assert [row['student_no'] for row in client.get(f'{base}/roster').json()['pending_items']] == ['B11500002']
+    assert client.put(pending_url(second), json={'score': 75}).json()['code'] == 'APPLICATION_NOT_FOUND'
+    signin(client, 'student03')
+    assert client.put(f'/api/v1/me/terms/{INITIAL}/applications/{section}').status_code == 200
+
+    # Allocation moves the accepted student's grade to the formal enrollment in the same transaction.
+    monkeypatch.setattr(reg, 'now', lambda db: FIXED + timedelta(days=8))
+    signin(client, 'admin')
+    assert client.post(f'/api/v1/admin/terms/{INITIAL}/allocation').json()['accepted_count'] == 1
+    signin(client, 'teacher01')
+    roster = client.get(f'{base}/roster').json()
+    assert roster['pending_items'] == [] and len(roster['items']) == 1
+    accepted = roster['items'][0]
+    assert accepted['score'] == {'B11500002': '88.00', 'B11500003': '70.00'}[accepted['student_no']]
+    with SessionLocal() as db:
+        grade = db.get(Grade, accepted['enrollment_id'])
+        assert grade is not None and str(grade.score) == accepted['score']
+        assert db.scalar(select(func.count()).select_from(AuditEvent)
+                         .where(AuditEvent.action == 'GRADE_CARRIED_OVER',
+                                AuditEvent.target_id == accepted['enrollment_id'])) == 1
+        accepted_application = first if accepted['student_no'] == 'B11500002' else second
+        assert db.get(ApplicationGrade, accepted_application) is None  # moved, not copied
+    # After allocation the grade is changed on the enrollment; the old application route answers 404.
+    assert client.put(pending_url(accepted_application), json={'score': 90}).json()['code'] == 'APPLICATION_NOT_FOUND'
+    updated = client.put(f'{base}/roster/{accepted["enrollment_id"]}/grade', json={'score': 91})
+    assert updated.json() == {**updated.json(), 'enrollment_id': accepted['enrollment_id'], 'score': '91.00',
+                              'changed': True}
 
 
 # 真實寄信前，示範帳號的 @example.test 信箱要先用 set-email 改成收得到的信箱（測試中直接更新）。

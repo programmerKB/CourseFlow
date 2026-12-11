@@ -22,8 +22,8 @@ from sqlalchemy import func, select
 
 from ..core.db import database_now as now
 from ..core.errors import DomainError
-from ..core.models import (AllocationRun, Application, AuditEvent, Course, CourseCompletion, Enrollment,
-                           IdempotencyKey, NotificationOutbox, RegistrationPeriod, Section, SelectionPlan,
+from ..core.models import (AllocationRun, Application, ApplicationGrade, AuditEvent, Course, CourseCompletion,
+                           Enrollment, Grade, IdempotencyKey, NotificationOutbox, RegistrationPeriod, Section, SelectionPlan,
                            SelectionPlanItem, Student, StudentTerm, Term, User)
 # 匯入純規則，讓既有的選課與推薦呼叫者共用相同判定。
 from .admission import (AdmissionState, baseline_credits, effective_credit_limit,
@@ -286,6 +286,24 @@ def enroll(db, student_id, term_id, section, source):
         db.add(e)
     db.flush()
     return e
+
+
+# 分發錄取：初選待分發時登錄的成績，在同一交易轉成這筆正式選課的成績。
+def carry_application_grade(db, application, enrollment, actor_user_id):
+    pending = db.get(ApplicationGrade, application.id)
+    if pending is None:
+        return
+    grade = db.get(Grade, enrollment.id)
+    if grade is None:
+        db.add(Grade(enrollment_id=enrollment.id, score=pending.score, graded_by_user_id=pending.graded_by_user_id,
+                     created_at=pending.created_at, updated_at=pending.updated_at))
+    else:  # an earlier, dropped enrollment of the same section had a grade
+        grade.score, grade.graded_by_user_id, grade.updated_at = pending.score, pending.graded_by_user_id, now(db)
+    db.delete(pending)
+    db.flush()
+    audit(db, actor_user_id, enrollment.term_id, 'GRADE_CARRIED_OVER', 'enrollment', enrollment.id,
+          {'application_id': application.id, 'section_id': enrollment.section_id, 'student_id': enrollment.student_id,
+           'score': str(pending.score)})
 
 
 # 請求內容的雜湊（方法 + 路徑 + 內容），判斷重送是不是同一個請求。
@@ -556,7 +574,7 @@ def allocate(db, term_id, actor_user_id):
             run.rejected_count += 1
         else:
             run.accepted_count += 1
-            enroll(db, a.student_id, term_id, section, 'INITIAL')
+            carry_application_grade(db, a, enroll(db, a.student_id, term_id, section, 'INITIAL'), actor_user_id)
         course = db.get(Course, section.course_id)
         summaries.setdefault(a.student_id, []).append({'section_id': a.section_id, 'code': course.code, 'title': course.title,
                                                        'status': a.status, 'reason': REASONS.get(code)})

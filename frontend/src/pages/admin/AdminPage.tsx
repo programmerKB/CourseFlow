@@ -1,42 +1,13 @@
 // 【檔案用途】學期草稿、選課時程與班別、分發、通知及推論效能。
-import { useEffect, useState, type FormEvent } from "react";
-import { api, dateTime, type Page, type Period, type Registration, type Section, type Term } from "../../api";
+import { useState, type FormEvent } from "react";
+import { dateTime, type Page, type Period, type Registration, type Section, type Term } from "../../api";
 import { Badge, Meetings, Modal, State } from "../../components/common";
 import { message, type CatalogOptions, type Mutation } from "../../shared";
 import AdminNotifications, { type NotificationList } from "./AdminNotifications";
+import AdminStudents from "./AdminStudents";
 import LlmMetrics from "./LlmMetrics";
 import SectionEditor from "./SectionEditor";
-
-type QueryResult<T> = { path: string } & ({ data: T; error?: never } | { data?: never; error: string });
-
-// Each panel can retry independently. Ignore results from an earlier selection or request.
-function useAdminQuery<T>(path: string) {
-  const [result, setResult] = useState<QueryResult<T>>();
-  const [revision, setRevision] = useState(0);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    api<T>(path, { signal: controller.signal })
-      .then((data) => {
-        if (!controller.signal.aborted) setResult({ path, data });
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) setResult({ path, error: message(error) });
-      });
-    return () => controller.abort();
-  }, [path, revision]);
-
-  const current = result?.path === path ? result : undefined;
-  return {
-    data: current?.data,
-    error: current?.error,
-    loading: !current,
-    refresh() {
-      setResult(undefined);
-      setRevision((value) => value + 1);
-    },
-  };
-}
+import { useAdminQuery } from "./useAdminQuery";
 
 // UTC 時間轉換為臺北時間的 datetime-local 輸入值。
 function localInput(value: string) {
@@ -135,7 +106,7 @@ export default function AdminPage({
           </button>
         </form>
       </section>
-      {term && <AdminTerm key={term.id} term={term} options={options} {...actions} />}
+      {term && <AdminTerm key={term.id} term={term} options={options} revision={revision} {...actions} />}
       <LlmMetrics revision={revision} />
     </div>
   );
@@ -152,7 +123,8 @@ function AdminTerm({
   onRefresh,
   onReloadTerms,
   onToast,
-}: AdminActions & { term: Term; options: ReturnType<typeof useAdminQuery<CatalogOptions>> }) {
+  revision,
+}: AdminActions & { term: Term; options: ReturnType<typeof useAdminQuery<CatalogOptions>>; revision: number }) {
   const [page, setPage] = useState(1);
   const [draft, setDraft] = useState<{ times: string[]; seed: string } | null>(null);
   const [editing, setEditing] = useState<Section | null>();
@@ -252,7 +224,7 @@ function AdminTerm({
           </form>
         </State>
       </section>
-      <section className="panel">
+      <section className="panel" aria-label="開課班別">
         <div className="panel-title">
           <div>
             <h2>開課班別</h2>
@@ -337,6 +309,7 @@ function AdminTerm({
           </div>
         </State>
       </section>
+      <AdminStudents term={term} revision={revision} />
       <section className="panel">
         <div className="panel-title">
           <div>
