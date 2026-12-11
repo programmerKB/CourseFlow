@@ -41,7 +41,7 @@ FastAPI 驗證登入身分並提供文字、語音和正式選課入口。選課
 
 查詢工具受登入身分與公開課庫權限限制。寫入工具呼叫與網頁共用的選課交易，由應用程式檢查資格並讀寫 PostgreSQL。正式加選確認事件在交易中建立，由通知 Worker 於提交後處理。
 
-## 圖中元件對應的程式（v3.6.5）
+## 圖中元件對應的程式（v3.6.6）
 
 | 圖中元件 | 程式位置（`backend/app/`） |
 |---|---|
@@ -60,6 +60,7 @@ FastAPI 驗證登入身分並提供文字、語音和正式選課入口。選課
 | 教師名單與成績服務 | `services/instructor.py` |
 | 教務查看學生選課（唯讀） | `api/admin.py`、`services/admin.py`（`list_students`、`student_timetable`，課表共用 `timetable_snapshot`） |
 | 通知 Outbox、Worker、Gmail API | `core/models.py`（`NotificationOutbox`）、`worker.py`、`services/gmail.py`、`services/mailbox.py`（收件人） |
+| 登入通知信（裝置、真實 IP、受信任代理） | `api/auth.py`（登入交易內排入）、`services/login_alert.py` |
 | PostgreSQL schema 與約束 | `core/models.py`、`backend/alembic/versions/` |
 
 ```mermaid
@@ -132,7 +133,7 @@ erDiagram
 
 研究路徑由 `roadmap_data.py` 提供固定的科目對應及專題評估內容。後端依公開的班別與登入者的通過紀錄填入開課、先修和進度狀態。學生要求試排時才建立研究路徑草案。
 
-Worker 以 SKIP LOCKED 領取、60 秒租約與 UUID claim token 防止舊工作回寫。所有通知信（選課確認、課表、分發結果）都在資料庫交易外寄出：預設經 Gmail API 並保存 Gmail 訊息 ID；`GMAIL_TRANSPORT=smtp` 時改經 Gmail SMTP（STARTTLS 與應用程式密碼，訊息 ID 以 `smtp:` 開頭），都存回 `provider_message_id`。連線類錯誤間隔 1、5 分鐘，最多三次；帳密或設定錯誤直接記為失敗，修正後以 `manage retry-failed` 重新排入。伺服器回應遺失仍可能重複投遞，資料庫事件不會重複建立。收件信箱是 `@example.test` 等測試保留網域時（寄出只會退信），`services/mailbox.py` 改寄展示信箱（`DEMO_INBOX`，空白時為寄件人，Gmail 用 `+帳號` 別名）；沒有展示信箱時直接記為 `RECIPIENT_UNDELIVERABLE`；寄到本機 Mailpit 時照原址寄送。
+Worker 以 SKIP LOCKED 領取、60 秒租約與 UUID claim token 防止舊工作回寫。所有通知信（選課確認、課表、分發結果）都在資料庫交易外寄出：預設經 Gmail API 並保存 Gmail 訊息 ID；`GMAIL_TRANSPORT=smtp` 時改經 Gmail SMTP（STARTTLS 與應用程式密碼，訊息 ID 以 `smtp:` 開頭），都存回 `provider_message_id`。連線類錯誤間隔 1、5 分鐘，最多三次；帳密或設定錯誤直接記為失敗，修正後以 `manage retry-failed` 重新排入。伺服器回應遺失仍可能重複投遞，資料庫事件不會重複建立。登入成功時在登入交易寫入 `LOGIN_ALERT`（`term_id` 為空，`event_key` 含 Session 雜湊，每個 Session 一封）；IP 取自受信任代理（`LOGIN_ALERT_TRUSTED_PROXIES`，Docker 為 `frontend`、`https` 兩個 Nginx 容器）傳來的 `X-Real-IP`，其他來源一律用連線位址。收件信箱是 `@example.test` 等測試保留網域時（寄出只會退信），`services/mailbox.py` 改寄展示信箱（`DEMO_INBOX`，空白時為寄件人，Gmail 用 `+帳號` 別名）；沒有展示信箱時直接記為 `RECIPIENT_UNDELIVERABLE`；寄到本機 Mailpit 時照原址寄送。
 
 ## 教師規格（0006 與 3.1.0）
 

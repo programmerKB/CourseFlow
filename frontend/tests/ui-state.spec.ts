@@ -49,6 +49,7 @@ async function mockApi(
     if (path.endsWith("/sections") || path.endsWith("/applications")) {
       return route.fulfill({ json: { total: 1, items: [section] } });
     }
+    if (path === "/admin/notifications") return route.fulfill({ json: { items: [] } });
     if (path.endsWith("/students")) return route.fulfill({ json: { items: [], total: 0, page: 1, page_size: 50 } });
     if (path.endsWith("/timetable")) return route.fulfill({ json: { items: [], pending_items: [] } });
     if (path === "/admin/catalog") return route.fulfill({ json: { courses: [], departments: [], instructors: [] } });
@@ -99,7 +100,7 @@ test("教務班別分頁保留時程草稿，通知錯誤只影響通知面板",
   let failNotifications = false;
   let notificationRequests = 0;
   await mockApi(page, "ADMIN", async (route, path, url) => {
-    if (path.endsWith("/notifications")) {
+    if (path.startsWith("/admin/terms/") && path.endsWith("/notifications")) {
       notificationRequests++;
       await route.fulfill(failNotifications
         ? { status: 500, json: { message: "通知暫時無法載入" } }

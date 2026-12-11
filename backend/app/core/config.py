@@ -75,6 +75,11 @@ class Settings(BaseSettings):
     gmail_sender: str = ''
     # 示範帳號（@example.test）的信改寄到這個信箱；空白時使用寄件人（GMAIL_SENDER 或 SMTP 帳號）。
     demo_inbox: str = ''
+    # 登入通知信：每次成功登入寄信告知裝置、IP 與時間。
+    login_alert_enabled: bool = True
+    # 可採用 X-Real-IP 的代理（逗號分隔的 CIDR 或主機名稱）。Docker 部署為 frontend 與 https 兩個 Nginx 容器；
+    # 預設只信任本機，直接呼叫 API 的請求不能自填 IP。
+    login_alert_trusted_proxies: str = '127.0.0.1,::1'
 
     # 檢查 LLAMA_BASE_URL 必須是 http(s) 網址。
     @field_validator('llama_base_url')

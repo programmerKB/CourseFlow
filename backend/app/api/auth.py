@@ -13,6 +13,7 @@ from ..core.db import get_db
 from ..core.models import AuthSession
 from ..core.schemas import StrictModel
 from ..services import registration as reg
+from ..services.login_alert import queue_login_alert
 from .common import prefix
 
 router = APIRouter()
@@ -24,11 +25,13 @@ class LoginInput(StrictModel):
     password: str = Field(min_length=1, max_length=200)
 
 
-# POST /auth/login：驗證帳密，成功後設定 Session Cookie。
+# POST /auth/login：驗證帳密，成功後設定 Session Cookie，並在同一交易排入登入通知信（失敗不寄）。
 @router.post(prefix + '/auth/login')
-def auth_login(body: LoginInput, response: Response, db=Depends(get_db)):
+def auth_login(body: LoginInput, request: Request, response: Response, db=Depends(get_db)):
     with db.begin():
         token, user = login(db, body.login, body.password)
+        # 只寫一筆 Outbox，信由 Worker 另外寄出，登入不必等寄信。
+        queue_login_alert(db, user, hashlib.sha256(token.encode()).hexdigest(), request, reg.now(db))
     response.set_cookie(COOKIE_NAME, token, max_age=settings.session_hours * 3600, httponly=True,
                         secure=settings.cookie_secure, samesite='lax', path='/')
     return user

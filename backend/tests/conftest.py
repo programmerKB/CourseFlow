@@ -18,6 +18,8 @@ os.environ['PUBLIC_DATABASE_URL'] = os.environ.get('TEST_PUBLIC_DATABASE_URL', u
 os.environ['CHAT_STUB'] = 'true'
 # Compose passes the live term scope, date overrides and cookie settings to its test job.
 os.environ.update(PUBLIC_INITIAL_TERM_ID='', INITIAL_START_AT='', INITIAL_END_AT='', COOKIE_SECURE='false')
+# Every sign-in would queue a login alert ahead of the notices other tests inspect; test_login_alert.py turns it on.
+os.environ['LOGIN_ALERT_ENABLED'] = 'false'
 
 from app.core.db import engine, SessionLocal
 from app.main import app

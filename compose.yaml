@@ -47,6 +47,9 @@ x-backend: &backend
     GMAIL_REFRESH_TOKEN: ${GMAIL_REFRESH_TOKEN:-}
     GMAIL_SENDER: ${GMAIL_SENDER:-}
     DEMO_INBOX: ${DEMO_INBOX:-}
+    # Login alert emails (device, IP, time). X-Real-IP is trusted only from the two Nginx containers.
+    LOGIN_ALERT_ENABLED: ${LOGIN_ALERT_ENABLED:-true}
+    LOGIN_ALERT_TRUSTED_PROXIES: ${LOGIN_ALERT_TRUSTED_PROXIES:-frontend,https}
   depends_on:
     migrate:
       condition: service_completed_successfully

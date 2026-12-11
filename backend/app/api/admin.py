@@ -1,6 +1,6 @@
 """Administrator routes (/admin): terms, registration periods, sections, publishing, allocation,
 students' selections, email notifications and the agents' LLM inference statistics."""
-# 【檔案用途】教務管理 API（/admin，限 ADMIN 角色）：學期、時段、班別、公開、分發、學生選課查詢、通知、LLM 效能統計。
+# 【檔案用途】教務管理 API（/admin，限 ADMIN 角色）：學期、時段、班別、公開、分發、學生選課查詢、通知（含登入通知）、LLM 效能統計。
 
 from typing import Annotated, Literal
 
@@ -10,7 +10,7 @@ from sqlalchemy import select
 from ..core.auth import admin_user
 from ..core.config import settings
 from ..core.db import get_db
-from ..core.models import NotificationOutbox
+from ..core.models import NotificationOutbox, User
 from ..core.schemas import UUIDStr
 from ..llm import llm_metrics, perf_charts
 from ..services import admin, catalog as catalog_service
@@ -97,14 +97,45 @@ def allocation(term_id: UUIDStr, user=Depends(admin_user), db=Depends(get_db)):
         return reg.allocate(db, term_id, user['id'])
 
 
+# 一筆寄信紀錄（管理頁的通知列表）。
+def notification_dict(n):
+    return {'id': n.id, 'type': n.type, 'status': n.status, 'attempt_count': n.attempt_count,
+            'next_attempt_at': n.next_attempt_at, 'sent_at': n.sent_at, 'last_error': n.last_error,
+            'provider_message_id': n.provider_message_id}
+
+
+# 依條件分頁列出寄信紀錄，最新的在前。
+def notification_page(db, condition, page, page_size):
+    rows = db.scalars(select(NotificationOutbox).where(condition)
+                      .order_by(NotificationOutbox.next_attempt_at.desc(), NotificationOutbox.id)
+                      .offset((page - 1) * page_size).limit(page_size))
+    return {'items': [notification_dict(n) for n in rows]}
+
+
 # GET …/notifications：通知信寄送狀態。
 @router.get(prefix + '/admin/terms/{term_id}/notifications')
 def notifications(term_id: UUIDStr, page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=100), user=Depends(admin_user), db=Depends(get_db)):
     catalog_service.get_term(db, term_id, public=False)
-    return {'items': [{'id': n.id, 'type': n.type, 'status': n.status, 'attempt_count': n.attempt_count,
-                       'next_attempt_at': n.next_attempt_at, 'sent_at': n.sent_at, 'last_error': n.last_error,
-                       'provider_message_id': n.provider_message_id}
-                      for n in db.scalars(select(NotificationOutbox).where(NotificationOutbox.term_id == term_id).order_by(NotificationOutbox.next_attempt_at.desc(), NotificationOutbox.id).offset((page - 1) * page_size).limit(page_size))]}
+    return notification_page(db, NotificationOutbox.term_id == term_id, page, page_size)
+
+
+# GET /admin/notifications：不屬於學期的帳號通知（登入通知 LOGIN_ALERT）的寄送狀態，
+# 附收件帳號與登入的裝置、IP，供管理員稽核。
+@router.get(prefix + '/admin/notifications')
+def account_notifications(page: int = Query(1, ge=1), page_size: int = Query(50, ge=1, le=100),
+                          user=Depends(admin_user), db=Depends(get_db)):
+    rows = db.execute(select(NotificationOutbox, User.login).join(User, User.id == NotificationOutbox.recipient_user_id)
+                      .where(NotificationOutbox.term_id.is_(None))
+                      .order_by(NotificationOutbox.next_attempt_at.desc(), NotificationOutbox.id)
+                      .offset((page - 1) * page_size).limit(page_size))
+    items = []
+    for n, login in rows:
+        p = n.payload or {}
+        ip = p.get('ip') or ''
+        network = f'（{p["network"]}）' if p.get('network') else ''
+        detail = ' · '.join(part for part in (p.get('device'), ip + network if ip else '') if part)
+        items.append({**notification_dict(n), 'recipient_login': login, 'detail': detail})
+    return {'items': items}
 
 
 # GET …/students：學生選課總覽（可依學號、姓名或帳號搜尋）。
