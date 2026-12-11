@@ -394,6 +394,14 @@ def test_english_add_during_initial_registers_and_drop_cancels_it(client):
     picked = chat(client, 'Please drop my course.', term=INITIAL, section_id=sec('EE101', slug='initial'),
                   choice_key=listed['choice_key']).json()
     assert picked['action']['status'] == 'CANCELLED' and picked['action']['section_id'] == sec('EE101', slug='initial')
+    # The choices were offered, then the student cancelled CS101 on the web: picking it does not claim a cancellation.
+    listed = chat(client, 'Please drop my course.', term=INITIAL).json()
+    assert [c['section_id'] for c in listed['choices']] == [sec('CS101', slug='initial')]
+    assert client.delete(f'{base}/applications/{sec("CS101", slug="initial")}').status_code == 204
+    stale = chat(client, 'Please drop my course.', term=INITIAL, section_id=sec('CS101', slug='initial'),
+                 choice_key=listed['choice_key']).json()
+    assert stale['mode'] == 'clarify' and 'action' not in stale
+    assert 'not among your pending initial registrations' in stale['answer']
 
 
 def test_english_read_tools_use_the_shared_database(client):
