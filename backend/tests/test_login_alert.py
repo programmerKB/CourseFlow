@@ -17,6 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from app import worker
 from app.cli import manage
 from app.cli.seed import uid
+from app.core import auth
 from app.core.auth import COOKIE_NAME
 from app.core.config import settings
 from app.core.db import SessionLocal
@@ -327,3 +328,37 @@ def test_admin_lists_login_alerts_apart_from_term_notices_and_can_retry(proxied)
     with SessionLocal() as db:
         again = db.get(NotificationOutbox, row.id)
     assert (again.status, again.attempt_count, again.last_error) == ('PENDING', 0, None)
+
+
+def test_password_guessing_is_refused_before_the_password_is_checked(proxied, monkeypatch):
+    from app.services import login_throttle
+    clock = [1000.0]
+    monkeypatch.setattr(login_throttle, '_clock', lambda: clock[0])
+    for _ in range(login_throttle.ACCOUNT_LIMIT):
+        assert login(proxied, 'student01', 'wrong-password').json()['code'] == 'INVALID_CREDENTIALS'
+    # The eleventh try is refused, even with the right password, without verifying it.
+    hasher, verified = auth.hasher, []
+    monkeypatch.setattr(auth, 'hasher', SimpleNamespace(verify=lambda *args: verified.append(args) or True))
+    blocked = login(proxied, 'student01')
+    assert blocked.status_code == 429 and blocked.json()['code'] == 'LOGIN_RATE_LIMITED'
+    assert blocked.json()['details']['retry_after_seconds'] == 15 * 60 and '15 分鐘' in blocked.json()['message']
+    assert verified == [] and alerts() == []
+    monkeypatch.setattr(auth, 'hasher', hasher)
+    # Other accounts and the same account from another IP are not blocked.
+    assert login(proxied, 'student02').status_code == 200
+    assert login(proxied, 'student01', **{'X-Real-IP': '192.168.252.30'}).status_code == 200
+    # Once the oldest failure is 15 minutes old the account can sign in, and success clears its count.
+    clock[0] += 15 * 60
+    assert login(proxied, 'student01').status_code == 200
+    assert login(proxied, 'student01', 'wrong-password').status_code == 401
+    assert login(proxied, 'student01').status_code == 200
+
+
+def test_one_address_guessing_many_accounts_is_limited(proxied, monkeypatch):
+    from app.services import login_throttle
+    monkeypatch.setattr(login_throttle, 'ADDRESS_LIMIT', 5)
+    for n in range(5):
+        assert login(proxied, f'nobody{n}', 'wrong-password').status_code == 401
+    assert login(proxied, 'student03').status_code == 429
+    # Another address is unaffected.
+    assert login(proxied, 'student03', **{'X-Real-IP': '192.168.252.31'}).status_code == 200

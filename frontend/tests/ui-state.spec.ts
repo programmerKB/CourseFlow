@@ -412,3 +412,34 @@ test("選課變更後，先前失敗保留的請求編號不再沿用，同一�
   expect(first).toBeTruthy();
   expect(third).not.toBe(first);
 });
+
+test("使用中登入過期或登出時 Session 已失效，畫面回到未登入並可重新登入", async ({ page }) => {
+  let expired = false;
+  await mockApi(page, "STUDENT", async (route, path) => {
+    if (expired && path.startsWith("/me/")) {
+      await route.fulfill({ status: 401, json: { code: "SESSION_EXPIRED", message: "登入已過期，請重新登入。" } });
+      return true;
+    }
+    if (path === "/auth/logout") {
+      await route.fulfill({ status: 401, json: { code: "SESSION_EXPIRED", message: "登入已過期，請重新登入。" } });
+      return true;
+    }
+    return false;
+  });
+  const logout = page.getByRole("button", { name: "登出", exact: true });
+
+  // 登出時伺服器回 401（Session 早已失效）：仍然登出，不會卡在登入狀態。
+  await page.goto("/courses?term=term-one");
+  await logout.click();
+  await expect(page.getByText("已登出。")).toBeVisible();
+  await expect(page.locator("header").getByRole("button", { name: "登入帳號" })).toBeVisible();
+
+  // 使用中 Session 過期：下一個個人資料請求回 401，畫面回到未登入並開啟登入視窗。
+  await page.reload();
+  await expect(logout).toBeVisible();
+  expired = true;
+  await page.goto("/timetable?term=term-one");
+  await expect(page.getByRole("dialog", { name: "登入選課系統" })).toBeVisible();
+  await expect(page.locator("header").getByRole("button", { name: "登入帳號" })).toBeVisible();
+  await expect(logout).toHaveCount(0);
+});

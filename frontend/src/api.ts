@@ -348,6 +348,8 @@ export class ApiError extends Error {
     super(message);
   }
 }
+// 任何 API 回 401（Session 過期、被登出或帳號停用）時發出的事件，App 收到後清除登入狀態。
+export const SESSION_LOST_EVENT = "courseflow:session-lost";
 // ★ 呼叫後端 API：自動加前綴、帶 Cookie、解析 JSON；失敗時拋出 ApiError（含後端回傳的中文訊息）。
 export async function api<T = unknown>(
   path: string,
@@ -384,6 +386,10 @@ export async function api<T = unknown>(
       "伺服器回應格式錯誤，請稍後重試。",
     );
   }
+  // 登入過期或帳號停用：通知 App 回到未登入狀態。/auth/login、/auth/me 的 401 是正常結果，
+  // /auth/logout 的 401 由 logout() 自己處理。
+  if (response.status === 401 && !path.startsWith("/auth/"))
+    window.dispatchEvent(new CustomEvent(SESSION_LOST_EVENT));
   if (!response.ok)
     throw new ApiError(
       response.status,

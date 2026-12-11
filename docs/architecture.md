@@ -41,12 +41,13 @@ FastAPI 驗證登入身分並提供文字、語音和正式選課入口。選課
 
 查詢工具受登入身分與公開課庫權限限制。寫入工具呼叫與網頁共用的選課交易，由應用程式檢查資格並讀寫 PostgreSQL。正式加選確認事件在交易中建立，由通知 Worker 於提交後處理。
 
-## 圖中元件對應的程式（v3.6.6）
+## 圖中元件對應的程式（v3.6.7）
 
 | 圖中元件 | 程式位置（`backend/app/`） |
 |---|---|
 | FastAPI、同源檢查 | `main.py`、`api/`（`middleware.py` 同源檢查與錯誤格式） |
 | Argon2id + 可撤銷 Session | `core/auth.py` |
+| 登入失敗次數限制（帳號＋IP、IP） | `services/login_throttle.py`、`api/auth.py` |
 | 共同選課交易服務 | `services/registration.py`（`add_enrollment`、`drop_enrollment`、`allocate`） |
 | 共用資格規則與課庫查詢 | `services/admission.py`（`evaluate_admission`）、`services/catalog.py` |
 | 對話分流、共用查詢 LangGraph 與欄位核對 | `api/chat.py`、`agent/chat.py` |

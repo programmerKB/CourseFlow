@@ -23,6 +23,7 @@ import {
   api,
   ApiError,
   PHASES,
+  SESSION_LOST_EVENT,
   newRequestKey,
   type User,
   type Term,
@@ -358,20 +359,45 @@ export default function App() {
       setLoginError(message(e));
     }
   }
-  // 登出。
-  async function logout() {
+  // 清除登入狀態並回到課程查詢（登出與登入過期共用）。
+  async function signedOut(notice: string) {
+    setUser(null);
+    setTable(null);
+    setApps([]);
+    pendingKeys.current.clear();
+    navigate("courses");
+    setToast(notice);
     try {
-      await mutate("/auth/logout", "POST");
-      setUser(null);
-      setTable(null);
-      setApps([]);
-      navigate("courses");
       await loadTerms(null);
-      setToast("已登出。");
     } catch (e) {
       setToast(message(e));
     }
   }
+  // 登出。Session 已過期（401）時伺服器端早已登出，一樣清除畫面上的登入狀態。
+  async function logout() {
+    try {
+      await mutate("/auth/logout", "POST");
+    } catch (e) {
+      if (!(e instanceof ApiError && e.status === 401)) {
+        setToast(message(e));
+        return;
+      }
+    }
+    await signedOut("已登出。");
+  }
+  // 使用中 Session 過期、在其他分頁登出或帳號被停用：回到未登入狀態並開啟登入視窗。
+  const sessionLost = useRef<() => void>(() => {});
+  sessionLost.current = () => {
+    if (!user) return;
+    setLoginError("");
+    setLoginOpen(true);
+    void signedOut("登入已過期，請重新登入。");
+  };
+  useEffect(() => {
+    const handler = () => sessionLost.current();
+    window.addEventListener(SESSION_LOST_EVENT, handler);
+    return () => window.removeEventListener(SESSION_LOST_EVENT, handler);
+  }, []);
   // 「寄送課表」按鈕：請後端把課表寄到自己的信箱。
   async function emailTimetable() {
     try {

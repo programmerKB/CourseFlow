@@ -1285,6 +1285,11 @@ def cancel_registration(state, db, term, st, section_id, tools):
                                                 channel=state['channel'], extra=audit_extra(state))
     except DomainError as error:
         raise_localized(error, state, term_id, section_id, db, agent_trace(state, tools))
+    if application_id is None:
+        # 列出候選後學生已在網頁取消這筆登記：不能回覆「已取消」。
+        response = jsonable_encoder(base_result(state, 'clarify', say(language, 'not_pending'),
+                                                [applications_link(term_id, language)], tools=tools, as_of=reg.now(db)))
+        return record_chat(db, user, term_id, state['request_key'], state['digest'], response)
     [section] = reg.section_rows(db, [section_id])
     submitted_at, total = reg.now(db), reg.enrolled_credits(db, st.student_id, term_id)
     response = jsonable_encoder(base_result(

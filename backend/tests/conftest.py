@@ -25,7 +25,7 @@ from app.core.db import engine, SessionLocal
 from app.main import app
 from app.cli.seed import seed, uid
 from app.core.models import RegistrationPeriod
-from app.services import registration
+from app.services import login_throttle, registration
 from fastapi.testclient import TestClient
 
 FIXED = datetime(2026, 11, 21, 12, 0, tzinfo=timezone.utc)
@@ -47,6 +47,7 @@ def fresh_db(monkeypatch):
             row = db.get(RegistrationPeriod, (uid('term/' + slug), kind))
             row.starts_at, row.ends_at = FIXED + timedelta(days=start), FIXED + timedelta(days=end)
     monkeypatch.setattr(registration, 'now', lambda db: FIXED)
+    login_throttle.reset()
     yield
 
 
