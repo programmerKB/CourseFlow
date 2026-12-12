@@ -25,7 +25,6 @@ from app.core.db import SessionLocal
 from app.main import app
 from app.core.models import AuditEvent, Enrollment, NotificationOutbox, SectionMeeting, SelectionPlan, StudentTerm, Term
 from app.agent.roadmap_data import TRACKS
-from app.core.auth import hash_password
 from app.cli.seed import seed_university_catalog, uid
 from conftest import FIXED, signin
 
@@ -42,8 +41,7 @@ def section(code, number='A'):
 @pytest.fixture(autouse=True)
 def university_catalog(fresh_db):
     with SessionLocal.begin() as db:
-        seed_university_catalog(db, FIXED, db.get(Term, uid('term/history')), hash_password('Demo123!'),
-                                separate_term=True)
+        seed_university_catalog(db, FIXED, db.get(Term, uid('term/history')), separate_term=True)
 
 
 def ask(client, message, *, term=TERM, key='chat-test', **kwargs):
@@ -74,7 +72,11 @@ def test_at20_three_university_catalog_filters_and_sources(client):
             for code in schools} == {'NTU': 15, 'NTNU': 11, 'NTUST': 14}
     assert all(r['catalog_origin'] == 'UNIVERSITY_REFERENCE' and r['source_url'].startswith('https://')
                and r['topics'] and r['meetings'] for r in items)
-    assert all(r['instructor_name'] == f'{schools[r["school_code"]]["name"]} - 示範教師' for r in items)
+    # Catalog sections are taught by teacher01-teacher04: computer science by 01/02, electrical by 03/04.
+    teachers = {'NTU-CS': 'teacher01', 'NTUST-CS': 'teacher01', 'NTNU-CS': 'teacher02', 'NTU-EE': 'teacher03',
+                'NTU-ET': 'teacher03', 'NTUST-EE': 'teacher03', 'NTU-TE': 'teacher04', 'NTNU-EE': 'teacher04',
+                'NTUST-ET': 'teacher04'}
+    assert all(r['instructor_name'] == teachers[r['code'].rsplit('-', 1)[0]] for r in items)
     electronics = next(d['id'] for d in schools['NTUST']['departments'] if d['name'] == '電子工程系')
     uri = f'/api/v1/terms/{TERM}/sections'
     response = client.get(uri, params={'school_code': 'NTUST', 'department_id': electronics,

@@ -881,7 +881,7 @@ def test_at42_every_teacher_sees_all_sections_and_only_active_students(client):
     cs101 = next(s for s in sections if s['section_id'] == sec('CS101'))
     assert cs101['enrolled_count'] == 1 and cs101['pending_count'] == 1
     names = {s['section_id']: s['instructor_name'] for s in sections}
-    assert names[sec('CS101')] == '示範授課教師 01' and names[sec('CS101', 'B')] == '示範授課教師 02'
+    assert names[sec('CS101')] == 'teacher01' and names[sec('CS101', 'B')] == 'teacher02'
     roster = client.get(f'{path}/{sec("CS101")}/roster').json()
     assert [(r['student_no'], r['score']) for r in roster['items']] == [('B11500001', None)] and roster['can_grade']
     # Initial registration awaiting allocation is shown read-only, never as an enrolled (gradable) student.
@@ -1012,6 +1012,73 @@ def legacy_upgrade(client):
     signin(client, 'legacy01')
     assert client.delete(f'/api/v1/me/terms/{ids["term"]}/enrollments/{ids["big"]}',
                          headers={'Idempotency-Key': 'legacy-drop'}).status_code == 204
+
+
+# ---- Migration 0010: teacher01-teacher04 take over the three-university catalog --------------------
+CATALOG_GROUPS = {'NTU-CS': 'teacher01', 'NTUST-CS': 'teacher01', 'NTNU-CS': 'teacher02', 'NTU-EE': 'teacher03',
+                  'NTU-ET': 'teacher03', 'NTUST-EE': 'teacher03', 'NTU-TE': 'teacher04', 'NTNU-EE': 'teacher04',
+                  'NTUST-ET': 'teacher04'}
+
+
+def catalog_instructors(db):
+    rows = db.execute(text('''
+        SELECT c.code, i.name, u.login FROM sections s JOIN courses c ON c.id = s.course_id
+        JOIN instructors i ON i.id = s.instructor_id LEFT JOIN users u ON u.id = i.user_id
+        WHERE c.catalog_origin = 'UNIVERSITY_REFERENCE'
+    ''')).all()
+    assert len(rows) == 41
+    return rows
+
+
+def test_migration_0010_moves_the_catalog_to_teacher01_04_and_deactivates_old_accounts(client):
+    seed('add-drop', university_demo=True, teacher_demo=True)
+    engine.dispose()
+    try:
+        alembic('downgrade', '0009')
+        # Rebuild the v3.6.7 data: nine catalog demo instructors with their own sign-ins and sections.
+        with engine.begin() as conn:
+            for group in CATALOG_GROUPS:
+                values = {'teacher': uid('teacher/' + group), 'user': uid('user/teacher-' + group.lower()),
+                          'login': 'teacher-' + group.lower(), 'email': f'teacher-{group.lower()}@example.test', 'hash': hash_password('Demo123!'),
+                          'prefix': group + '-%', 'dept': uid('dep/CS')}
+                conn.execute(text('''INSERT INTO users (id, login, email, password_hash, role, display_name)
+                    VALUES (:user, :login, :email, :hash, 'INSTRUCTOR', :login)'''), values)
+                conn.execute(text('''INSERT INTO instructors (id, name, department_id, user_id)
+                    VALUES (:teacher, '國立臺灣大學 - 示範教師', :dept, :user)'''), values)
+                conn.execute(text('''UPDATE sections SET instructor_id = :teacher FROM courses
+                    WHERE courses.id = sections.course_id AND courses.code LIKE :prefix'''), values)
+            catalog = uid('section/main/NTUST-ET-001/A')
+            conn.execute(text('''INSERT INTO enrollments (id, student_id, term_id, course_id, section_id, status, source)
+                SELECT :id, :student, term_id, course_id, id, 'ENROLLED', 'ADD_DROP' FROM sections WHERE id = :section'''),
+                {'id': uid('enrollment/0010'), 'student': uid('student/student01'), 'section': catalog})
+            conn.execute(text("INSERT INTO grades (enrollment_id, score, graded_by_user_id) VALUES (:e, 77, :u)"),
+                         {'e': uid('enrollment/0010'), 'u': uid('user/teacher-ntust-et')})
+        with SessionLocal() as db:
+            assert db.get(Instructor, uid('teacher/chen')).name == '國立臺灣科技大學 - 示範教師'
+            assert db.get(User, uid('user/teacher01')).display_name == '示範授課教師 01'
+        engine.dispose()
+        alembic('upgrade', 'head')
+        with SessionLocal() as db:
+            rows = catalog_instructors(db)
+            assert all(name == login == CATALOG_GROUPS[code.rsplit('-', 1)[0]] for code, name, login in rows)
+            assert [db.get(User, uid('user/' + login)).display_name for login in sorted(set(CATALOG_GROUPS.values()))] == [
+                'teacher01', 'teacher02', 'teacher03', 'teacher04']
+            old = db.scalars(select(User).where(User.login.like('teacher-%'))).all()
+            assert len(old) == 9 and not any(user.is_active for user in old)  # kept, not deleted
+            assert db.get(Grade, uid('enrollment/0010')).graded_by_user_id == uid('user/teacher-ntust-et')
+        assert client.post('/api/v1/auth/login', json={'login': 'teacher-ntust-et', 'password': 'Demo123!'}).status_code == 401
+        signin(client, 'teacher04')
+        roster = client.get(f'/api/v1/instructor/terms/{MAIN}/sections/{catalog}/roster').json()
+        assert roster['can_grade'] and [r['score'] for r in roster['items']] == ['77.00']
+        engine.dispose()
+        alembic('downgrade', '0009')  # restores the previous owners and sign-ins
+        with SessionLocal() as db:
+            assert {login for *_, login in catalog_instructors(db)} == {'teacher-' + g.lower() for g in CATALOG_GROUPS}
+            assert all(user.is_active for user in db.scalars(select(User).where(User.login.like('teacher-%'))))
+            assert db.get(Instructor, uid('teacher/huang')).name == '國立臺灣科技大學 - 示範教師'
+    finally:
+        engine.dispose()
+        alembic('upgrade', 'head')
 
 
 # ---- AT-45 and seed: one shared database for web, assistant and instructor ------------------

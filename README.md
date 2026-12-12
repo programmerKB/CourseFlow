@@ -1,6 +1,6 @@
 # CourseFlow 大學選課與課程推薦系統
 
-**版本 3.6.7**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用中英文對話加選、退選與取消初選登記（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail API 寄出確認信。每位授課教師都可查詢學期內所有課程的修課名單，並為自己授課的班登錄成績（初選待分發的學生也可先登錄）；管理員可直接查看每位學生的選課；每次成功登入都會寄登入通知信（裝置、IP 與時間）。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型；每次 Agent 推論的耗時、速度與 RAM/VRAM 用量會自動統計。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
+**版本 3.6.8**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用中英文對話加選、退選與取消初選登記（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail API 寄出確認信。每位授課教師都可查詢學期內所有課程的修課名單，並為自己授課的班登錄成績（初選待分發的學生也可先登錄）；管理員可直接查看每位學生的選課；每次成功登入都會寄登入通知信（裝置、IP 與時間）。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型；每次 Agent 推論的耗時、速度與 RAM/VRAM 用量會自動統計。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
 
 介面使用繁體中文，時間以臺北時間顯示。示範班別的時間、容量、學分及教師均為虛構資料。系統使用 React、FastAPI、PostgreSQL、LangGraph、Llama 3.2 3B、faster-whisper、Gmail API 與 Docker Compose。 [需求說明書](Course_Registration_SRS.md)
 
@@ -10,14 +10,14 @@
 
 ![115-1 待分發課表與寄送課表按鈕](docs/images/timetable.png)
 
-### v3.6.7 主要變更：登入失敗次數限制與登入過期處理
+### v3.6.8 主要變更：所有課程改由 teacher01～teacher04 授課
 
-- **登入失敗次數限制**：同一帳號從同一 IP 在 15 分鐘內密碼錯誤 10 次，或同一 IP 累計錯誤 100 次，之後的登入回「登入失敗次數過多，請 N 分鐘後再試」（`429 LOGIN_RATE_LIMITED`），被擋時不再驗證密碼，避免猜密碼與大量 Argon2 運算拖慢伺服器。見[測試帳號與資料](#測試帳號與資料)。
-- **登入過期回到登入畫面**：使用中 Session 過期（24 小時）、在其他分頁登出或帳號被停用時，網頁回到未登入狀態並開啟登入視窗；原本按「登出」只顯示錯誤，畫面停在已登入狀態。
-- **Agent 不再誤報「已取消」**：選課 Agent 列出初選登記候選後，若學生已先在網頁取消該筆登記，再點選候選時改回覆「初選登記中沒有符合的班別」，不再回覆已取消。
-- **資料庫與設定**：沒有新的 migration，`.env` 不需修改。
+- **授課教師統一**：三校課庫的 41 個班別改由 `teacher01`～`teacher04` 授課，依系所分配：資工類（NTU-CS、NTUST-CS → `teacher01`，NTNU-CS → `teacher02`），電機／電子／電信類（NTU-EE、NTU-ET、NTUST-EE → `teacher03`，NTU-TE、NTNU-EE、NTUST-ET → `teacher04`）。原本 `teacher01`～`teacher04` 負責的課程不變。
+- **教師名稱**：課程查詢、班別詳情與教師名單上的授課教師，從「國立臺灣科技大學 - 示範教師」「示範授課教師 01」改為 `teacher01`～`teacher04`。
+- **舊帳號停用**：原本 9 個三校示範教師帳號（`teacher-ntu-ee` 等）停用、不能登入，帳號、成績與稽核紀錄保留；教務「新增／編輯開課」的教師選單不再列出帳號已停用的教師，也不能把班別指派給他們。
+- **資料庫與設定**：migration `0010` 轉移既有部署的班別並停用舊帳號，選課與成績資料不變，可降級還原；`.env` 不需修改。
 
-驗收方式與結果見 [v3.6.7 驗證報告](docs/verification-v3.6.7.md)。
+驗收方式與結果見 [v3.6.8 驗證報告](docs/verification-v3.6.8.md)。
 
 ### 版本紀錄
 
@@ -25,6 +25,7 @@
 
 | 版本 | 重點 | 紀錄 |
 |---|---|---|
+| v3.6.7 | 登入失敗次數限制（429）；登入過期時回到登入畫面；Agent 不再誤報已取消的初選登記 | [驗收報告](https://github.com/programmerKB/CourseFlow/blob/v3.6.7/docs/verification-v3.6.7.md) |
 | v3.6.6 | 每次成功登入寄登入通知信（裝置、真實 IP、時間；migration `0009`） | [驗收報告](https://github.com/programmerKB/CourseFlow/blob/v3.6.6/docs/verification-v3.6.6.md) |
 | v3.6.5 | 管理員查看學生選課；初選待分發的學生也能登錄成績（migration `0008`） | [驗收報告](https://github.com/programmerKB/CourseFlow/blob/v3.6.5/docs/verification-v3.6.5.md) |
 | v3.6.4 | 示範帳號（`@example.test`）的通知信改寄寄件人的 Gmail「+帳號」別名，不再退信 | [驗收報告](https://github.com/programmerKB/CourseFlow/blob/v3.6.4/docs/verification-v3.6.4.md) |
@@ -61,7 +62,7 @@ sudo docker compose version
 
 ### 首次部署
 
-以下指令在含有本 README 的 v3.6.7 專案目錄執行。若使用已發布的 v3.5.1 標籤，請依該版本的 README 操作。 [v3.5.1 README](https://github.com/programmerKB/CourseFlow/blob/v3.5.1/README.md)
+以下指令在含有本 README 的 v3.6.8 專案目錄執行。若使用已發布的 v3.5.1 標籤，請依該版本的 README 操作。 [v3.5.1 README](https://github.com/programmerKB/CourseFlow/blob/v3.5.1/README.md)
 
 ```bash
 sudo ./deploy.sh --llm
@@ -81,23 +82,23 @@ sudo ./deploy.sh --llm
 
 ### 更新既有部署
 
-將既有部署的程式更新至含有本 README 的 v3.6.7，保留原有 `.env` 與資料庫 volume。在既有專案目錄依來源版本執行以下指令（v3.3.1 或更早的部署會一併改用 v3.4.0 起搬移後的命令列工具）。原本使用 `--https` 的部署，更新時一併帶上該選項。
+將既有部署的程式更新至含有本 README 的 v3.6.8，保留原有 `.env` 與資料庫 volume。在既有專案目錄依來源版本執行以下指令（v3.3.1 或更早的部署會一併改用 v3.4.0 起搬移後的命令列工具）。原本使用 `--https` 的部署，更新時一併帶上該選項。
 
 | 來源版本 | 部署指令 | 資料處理 |
 |---|---|---|
-| v3.6.6、v3.6.5、v3.6.4、v3.6.3、v3.6.2、v3.6.1、v3.6.0、v3.5.1、v3.5.0 或 v3.4.0 | `sudo ./deploy.sh --skip-seed` | 沿用既有示範資料；migration `0008`（初選待分發學生的成績 `application_grades`）與 `0009`（登入通知用的 `notification_outbox.term_id` 可為空）自動套用，既有資料不變。`.env` 不需修改，登入通知預設開啟（SMTP 備援填了 `SMTP_USER` 時須啟用 `SMTP_STARTTLS` 或使用 465 埠） |
+| v3.6.7、v3.6.6、v3.6.5、v3.6.4、v3.6.3、v3.6.2、v3.6.1、v3.6.0、v3.5.1、v3.5.0 或 v3.4.0 | `sudo ./deploy.sh --skip-seed` | 沿用既有示範資料；migration `0008`（初選待分發學生的成績 `application_grades`）、`0009`（登入通知用的 `notification_outbox.term_id` 可為空）與 `0010`（三校課庫班別改由 `teacher01`～`teacher04` 授課，教師名稱改為帳號名稱，停用 9 個三校示範教師帳號）自動套用，選課與成績資料不變。`.env` 不需修改，登入通知預設開啟（SMTP 備援填了 `SMTP_USER` 時須啟用 `SMTP_STARTTLS` 或使用 465 埠） |
 | v3.3.1，且已補齊示範教師帳號 | `sudo ./deploy.sh --skip-seed` | 沿用既有示範資料 |
-| v3.3.0 或更早，或尚未補齊示範教師帳號 | `sudo ./deploy.sh` | 保留既有資料並補建三校課庫 9 位示範教師的帳號 |
+| v3.3.0 或更早，或尚未補齊示範教師帳號 | `sudo ./deploy.sh` | 保留既有資料並補建 `teacher01`～`teacher04` 等示範帳號 |
 
 之後維運工具使用 `python -m app.cli.manage …`。仍在初選階段的既有部署，可在需要開始正式加退選時執行 `open-add-drop`。 [進入正式加退選](#進入正式加退選)
 
 從 v3.1.0 升級：migration `0007` 會自動建立 `llm_inference_metrics`，之後每次 Agent 推論自動記錄。若要在記憶體圖畫出模型主機的容量，在 `.env` 加上 `LLM_HOST_VRAM_MB`、`LLM_HOST_RAM_MB`（見 [LLM 推論效能統計](#llm-推論效能統計)），其餘設定不變。
 
-從 v2.1.0 升級到 v3.6.7 時另需：
+從 v2.1.0 升級到 v3.6.8 時另需：
 
 1. **編輯 `.env`**（可對照 [.env.example](.env.example)）：刪除 `GEMINI_MODEL`、`GEMINI_AUDIO_MODEL`、`GEMINI_API_KEY`；設定 `LLAMA_BASE_URL`（中文與英文助理都需要，Windows 主機的 Ollama 見[教師規格](#使用-windows-本機的-ollamavm-透過-vmware-nat-連線)）；依 [Gmail API 寄信設定](#gmail-api-寄信設定) 用 `scripts/gmail-oauth.py` 寫入 `GMAIL_*`（舊的 `SMTP_USER`、`SMTP_PASSWORD` 等可刪除）。
 2. **重新建置映像**：不要加 `--no-build`。建置時會下載 Whisper 語音模型（`base` 約 145 MB），之後容器不需連外。
-3. **資料庫**：migration `0006`–`0009` 自動套用。個人學分上限大於 18 的學期會改為 18 並留稽核紀錄，原有選課保留；`sudo docker compose exec api python -m app.cli.manage credit-overloads` 可列出已選超過 18 學分、需要輔導退選的學生。
+3. **資料庫**：migration `0006`–`0010` 自動套用。個人學分上限大於 18 的學期會改為 18 並留稽核紀錄，原有選課保留；`sudo docker compose exec api python -m app.cli.manage credit-overloads` 可列出已選超過 18 學分、需要輔導退選的學生。
 4. **驗證模型**：`sudo docker compose exec api python -m app.cli.verify_llama` 與 `python -m app.cli.verify_assistant`。
 5. **LLM 效能紀錄**：migration `0007` 建立 `llm_inference_metrics`，之後每次 Agent 推論自動記錄，見 [LLM 推論效能統計](#llm-推論效能統計)。
 
@@ -115,7 +116,7 @@ sudo ./deploy.sh --llm
 
 ## 教師規格（SRS 4.0）
 
-依教師提供的 `Database.pdf` 第 1–4 節提供下列功能（自 3.1.0 起，3.3.1 依審查補強，3.4.0 補上程式位置，3.5.0 讓中文與英文功能一致，3.5.1 補強候選確認與個資遮蔽，3.6.0 讓每位教師都能查看所有課程名單，3.6.1 在名單另列初選待分發的學生，3.6.2 課表信改為週課表表格，3.6.3 精簡專案結構，3.6.4 讓示範帳號的通知信改寄展示信箱，3.6.5 讓管理員查看學生選課、待分發學生也能登錄成績，3.6.6 新增登入通知信，3.6.7 限制登入失敗次數）。Web 與中英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
+依教師提供的 `Database.pdf` 第 1–4 節提供下列功能（自 3.1.0 起，3.3.1 依審查補強，3.4.0 補上程式位置，3.5.0 讓中文與英文功能一致，3.5.1 補強候選確認與個資遮蔽，3.6.0 讓每位教師都能查看所有課程名單，3.6.1 在名單另列初選待分發的學生，3.6.2 課表信改為週課表表格，3.6.3 精簡專案結構，3.6.4 讓示範帳號的通知信改寄展示信箱，3.6.5 讓管理員查看學生選課、待分發學生也能登錄成績，3.6.6 新增登入通知信，3.6.7 限制登入失敗次數，3.6.8 所有課程改由 teacher01～teacher04 授課）。Web 與中英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
 
 | 教師項目 | 實作 | 程式位置 | 驗收測試 |
 |---|---|---|---|
@@ -474,7 +475,7 @@ SMTP 的錯誤代碼有：
 
 ### 授課教師名單與成績
 
-教師帳號 `teacher01`～`teacher04` 與三校課庫的 9 個示範教師帳號（`teacher-ntu-ee` 等，密碼都是 `Demo123!`）各自連結教師主檔，所有開放選課的班別都有可登入的授課教師。登入後只看到「課程查詢」、「我的授課」與「選課規則」。
+所有班別（含三校課庫）都由教師帳號 `teacher01`～`teacher04`（密碼都是 `Demo123!`）授課，課程與名單上的授課教師也顯示這個名稱。三校課庫依系所分配：資工類（NTU-CS、NTUST-CS → `teacher01`，NTNU-CS → `teacher02`），電機／電子／電信類（NTU-EE、NTU-ET、NTUST-EE → `teacher03`，NTU-TE、NTNU-EE、NTUST-ET → `teacher04`）。v3.6.8 以前的 9 個三校示範教師帳號（`teacher-ntu-ee` 等）由 migration `0010` 停用（不能登入，成績與稽核紀錄保留）。登入後只看到「課程查詢」、「我的授課」與「選課規則」。
 
 1. 「我的授課」列出所選學期的**所有班別**與正式選課人數、授課老師；本人授課的班排在最前面並標示「我的授課」。可用搜尋框找課號、課名、老師或系所，或勾選「只看我教的班」。
 2. 點選任何班別都會顯示 `ENROLLED` 學生（依學號排序），已退選學生不列入。初選登記、尚待分發的學生另列在下方「初選登記（待分發）」；班別卡片也會顯示初選登記人數。
@@ -598,8 +599,7 @@ PostgreSQL 使用 `course_db` volume，`docker compose down` 後資料仍會保�
 | `admin` | `Demo123!` | 學期、時段、班別、容量、分發與通知管理；「學生選課」面板可直接查看每位學生的課表 |
 | `student01`～`student10` | `Demo123!` | 資工系學生，已於歷史學期通過程式設計、資料結構 |
 | `student11`～`student20` | `Demo123!` | 電子系學生，包含先修未通過案例 |
-| `teacher01`～`teacher04` | `Demo123!` | 授課教師；teacher01 教 CS101 A、CS301 A、CS303 A、CS399 A，teacher02 教 CS101 B、CS201 A、CS302 A、CS304 A |
-| `teacher-ntu-ee`、`teacher-ntu-et`、`teacher-ntu-cs`、`teacher-ntu-te`、`teacher-ntnu-ee`、`teacher-ntnu-cs`、`teacher-ntust-ee`、`teacher-ntust-et`、`teacher-ntust-cs` | `Demo123!` | 三校課庫各系所的示範教師，可登錄本系所班別的成績（名單則所有教師都可查）（例如 `teacher-ntust-et` 教 NTUST-ET-001 等） |
+| `teacher01`～`teacher04` | `Demo123!` | 授課教師，可登錄自己班別的成績（名單則所有教師都可查）；teacher01 教 CS101 A、CS301 A、CS303 A、CS399 A、研究方向示範課（DEMO-501～505）與 NTU-CS、NTUST-CS，teacher02 教 CS101 B、CS201 A、CS302 A、CS304 A 與 NTNU-CS，teacher03 教 EE101 A、EE301 A 與 NTU-EE、NTU-ET、NTUST-EE，teacher04 教 EE201 A、EE302 A 與 NTU-TE、NTNU-EE、NTUST-ET |
 
 **登入失敗限制**：同一帳號從同一 IP 在 15 分鐘內密碼錯誤 10 次，或同一 IP 累計錯誤 100 次，之後的登入會回「登入失敗次數過多，請 N 分鐘後再試」（`429 LOGIN_RATE_LIMITED`），直到最早一次失敗超過 15 分鐘；這段期間連密碼都不驗證。登入成功會清除該帳號的失敗次數。次數記在 API 程序的記憶體中，重啟 API 即歸零。使用中 Session 過期（24 小時）或帳號被停用時，網頁會回到未登入狀態並開啟登入視窗，不會停在無法操作也無法登出的畫面。
 
@@ -698,7 +698,7 @@ sudo ./deploy.sh --scenario short
 
 ### 中英文助理一致性驗收
 
-以下為中英文文字與語音的一致性驗收範圍。以相同學期、課程資料和學生身分比對查詢結果與資料庫異動。完整測試結果另見版本驗收報告。 [v3.6.7 驗證報告](docs/verification-v3.6.7.md)
+以下為中英文文字與語音的一致性驗收範圍。以相同學期、課程資料和學生身分比對查詢結果與資料庫異動。完整測試結果另見版本驗收報告。 [v3.6.8 驗證報告](docs/verification-v3.6.8.md)
 
 | 功能 | 中英文共通的驗收結果 |
 |---|---|
@@ -909,4 +909,4 @@ API 由 [main.py](backend/app/main.py) 掛載路由。資料表與約束見 [mod
 
 [架構、核心 ERD 與交易設計](docs/architecture.md)、[SQL 與 EXPLAIN ANALYZE BUFFERS](docs/results/explain.txt)、[效能數據](docs/results/performance.json)、[LLM 推論效能報表](docs/perf/README.md)、[課程查詢畫面](docs/images/desktop.png)、[手機畫面](docs/images/mobile.png)。
 
-本版驗收紀錄見 [v3.6.7 驗證報告](docs/verification-v3.6.7.md)。各版本的驗收報告見[版本紀錄](#版本紀錄)。
+本版驗收紀錄見 [v3.6.8 驗證報告](docs/verification-v3.6.8.md)。各版本的驗收報告見[版本紀錄](#版本紀錄)。
