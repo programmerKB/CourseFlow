@@ -11,7 +11,7 @@ from app.core.config import settings
 from app.core.db import SessionLocal
 from app.core.models import (Application, AuditEvent, Enrollment, Instructor, NotificationOutbox, Section, Term,
                              User)
-from app.cli.seed import reference_teacher_login, seed, uid
+from app.cli.seed import seed, uid
 from app.services import registration as reg
 from conftest import signin
 
@@ -93,19 +93,23 @@ def test_open_add_drop_moves_an_initial_term_to_formal_add_drop(client, monkeypa
 def test_every_selectable_section_has_an_instructor_who_can_sign_in(client):
     seed('add-drop', recommendation_demo=True, university_demo=True, teacher_demo=True)
     with SessionLocal() as db:
-        rows = db.execute(select(Section.id, Instructor.user_id, User.role)
+        rows = db.execute(select(Section.id, Instructor.user_id, User.role, User.login, Instructor.name)
                           .join(Instructor, Instructor.id == Section.instructor_id)
                           .outerjoin(User, User.id == Instructor.user_id)
                           .where(Section.term_id == MAIN, Section.is_selectable)).all()
         assert len(rows) > 50
         assert [row.id for row in rows if row.user_id is None or row.role != 'INSTRUCTOR'] == []
+        # Every section, the three-university catalog included, is taught by teacher01-teacher04.
+        teachers = {'teacher01', 'teacher02', 'teacher03', 'teacher04'}
+        assert {row.login for row in rows} == teachers and all(row.name == row.login for row in rows)
+        assert db.scalar(select(User.id).where(User.login.like('teacher-%'))) is None
         catalog = db.scalar(select(Section).where(Section.term_id == MAIN, Section.id == uid('section/main/NTUST-ET-001/A')))
         assert catalog is not None
     signin(client)
     add = client.post(f'/api/v1/me/terms/{MAIN}/enrollments', json={'section_id': catalog.id},
                       headers={'Idempotency-Key': str(uuid4())})
     assert add.status_code == 201, add.text
-    signin(client, reference_teacher_login('NTUST-ET'))
+    signin(client, 'teacher04')  # NTUST-ET catalog sections are taught by teacher04
     sections = client.get(f'/api/v1/instructor/terms/{MAIN}/sections').json()['items']
     assert catalog.id in {item['section_id'] for item in sections}
     roster = client.get(f'/api/v1/instructor/terms/{MAIN}/sections/{catalog.id}/roster').json()
@@ -113,8 +117,8 @@ def test_every_selectable_section_has_an_instructor_who_can_sign_in(client):
     grade = client.put(f'/api/v1/instructor/terms/{MAIN}/sections/{catalog.id}/roster/{row["enrollment_id"]}/grade',
                        json={'score': '88'})
     assert grade.status_code == 200 and grade.json()['score'] == '88.00'
-    # Another catalog teacher can read this class roster, but cannot grade it.
-    signin(client, reference_teacher_login('NTU-EE'))
+    # Another teacher can read this class roster, but cannot grade it.
+    signin(client, 'teacher03')
     other = client.get(f'/api/v1/instructor/terms/{MAIN}/sections/{catalog.id}/roster').json()
     assert other['can_grade'] is False and any(item['student_no'] == 'B11500001' for item in other['items'])
     assert client.put(f'/api/v1/instructor/terms/{MAIN}/sections/{catalog.id}/roster/{row["enrollment_id"]}/grade',

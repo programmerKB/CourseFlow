@@ -16,7 +16,6 @@ from sqlalchemy import func, select
 
 from app.agent import chat as chat_agent, i18n, registration_agent, voice
 from app.cli.seed import seed_section, seed_university_catalog, uid
-from app.core.auth import hash_password
 from app.core.config import settings
 from app.core.db import SessionLocal
 from app.core.models import AuditEvent, Course, Enrollment, Section, Term
@@ -50,8 +49,7 @@ def writes():
 @pytest.fixture
 def catalog_term(fresh_db):
     with SessionLocal.begin() as db:
-        seed_university_catalog(db, FIXED, db.get(Term, uid('term/history')), hash_password('Demo123!'),
-                                separate_term=True)
+        seed_university_catalog(db, FIXED, db.get(Term, uid('term/history')), separate_term=True)
 
 
 def test_chinese_free_form_requests_use_the_same_agent_and_guards(client):

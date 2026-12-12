@@ -13,7 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from app.main import app
 from app.core.db import SessionLocal
 from app.core.models import (Application, Enrollment, AuditEvent, NotificationOutbox, IdempotencyKey,
-                        AllocationRun, RegistrationPeriod, Section, StudentTerm)
+                        AllocationRun, Instructor, RegistrationPeriod, Section, StudentTerm, User)
 from app.services import registration as reg
 from app.cli.seed import uid, seed
 from conftest import signin, FIXED
@@ -47,7 +47,7 @@ def test_at01_auth_roles_sessions_origin(client):
 
 
 def test_at02_catalog_filters_multimeeting_and_counts(client):
-    teacher = '國立臺灣科技大學 - 示範教師'
+    teacher = 'teacher01'
     r = client.get(f'/api/v1/terms/{MAIN}/sections', params={'q': '程式', 'instructor': teacher, 'weekday': 3}).json()
     assert r['total'] == 1 and len(r['items'][0]['meetings']) == 2
     s = r['items'][0]
@@ -337,6 +337,34 @@ def test_draft_admin_lifecycle(client):
     assert client.get(f'/api/v1/terms/{tid}/sections/{sid}').status_code == 200
     assert client.patch(f'/api/v1/admin/terms/{tid}/sections/{sid}',json={'credits':'3.0'}).json()['code'] == 'CATALOG_FROZEN'
     assert client.put(f'/api/v1/admin/terms/{tid}/registration-periods',json=periods).json()['code'] == 'CATALOG_FROZEN'
+
+
+def test_sections_cannot_be_given_to_an_instructor_whose_account_is_disabled(client):
+    """A disabled sign-in (e.g. the catalog teachers 0010 retired) cannot see the roster or enter grades."""
+    retired, user_id = str(uuid4()), str(uuid4())
+    with SessionLocal.begin() as db:
+        db.add(User(id=user_id, login='teacher-retired', email='teacher-retired@example.test', password_hash='x',
+                    role='INSTRUCTOR', display_name='retired', is_active=False))
+        db.flush()
+        db.add(Instructor(id=retired, name='國立臺灣大學 - 示範教師', department_id=uid('dep/CS'), user_id=user_id))
+    signin(client, 'admin')
+    listed = {row['id'] for row in client.get('/api/v1/admin/catalog').json()['instructors']}
+    assert retired not in listed and uid('teacher/chen') in listed
+    tid = client.post('/api/v1/admin/terms', json={'code': '116-2', 'start_date': '2027-09-01', 'end_date': '2028-01-31',
+                                                   'allocation_seed': 'seed'}).json()['id']
+    data = {'course_id': uid('course/CS101'), 'instructor_id': retired, 'section_no': 'Z', 'credits': '3.0', 'capacity': 3,
+            'meetings': [{'weekday': 1, 'start_time': '09:00', 'end_time': '10:00', 'room': 'T1'}],
+            'prerequisite_course_ids': []}
+    refused = client.post(f'/api/v1/admin/terms/{tid}/sections', json=data)
+    assert refused.status_code == 422 and refused.json()['code'] == 'INSTRUCTOR_INACTIVE'
+    sid = client.post(f'/api/v1/admin/terms/{tid}/sections', json={**data, 'instructor_id': uid('teacher/chen')}).json()['id']
+    moved = client.patch(f'/api/v1/admin/terms/{tid}/sections/{sid}', json={'instructor_id': retired})
+    assert moved.status_code == 422 and moved.json()['code'] == 'INSTRUCTOR_INACTIVE'
+    # A section that already belongs to a disabled instructor can still be edited, and its teacher stays listed.
+    with SessionLocal.begin() as db:
+        db.get(Section, sid).instructor_id = retired
+    assert client.patch(f'/api/v1/admin/terms/{tid}/sections/{sid}', json={'capacity': 5}).status_code == 200
+    assert retired in {row['id'] for row in client.get('/api/v1/admin/catalog').json()['instructors']}
 
 
 @pytest.mark.parametrize('offset,expected', [(-2,'UPCOMING'),(-1,'INITIAL'),(7,'AWAITING_ALLOCATION'),(30,'CLOSED')])

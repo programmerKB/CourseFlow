@@ -26,8 +26,15 @@ def uid(name):
 
 
 # Instructor sign-in accounts (FR-27) linked to the existing demo instructor records.
-TEACHERS = (('teacher01', 'chen', '示範授課教師 01'), ('teacher02', 'lin', '示範授課教師 02'),
-            ('teacher03', 'wang', '示範授課教師 03'), ('teacher04', 'huang', '示範授課教師 04'))
+# 教師主檔與帳號名稱都用登入帳號（teacher01～teacher04），課程與名單上一看就知道是誰。
+TEACHERS = (('teacher01', 'chen', 'teacher01'), ('teacher02', 'lin', 'teacher02'),
+            ('teacher03', 'wang', 'teacher03'), ('teacher04', 'huang', 'teacher04'))
+# 三校課庫各組課程的授課教師：資工類給 teacher01、teacher02，電機／電子／電信類給 teacher03、teacher04。
+CATALOG_TEACHERS = {
+    'NTU-CS': 'chen', 'NTUST-CS': 'chen', 'NTNU-CS': 'lin',
+    'NTU-EE': 'wang', 'NTU-ET': 'wang', 'NTUST-EE': 'wang',
+    'NTU-TE': 'huang', 'NTNU-EE': 'huang', 'NTUST-ET': 'huang',
+}
 # Teacher-demo timetable for student05 in the add-drop scenario: 15 credits without conflicts.
 # Adding CS101 A (back-to-back with CS201 A) reaches 18; CS302 A overlaps; CS303 A would be 21.
 FIFTEEN_CREDIT_DEMO = ('CS201', 'CS301', 'EE101', 'EE301', 'EE302')
@@ -58,12 +65,6 @@ def seed_teacher_accounts(db, password):
     db.flush()
 
 
-# 三校課庫某一組課程的示範教師帳號，例如 teacher-ntu-ee。
-def reference_teacher_login(group):
-    """Sign-in for the demo instructor of one three-university catalog group, e.g. teacher-ntu-ee."""
-    return 'teacher-' + group.lower()
-
-
 # 資料不存在才新增（可重複執行的關鍵）。
 def add(db, model, key, **values):
     row = db.get(model, key)
@@ -74,11 +75,10 @@ def add(db, model, key, **values):
     return row
 
 
-# 建立一位示範教師。
-def seed_demo_instructor(db, code, school_code, department_id):
+# 建立一位示範教師（名稱即登入帳號，例如 teacher01）。
+def seed_demo_instructor(db, code, name, department_id):
     instructor_id = uid('teacher/' + code)
-    add(db, Instructor, instructor_id, id=instructor_id, department_id=department_id,
-        name=f'{SCHOOLS[school_code][0]} - 示範教師')
+    add(db, Instructor, instructor_id, id=instructor_id, department_id=department_id, name=name)
     return instructor_id
 
 
@@ -211,7 +211,7 @@ def reopen_seeded_initial(db, term_id, current):
 
 
 # 建立三校（臺大、臺師大、臺科大）電資參考課庫。
-def seed_university_catalog(db, current, history, password, *, separate_term=False):
+def seed_university_catalog(db, current, history, *, separate_term=False):
     slug = 'university-catalog' if separate_term else 'main'
     term_id = uid('term/' + slug)
     if separate_term and db.get(Term, term_id) is None:
@@ -248,10 +248,8 @@ def seed_university_catalog(db, current, history, password, *, separate_term=Fal
             department_id = uid('department/' + group)
             add(db, Department, department_id, id=department_id, school_id=school_id,
                 code=department_code, name=name)
-        teacher_id = seed_demo_instructor(db, group, school, department_id)
         # Every selectable section needs an instructor who can sign in for the roster and grades.
-        seed_instructor_account(db, teacher_id, reference_teacher_login(group),
-                                f'{SCHOOLS[school][1]}{name} 示範教師', password)
+        teacher_id = uid('teacher/' + CATALOG_TEACHERS[group])
         for number, (title, tags, url) in enumerate(rows, 1):
             code = f'{group}-{number:03d}'
             course_id = uid('course/' + code)
@@ -308,8 +306,8 @@ def seed(mode='add-drop', *, recommendation_demo=False, university_demo=False, i
                 password_hash=password, role='STUDENT', display_name=f'示範同學 {n:02}')
             add(db, Student, uid('student/' + login), id=uid('student/' + login), user_id=uid('user/' + login),
                 name=f'示範同學 {n:02}', student_no=f'B115{n:05}', department_id=cs if n <= 10 else ee)
-        for code, dep in [('chen', cs), ('lin', cs), ('wang', ee), ('huang', ee)]:
-            seed_demo_instructor(db, code, 'NTUST', dep)
+        for (login, code, _), dep in zip(TEACHERS, (cs, cs, ee, ee)):
+            seed_demo_instructor(db, code, login, dep)
         courses = [
             ('CS101', '程式設計', cs, '建立 Python 程式設計、問題分解與基礎演算法能力。'),
             ('CS201', '資料結構', cs, '探討串列、樹、雜湊與圖的資料表示及演算法效率。'),
@@ -398,7 +396,7 @@ def seed(mode='add-drop', *, recommendation_demo=False, university_demo=False, i
         if recommendation_demo:
             seed_recommendation(db, current, cs, main_only=main_only)
         if university_demo:
-            university_term_id = seed_university_catalog(db, current, history, password, separate_term=not main_only)
+            university_term_id = seed_university_catalog(db, current, history, separate_term=not main_only)
     result = {'mode': mode, 'main_term_id': main_term_id,
               'initial_term_id': main_term_id if main_only else uid('term/initial')}
     if main_only:

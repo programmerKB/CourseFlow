@@ -10,7 +10,7 @@ from ..core.config import settings
 from ..core.db import database_now
 from ..core.errors import DomainError
 from ..core.models import (Course, CourseAlias, CourseTopic, Department, Enrollment, Instructor, School, Section,
-                           SectionMeeting, SectionPrerequisite, Term, Topic)
+                           SectionMeeting, SectionPrerequisite, Term, Topic, User)
 
 
 # 查詢未封存的學期。
@@ -217,7 +217,12 @@ def list_topics(db):
 # 教務管理「新增／編輯開課」表單的選項：課程、系所、教師。
 def section_editor_options(db):
     courses = db.scalars(select(Course).order_by(Course.code))
-    instructors = db.scalars(select(Instructor).order_by(Instructor.name, Instructor.department_id, Instructor.id))
+    # 帳號已停用的教師（例如 migration 0010 停用的三校示範教師）不再列出，除非仍有班別由他授課。
+    instructors = db.scalars(
+        select(Instructor).outerjoin(User, User.id == Instructor.user_id)
+        .where(or_(Instructor.user_id.is_(None), User.is_active.is_(True),
+                   exists().where(Section.instructor_id == Instructor.id)))
+        .order_by(Instructor.name, Instructor.department_id, Instructor.id))
     return {
         'courses': [{'id': course.id, 'code': course.code, 'title': course.title, 'department_id': course.department_id}
                     for course in courses],

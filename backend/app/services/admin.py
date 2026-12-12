@@ -172,6 +172,11 @@ def save_section(db, term_id, data, actor, section_id=None):
         else:
             full = data.model_dump()
         validate_section(db, {**full, 'term_id': term_id, 'id': section_id})
+        # 新指派的教師必須能登入（否則沒有人能查名單、登成績）；原本的教師保留不檢查。
+        if (section is None or full['instructor_id'] != section.instructor_id) and db.scalar(
+                select(User.id).join(Instructor, Instructor.user_id == User.id)
+                .where(Instructor.id == full['instructor_id'], User.is_active.is_(False))):
+            raise DomainError(422, 'INSTRUCTOR_INACTIVE', '此教師的帳號已停用，請選擇其他授課教師。')
         attrs = {k: v for k, v in full.items() if k not in ('meetings', 'prerequisite_course_ids')}
         if not section:
             section = Section(term_id=term_id, **attrs)
