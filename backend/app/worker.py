@@ -14,7 +14,6 @@ login alerts) uses one transport chosen by GMAIL_TRANSPORT:
 # 【執行方式】python -m app.worker（Docker 的 worker 容器）
 
 import argparse
-import html
 import json
 import logging
 import signal
@@ -33,6 +32,7 @@ from .core.config import settings
 from .services.gmail import GMAIL_HINTS, GmailError, build_confirmation, sender, send_message
 from .services.login_alert import LOGIN_ALERT_TYPE, build_login_alert
 from .services.mailbox import recipient
+from .services.timetable_mail import timetable_email_html, timetable_email_lines
 from .core.models import NotificationOutbox, User
 from .services.registration import CONFIRMATION_TYPE, now
 
@@ -106,88 +106,6 @@ def claim_one():
         user = db.get(User, row.recipient_user_id)
         return {'id': row.id, 'claim_token': row.claim_token, 'attempt_count': row.attempt_count, 'term_id': row.term_id,
                 'email': user.email, 'type': row.type, 'payload': row.payload}
-
-
-# 把課表內容排成信件內文的文字行。
-def timetable_email_lines(payload):
-    lines = ['上課時間以臺北時間顯示。']
-    groups = (
-        (f'正式選課（{payload["total_credits"]} 學分，上限 {payload["credit_limit"]} 學分）', payload['items']),
-        ('初選待分發', payload['pending_items']),
-    )
-    for heading, sections in groups:
-        lines.extend(('', heading))
-        if not sections:
-            lines.append('目前沒有課程。')
-        for section in sections:
-            lines.append(f'• {section["code"]} {section["title"]}（{section["section_no"]} 班，{section["credits"]} 學分）')
-            if not section['meetings']:
-                lines.append('  上課時間尚未安排。')
-            for meeting in section['meetings']:
-                day = '一二三四五六日'[meeting['weekday'] - 1]
-                start, end = meeting['start_time'][:5], meeting['end_time'][:5]
-                lines.append(f'  週{day} {start}–{end} {meeting["room"]}')
-    return lines
-
-
-WEEKDAYS = '一二三四五六日'
-# 課表信的顏色與網頁「我的課表」一致：正式選課紫色、初選待分發黃色。
-CARD_STYLES = {
-    'ENROLLED': 'background:#edeafb;border-left:3px solid #8c80d8;color:#65538f;',
-    'PENDING': 'background:#fff3d8;border-left:3px solid #bd8a32;color:#805715;',
-}
-
-
-# 把課表排成 HTML 週課表（星期一到星期日七欄，同一天依開始時間排序），下方附課程清單。
-# 信件軟體不支援 CSS grid 與外部樣式，所以全部用表格與行內樣式；純文字版本仍保留給不顯示 HTML 的信箱。
-def timetable_email_html(payload, link):
-    esc = lambda value: html.escape(str(value))
-    rows = [(section, 'ENROLLED') for section in payload['items']] + \
-           [(section, 'PENDING') for section in payload['pending_items']]
-    days = []
-    for weekday in range(1, 8):
-        blocks = sorted(((meeting, section, status) for section, status in rows
-                         for meeting in section['meetings'] if meeting['weekday'] == weekday),
-                        key=lambda block: block[0]['start_time'])
-        cards = ''.join(
-            f'<div style="{CARD_STYLES[status]}border-radius:6px;padding:8px 7px;margin:0 0 8px;text-align:left;">'
-            f'<div style="font-size:12px;">{esc(meeting["start_time"][:5])}–{esc(meeting["end_time"][:5])}</div>'
-            f'<div style="font-size:13px;font-weight:bold;margin:5px 0;">{esc(section["title"])}</div>'
-            f'<div style="font-size:12px;">{esc(" · ".join(filter(None, (meeting["room"], "待分發" if status == "PENDING" else ""))))}'
-            '</div></div>'
-            for meeting, section, status in blocks)
-        days.append(
-            '<td valign="top" style="width:14.28%;background:#f6f8fc;border-radius:8px;padding:8px 6px;">'
-            f'<div style="font-size:13px;color:#6a7990;text-align:center;padding:4px 0 10px;'
-            f'border-bottom:1px solid #e3e8f0;margin-bottom:10px;">星期{WEEKDAYS[weekday - 1]}</div>'
-            + (cards or '<div style="font-size:12px;color:#8995a8;text-align:center;padding:8px 0;">尚無課程</div>')
-            + '</td>')
-    cell = 'padding:8px 10px;border-bottom:1px solid #e1e7ef;font-size:13px;'
-    listing = ''.join(
-        f'<tr><td style="{cell}">{esc(section["code"])} {esc(section["title"])}</td>'
-        f'<td style="{cell}">{esc(section["section_no"])} 班</td><td style="{cell}">{esc(section["credits"])} 學分</td>'
-        f'<td style="{cell}">{"正式選課" if status == "ENROLLED" else "初選待分發"}'
-        f'{"" if section["meetings"] else "（上課時間尚未安排）"}</td></tr>'
-        for section, status in rows) or f'<tr><td colspan="4" style="{cell}color:#8995a8;">目前沒有課程。</td></tr>'
-    legend = ''.join(f'<span style="{CARD_STYLES[status]}border-radius:4px;padding:2px 8px;margin-right:8px;'
-                     f'font-size:12px;">{label}</span>'
-                     for status, label in (('ENROLLED', '正式選課'), ('PENDING', '初選待分發')))
-    return (
-        '<!DOCTYPE html><html lang="zh-Hant"><body style="margin:0;padding:16px;background:#ffffff;color:#18283f;'
-        'font-family:\'Noto Sans TC\',\'Microsoft JhengHei\',\'PingFang TC\',Arial,sans-serif;">'
-        f'<h2 style="font-size:18px;margin:0 0 4px;">{esc(payload.get("term_code", ""))} 每週課表</h2>'
-        f'<p style="font-size:13px;color:#61728a;margin:0 0 10px;">上課時間以臺北時間顯示 · 正式選課 '
-        f'{esc(payload["total_credits"])} 學分，上限 {esc(payload["credit_limit"])} 學分</p>'
-        f'<p style="margin:0 0 12px;">{legend}</p>'
-        '<table role="presentation" width="100%" cellspacing="6" cellpadding="0" '
-        'style="border-collapse:separate;table-layout:fixed;min-width:640px;"><tr>' + ''.join(days) + '</tr></table>'
-        '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" '
-        'style="border-collapse:collapse;margin-top:16px;">'
-        f'<tr><th align="left" style="{cell}color:#61728a;">課程</th><th align="left" style="{cell}color:#61728a;">班別</th>'
-        f'<th align="left" style="{cell}color:#61728a;">學分</th><th align="left" style="{cell}color:#61728a;">狀態</th></tr>'
-        f'{listing}</table>'
-        f'<p style="font-size:13px;margin:18px 0 6px;"><a href="{esc(link)}" style="color:#514bd5;">查看我的課表</a></p>'
-        '<p style="font-size:12px;color:#8995a8;margin:0;">此信由 CourseFlow 選課系統寄出。</p></body></html>')
 
 
 NOTICE_LABELS = {'ENROLLED': '加選成功', 'DROPPED': '退選成功', 'ALLOCATION': '初選分發結果',

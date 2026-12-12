@@ -41,7 +41,7 @@ FastAPI 驗證登入身分並提供文字、語音和正式選課入口。選課
 
 查詢工具受登入身分與公開課庫權限限制。寫入工具呼叫與網頁共用的選課交易，由應用程式檢查資格並讀寫 PostgreSQL。正式加選確認事件在交易中建立，由通知 Worker 於提交後處理。
 
-## 圖中元件對應的程式（v3.6.8）
+## 圖中元件對應的程式（v3.6.9）
 
 | 圖中元件 | 程式位置（`backend/app/`） |
 |---|---|
@@ -60,7 +60,7 @@ FastAPI 驗證登入身分並提供文字、語音和正式選課入口。選課
 | Llama 3.2 3B | `llm/llama.py` |
 | 教師名單與成績服務 | `services/instructor.py` |
 | 教務查看學生選課（唯讀） | `api/admin.py`、`services/admin.py`（`list_students`、`student_timetable`，課表共用 `timetable_snapshot`） |
-| 通知 Outbox、Worker、Gmail API | `core/models.py`（`NotificationOutbox`）、`worker.py`、`services/gmail.py`、`services/mailbox.py`（收件人） |
+| 通知 Outbox、Worker、Gmail API | `core/models.py`（`NotificationOutbox`）、`worker.py`、`services/gmail.py`、`services/timetable_mail.py`（課表信與確認信共用的週課表）、`services/mailbox.py`（收件人） |
 | 登入通知信（裝置、真實 IP、受信任代理） | `api/auth.py`（登入交易內排入）、`services/login_alert.py` |
 | PostgreSQL schema 與約束 | `core/models.py`、`backend/alembic/versions/` |
 
@@ -108,7 +108,7 @@ erDiagram
 
 批次確認先鎖學期與學生學期，再鎖本人草案，最後依 UUID 升序鎖住所有送出的班別。班別的檢核及結果採草案順序。初選計入原有效課表、待分發與本批已通過班別。即時加選以鎖後名額為準。全部通過時一次提交選課、稽核、冪等回應及草案狀態。
 
-寄送課表沿用學期與學生學期的鎖定順序。寄送請求會將取出的正式選課與待分發班別存為 Outbox 快照，並提交冪等回應。Worker 把快照排成 HTML 週課表（`worker.timetable_email_html`），連同純文字版本以 `multipart/alternative` 寄出。分發公布另建立每位學生的結果摘要。
+寄送課表沿用學期與學生學期的鎖定順序。寄送請求會將取出的正式選課與待分發班別存為 Outbox 快照，並提交冪等回應。Worker 把快照排成 HTML 週課表（`services/timetable_mail.py` 的 `timetable_email_html`），連同純文字版本以 `multipart/alternative` 寄出。選課確認信共用同一份週課表排版：正式加選交易在寫入選課後擷取 `timetable_snapshot`，連同學生姓名與學號存入 `REGISTRATION_CONFIRMATION` 的 payload，`gmail.build_confirmation` 以 `week_grid_html` 標示本次課程。分發公布另建立每位學生的結果摘要。
 
 分發將全部 PENDING 登記以 `SHA-256(v1|seed|student_id|section_id)` 小寫十六進位摘要排序，同摘要再依學生與班別 UUID 字串排序。逐筆使用與加選相同的錄取規則，單一交易公布全部結果；同學期唯一分發批次支援重送。
 

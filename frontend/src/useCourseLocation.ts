@@ -1,8 +1,11 @@
-// 【檔案用途】網址狀態：目前頁面、學期與開啟的班別都存在網址裡，重新整理、上一頁／下一頁都能還原。
+// 【檔案用途】網址狀態：目前頁面、學期、開啟的班別與教務管理的功能（?admin=）都存在網址裡，
+//   重新整理、上一頁／下一頁都能還原。
 // 【呼叫者】App.tsx（useCourseLocation），切換學期、開關班別詳情、站內連結都呼叫這裡回傳的函式。
 import { useLayoutEffect, useState } from "react";
 import type { Source, Term } from "./api";
 import type { View } from "./shared";
+
+const ADMIN_PANEL_KEY = "course-admin-panel";
 
 // 網址路徑 → 頁面代號（不認得的路徑回到課程查詢）。
 function viewFromPath(pathname: string): View {
@@ -47,6 +50,8 @@ export function useCourseLocation(terms: Term[], boot: boolean) {
   const term = terms.find((entry) => entry.id === linkedTerm) ?? defaultTerm(terms);
   const termId = term?.id ?? "";
   const sectionId = !linkedTerm || linkedTerm === termId ? url.searchParams.get("section") : null;
+  // 教務管理目前的功能；是否有效由 AdminPage 判斷（無效或沒有時顯示「學生選課」）。
+  const adminPanel = view === "admin" ? url.searchParams.get("admin") : null;
 
   useLayoutEffect(() => {
     const readLocation = () => {
@@ -70,11 +75,21 @@ export function useCourseLocation(terms: Term[], boot: boolean) {
     setUrl(next);
   }
 
-  // 切換頁面（保留目前學期）。
+  // 切換頁面（保留目前學期）；回到教務管理時停在上次選的功能。
   function navigate(next: View) {
     const target = new URL(`/${next}`, location.origin);
     if (linkedTerm) target.searchParams.set("term", linkedTerm);
+    const lastPanel = next === "admin" ? localStorage.getItem(ADMIN_PANEL_KEY) : null;
+    if (lastPanel) target.searchParams.set("admin", lastPanel);
     writeLocation(target);
+  }
+
+  // 切換教務管理的功能：下拉選單用 push（上一頁回到前一個功能），建立學期後的自動切換用 replace。
+  function selectAdminPanel(panel: string, mode: "push" | "replace" = "push") {
+    localStorage.setItem(ADMIN_PANEL_KEY, panel);
+    const target = new URL(location.href);
+    target.searchParams.set("admin", panel);
+    writeLocation(target, mode);
   }
 
   // 切換學期：網址換成新學期並關閉班別詳情。
@@ -119,5 +134,8 @@ export function useCourseLocation(terms: Term[], boot: boolean) {
     return true;
   }
 
-  return { view, term, termId, sectionId, navigate, selectTerm, openSection, closeSection, openSource };
+  return {
+    view, term, termId, sectionId, adminPanel,
+    navigate, selectTerm, selectAdminPanel, openSection, closeSection, openSource,
+  };
 }

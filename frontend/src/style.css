@@ -1300,6 +1300,51 @@ td {
   flex-direction: column;
   gap: 24px;
 }
+/* 教務管理「功能」下拉選單：捲動時固定在上方。 */
+.admin-anchor {
+  height: 0;
+  margin-bottom: -24px;
+}
+.admin-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding: 12px 18px;
+  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  box-shadow: 0 6px 16px #2236530d;
+}
+.admin-toolbar-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.admin-toolbar-field label {
+  font-weight: 600;
+  color: #4c5d75;
+  white-space: nowrap;
+}
+.admin-toolbar select {
+  width: 240px;
+  font-size: 0.95rem;
+  padding-top: 8px;
+  padding-bottom: 8px;
+  background-color: #f7f9fc;
+}
+.admin-toolbar-term {
+  color: #4c5d75;
+  font-size: 0.9rem;
+}
+.admin-toolbar-hint {
+  margin-left: auto;
+  color: #8592a6;
+  font-size: 0.8rem;
+}
 .admin-form {
   padding: 0 24px 24px;
 }
@@ -1489,6 +1534,19 @@ fieldset:disabled {
   }
 }
 @media (max-width: 700px) {
+  .admin-toolbar {
+    padding: 10px 12px;
+  }
+  .admin-toolbar-field {
+    width: 100%;
+  }
+  .admin-toolbar select {
+    flex: 1;
+    width: 100%;
+  }
+  .admin-toolbar-hint {
+    display: none;
+  }
   body {
     min-width: 360px;
   }

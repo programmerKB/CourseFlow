@@ -96,53 +96,185 @@ test("關閉班別和切換學期會更新網址，上一頁與下一頁會還�
   await expect(page).toHaveURL(/\/courses\?term=term-one$/);
 });
 
-test("教務班別分頁保留時程草稿，通知錯誤只影響通知面板", async ({ page }) => {
+test("教務管理用功能選單一次只顯示一個區塊，網址與上一頁可還原功能", async ({ page }) => {
+  const requested: string[] = [];
+  await mockApi(page, "ADMIN", async (_route, path) => {
+    if (path.startsWith("/admin/")) requested.push(path);
+    return false;
+  });
+  const picker = page.getByLabel("功能", { exact: true });
+  const students = page.getByRole("region", { name: "學生選課" });
+  const sections = page.getByRole("region", { name: "開課班別" });
+  const perf = page.getByRole("region", { name: "LLM 推論效能" });
+
+  // 沒有 ?admin= 時預設「學生選課」，而且只載入學生選課需要的 API。
+  await page.goto("/admin");
+  await expect(picker).toHaveValue("students");
+  await expect(students).toBeVisible();
+  await expect(sections).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Email 通知狀態" })).toHaveCount(0);
+  expect(requested.filter((path) => /notifications|catalog|llm-metrics|\/sections/.test(path))).toEqual([]);
+  expect(await picker.locator("option").allTextContents()).toEqual([
+    "學生選課", "開課班別", "選課時程", "公布與初選分發",
+    "Email 通知狀態", "登入通知狀態", "LLM 推論效能", "建立學期草稿",
+  ]);
+
+  await picker.selectOption({ label: "開課班別" });
+  await expect(page).toHaveURL(/[?&]admin=sections(&|$)/);
+  await expect(sections).toBeVisible();
+  await expect(students).toHaveCount(0);
+
+  // 重新整理停在原本的功能；上一頁／下一頁在功能間切換。
+  await page.reload();
+  await expect(picker).toHaveValue("sections");
+  await expect(sections).toBeVisible();
+  await page.goBack();
+  await expect(picker).toHaveValue("students");
+  await expect(students).toBeVisible();
+  await page.goForward();
+  await expect(picker).toHaveValue("sections");
+
+  // Alt + 7 直接切到「LLM 推論效能」。
+  await page.keyboard.press("Alt+Digit7");
+  await expect(page).toHaveURL(/[?&]admin=llm(&|$)/);
+  await expect(perf).toBeVisible();
+
+  // 從別的頁面切回「教務管理」時停在上次的功能。
+  await page.getByRole("button", { name: "課程查詢", exact: true }).click();
+  await expect(page).not.toHaveURL(/admin=/);
+  await page.getByRole("button", { name: "教務管理", exact: true }).click();
+  await expect(page).toHaveURL(/[?&]admin=llm(&|$)/);
+  await expect(perf).toBeVisible();
+
+  // 網址的功能無效時回到「學生選課」。
+  await page.goto("/admin?admin=unknown");
+  await expect(picker).toHaveValue("students");
+  await expect(students).toBeVisible();
+});
+
+test("選課時程有未儲存的修改時切換功能會先確認，通知錯誤只影響通知區塊", async ({ page }) => {
   let failNotifications = false;
-  let notificationRequests = 0;
-  await mockApi(page, "ADMIN", async (route, path, url) => {
+  await mockApi(page, "ADMIN", async (route, path) => {
     if (path.startsWith("/admin/terms/") && path.endsWith("/notifications")) {
-      notificationRequests++;
       await route.fulfill(failNotifications
         ? { status: 500, json: { message: "通知暫時無法載入" } }
         : { json: { items: [] } });
       return true;
     }
-    if (path.endsWith("/sections")) {
-      const secondPage = url.searchParams.get("page") === "2";
-      await route.fulfill({ json: {
-        total: 51,
-        items: [{ ...section, title: secondPage ? "第二頁課程" : "第一頁課程" }],
-      } });
+    return false;
+  });
+  const picker = page.getByLabel("功能", { exact: true });
+  const confirm = page.getByRole("dialog", { name: "尚未儲存的變更" });
+  await page.goto("/admin?admin=schedule");
+  const form = page.getByRole("form", { name: "選課時程" });
+  const initialStart = form.getByLabel("初選開始");
+  const seed = form.getByLabel("分發種子");
+  await expect(initialStart).toHaveValue("2026-12-01T20:00");
+  await initialStart.fill("2026-12-06T20:00");
+  await seed.fill("未儲存的分發種子");
+
+  // 留在此頁：修改都還在，網址不變。
+  await picker.selectOption({ label: "開課班別" });
+  await expect(confirm).toContainText("有尚未儲存的變更，確定要離開嗎？");
+  await confirm.getByRole("button", { name: "留在此頁" }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(picker).toHaveValue("schedule");
+  await expect(page).toHaveURL(/[?&]admin=schedule(&|$)/);
+  await expect(initialStart).toHaveValue("2026-12-06T20:00");
+  await expect(seed).toHaveValue("未儲存的分發種子");
+
+  // 捨棄並離開：切到開課班別，再回來是已儲存的值。
+  await picker.selectOption({ label: "開課班別" });
+  await confirm.getByRole("button", { name: "捨棄並離開" }).click();
+  await expect(page.getByRole("region", { name: "開課班別" })).toBeVisible();
+  await picker.selectOption({ label: "選課時程" });
+  await expect(confirm).toHaveCount(0);
+  await expect(initialStart).toHaveValue("2026-12-01T20:00");
+  await expect(seed).toHaveValue("seed-one");
+
+  await picker.selectOption({ label: "Email 通知狀態" });
+  const notices = page.getByRole("region", { name: "Email 通知狀態" });
+  await expect(notices.getByText("尚無通知事件")).toBeVisible();
+  failNotifications = true;
+  await notices.getByRole("button", { name: "更新狀態" }).click();
+  await expect(notices.getByRole("alert")).toContainText("通知暫時無法載入");
+  await expect(picker).toBeEnabled();
+  failNotifications = false;
+  await notices.getByRole("button", { name: "重試" }).click();
+  await expect(notices.getByText("尚無通知事件")).toBeVisible();
+});
+
+test("離開確認開著時按上一頁，確認視窗關閉且不會捨棄其他區塊", async ({ page }) => {
+  await mockApi(page, "ADMIN");
+  const picker = page.getByLabel("功能", { exact: true });
+  const confirm = page.getByRole("dialog", { name: "尚未儲存的變更" });
+  await page.goto("/admin");
+  await picker.selectOption({ label: "選課時程" });
+  const seed = page.getByRole("form", { name: "選課時程" }).getByLabel("分發種子");
+  await seed.fill("未儲存的分發種子");
+  await picker.selectOption({ label: "開課班別" });
+  await expect(confirm).toBeVisible();
+  await page.goBack();
+  await expect(picker).toHaveValue("students");
+  await expect(confirm).toHaveCount(0);
+  // 修改仍保留：回到選課時程還看得到。
+  await picker.selectOption({ label: "選課時程" });
+  await expect(seed).toHaveValue("未儲存的分發種子");
+});
+
+test("沒有學期時仍可查看登入通知與推論效能，建立草稿後切到新學期的選課時程", async ({ page }) => {
+  const created = { id: "term-new", code: "116-1", catalog_published_at: null, allocation_seed: "ntust-demo-seed" };
+  let adminTerms: typeof created[] = [];
+  await mockApi(page, "ADMIN", async (route, path) => {
+    if (path === "/admin/terms" && route.request().method() === "POST") {
+      adminTerms = [created];
+      await route.fulfill({ status: 201, json: created });
+      return true;
+    }
+    if (path === "/admin/terms") {
+      await route.fulfill({ json: adminTerms });
       return true;
     }
     return false;
   });
+  const picker = page.getByLabel("功能", { exact: true });
   await page.goto("/admin");
-  const form = page.getByRole("form", { name: "選課時程" });
-  const initialStart = form.getByLabel("初選開始");
-  const seed = form.getByLabel("分發種子");
-  const notices = page.getByRole("region", { name: "Email 通知狀態" });
-  await expect(initialStart).toHaveValue("2026-12-01T20:00");
-  await expect(notices.getByText("尚無通知事件")).toBeVisible();
-  const before = notificationRequests;
-  await initialStart.fill("2026-12-06T20:00");
-  await seed.fill("未儲存的分發種子");
-  await page.getByRole("region", { name: "開課班別" }).getByRole("button", { name: "下一頁" }).click();
-  await expect(page.getByText("第二頁課程")).toBeVisible();
-  await expect(initialStart).toHaveValue("2026-12-06T20:00");
-  await expect(seed).toHaveValue("未儲存的分發種子");
-  expect(notificationRequests).toBe(before);
+  await expect(page.getByRole("heading", { name: "尚無學期" })).toBeVisible();
+  await picker.selectOption({ label: "登入通知狀態" });
+  await expect(page.getByRole("heading", { name: "登入通知狀態" })).toBeVisible();
+  await picker.selectOption({ label: "LLM 推論效能" });
+  await expect(page.getByRole("region", { name: "LLM 推論效能" })).toBeVisible();
 
-  failNotifications = true;
-  await notices.getByRole("button", { name: "更新狀態" }).click();
-  await expect(notices.getByRole("alert")).toContainText("通知暫時無法載入");
-  await expect(page.getByText("第二頁課程")).toBeVisible();
-  await expect(initialStart).toHaveValue("2026-12-06T20:00");
+  await picker.selectOption({ label: "建立學期草稿" });
+  const form = page.getByRole("form", { name: "建立學期草稿" });
+  await form.getByLabel("學期代碼").fill("116-1");
+  // 表單填一半就切換會先確認。
+  await picker.selectOption({ label: "學生選課" });
+  await page.getByRole("dialog", { name: "尚未儲存的變更" }).getByRole("button", { name: "留在此頁" }).click();
+  await expect(form.getByLabel("學期代碼")).toHaveValue("116-1");
+  await form.getByLabel("學期開始日").fill("2027-02-15");
+  await form.getByLabel("學期結束日").fill("2027-06-30");
+  await form.getByRole("button", { name: "建立草稿" }).click();
+  await expect(page).toHaveURL(/[?&]admin=schedule(&|$)/);
+  await expect(page).toHaveURL(/[?&]term=term-new(&|$)/);
+  await expect(page.getByRole("heading", { name: "116-1 · 選課時程" })).toBeVisible();
+  await expect(picker).toHaveValue("schedule");
+});
 
-  failNotifications = false;
-  await notices.getByRole("button", { name: "重試" }).click();
-  await expect(notices.getByText("尚無通知事件")).toBeVisible();
-  await expect(seed).toHaveValue("未儲存的分發種子");
+test("手機寬度的功能選單不超出畫面", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 760 });
+  await mockApi(page, "ADMIN");
+  await page.goto("/admin?admin=sections");
+  const picker = page.getByLabel("功能", { exact: true });
+  await expect(page.getByRole("region", { name: "開課班別" })).toBeVisible();
+  const box = await picker.boundingBox();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(375);
+  expect(box!.width).toBeGreaterThan(200);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  // 捲動後選單仍固定在畫面上方。
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  await expect(picker).toBeInViewport();
 });
 
 test("教務可搜尋學生並查看課表，不用登入學生帳號", async ({ page }) => {

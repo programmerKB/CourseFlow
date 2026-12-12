@@ -25,6 +25,7 @@ from urllib.parse import urlencode
 import httpx
 
 from ..core.config import settings
+from .timetable_mail import esc, html_document, section_key, timetable_lines, week_grid_html
 
 TOKEN_URL = 'https://oauth2.googleapis.com/token'
 SEND_URL = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/send'
@@ -106,30 +107,106 @@ def sender():
     return settings.smtp_from.strip() or settings.smtp_user.strip() or PREVIEW_SENDER
 
 
-# 組出選課確認信：課程、班別、時段、學分、總學分與上限。
-def build_confirmation(job):
-    """Render one confirmation. ``job`` carries the outbox payload and recipient address."""
-    p = job['payload']
+OPERATION_LABELS = {'ADD': '即時加選', 'PLAN': '試排批次加選', 'ALLOCATION': '初選分發錄取'}
+SUBJECT_VERBS = {'ADD': '加選', 'PLAN': '加選', 'ALLOCATION': '分發錄取'}
+
+
+def meeting_text(meeting):
+    return (f'週{DAYS[meeting["weekday"] - 1]} {meeting["start_time"][:5]}–{meeting["end_time"][:5]}'
+            f' {meeting.get("room") or ""}').rstrip()
+
+
+def confirmation_headers(job, subject):
     message = EmailMessage()
     message['From'] = sender()
     message['To'] = job['email']
-    message['Subject'] = f'{p["term_code"]} 選課確認 Course registration confirmed'
+    message['Subject'] = subject
     message['Message-ID'] = make_msgid(idstring=f'outbox-{job["id"]}', domain='courseflow.example.test')
-    label = {'ADD': '即時加選', 'PLAN': '試排批次加選', 'ALLOCATION': '初選分發錄取'}.get(p['operation'], '正式選課')
+    return message
+
+
+def timetable_link(job):
+    p = job['payload']
+    return settings.app_origin.rstrip('/') + (p.get('url') or '/timetable?' + urlencode({'term': job['term_id']}))
+
+
+# 組出選課確認信：選課同學（姓名、學號）、這次加選的課、本學期學分，以及目前的完整課表
+#   （HTML 版為和「寄送課表」相同的週課表，這次加選的課加上標記；純文字版列出課程清單）。
+def build_confirmation(job):
+    """Render one confirmation. ``job`` carries the outbox payload and recipient address."""
+    p = job['payload']
+    if 'timetable' not in p:
+        return build_legacy_confirmation(job)  # queued before v3.6.9: no name or timetable in the payload
+    items, operation = p['items'], p['operation']
+    name, number = p.get('student_name') or '', p.get('student_no') or ''
+    label = OPERATION_LABELS.get(operation, '正式選課')
+    mark = '本次錄取' if operation == 'ALLOCATION' else '本次加選'
+    highlight = {section_key(item) for item in items}
+    timetable = {**p['timetable'], 'total_credits': p['total_credits'], 'credit_limit': p['credit_limit']}
+    courses = (f'{items[0]["code"]} {items[0]["section_no"]}' + (f' 等 {len(items)} 門' if len(items) > 1 else '')
+               if items else '')
+    who = f'{name}（{number}）' if number else name
+    subject = f'{p["term_code"]} 選課確認：{who}' + f'{SUBJECT_VERBS.get(operation, "選課")} {courses}'.strip()
+    message = confirmation_headers(job, subject + '｜Course registration confirmed')
+    link = timetable_link(job)
+    submitted = f'{taipei_time(p["submitted_at"])}（臺北時間 Taipei time）'
+    credits = f'本學期已選 {p["total_credits"]} / 上限 {p["credit_limit"]} 學分'
+    credits_en = f'Registered: {p["total_credits"]} / {p["credit_limit"]} credits'
+    greeting = f'{name}（學號 {number}）您好：' if number else f'{name} 您好：'
+    greeting_en = f'Dear {name} ({number}),' if number else f'Dear {name},'
+
+    lines = [greeting, greeting_en, '', f'您已完成 {p["term_code"]} 正式選課（{label}）：',
+             'The following sections are now in your timetable:']
+    for item in items:
+        lines.append(f'  ✔ {item["code"]} {item["title"]} {item["section_no"]} 班 · {item["credits"]} 學分'
+                     f' · {item["school_name"]} {item["department_name"]}')
+        lines.extend('    ' + meeting_text(meeting) for meeting in item.get('meetings', []))
+    lines += ['', credits, credits_en, '', '【目前課表 Current timetable】',
+              *timetable_lines(timetable, highlight=highlight, mark=mark, hide_empty_pending=True),
+              '', f'提交時間 Submitted at: {submitted}', '查看我的課表 View my timetable: ' + link,
+              '', '此信由 CourseFlow 選課系統寄出。']
+    message.set_content('\n'.join(lines))
+
+    added = ''.join(
+        f'<li style="margin:0 0 6px;"><span style="color:#2f8a57;font-weight:bold;">✔</span> '
+        f'<b>{esc(item["code"])} {esc(item["title"])}</b> {esc(item["section_no"])} 班 · {esc(item["credits"])} 學分'
+        f' · {esc(item["school_name"])} {esc(item["department_name"])}'
+        + ''.join(f'<br><span style="font-size:13px;color:#61728a;">{esc(meeting_text(meeting))}</span>'
+                  for meeting in item.get('meetings', [])) + '</li>'
+        for item in items)
+    body = (
+        f'<p style="font-size:15px;margin:0 0 4px;">{esc(greeting)}</p>'
+        f'<p style="font-size:13px;color:#61728a;margin:0 0 14px;">{esc(greeting_en)}</p>'
+        f'<p style="margin:0 0 6px;">您已完成 {esc(p["term_code"])} 正式選課（{esc(label)}）：'
+        '<span style="font-size:13px;color:#61728a;">The following sections are now in your timetable:</span></p>'
+        f'<ul style="list-style:none;padding:0;margin:0 0 14px;">{added}</ul>'
+        '<p style="background:#eef0ff;border-radius:8px;padding:10px 14px;margin:0 0 18px;color:#2b2a7a;">'
+        f'<span style="font-size:18px;font-weight:bold;">{esc(credits)}</span>'
+        f'<br><span style="font-size:13px;">{esc(credits_en)}</span></p>'
+        '<h3 style="font-size:16px;margin:0 0 4px;">目前課表 <span style="font-size:13px;color:#61728a;">'
+        'Current timetable</span></h3>'
+        '<p style="font-size:13px;color:#61728a;margin:0 0 10px;">上課時間以臺北時間顯示</p>'
+        + week_grid_html(timetable, highlight=highlight, mark=mark)
+        + f'<p style="font-size:13px;color:#61728a;margin:14px 0 0;">提交時間 Submitted at: {esc(submitted)}</p>')
+    message.add_alternative(html_document(body, link, '查看我的課表 View my timetable'), subtype='html')
+    return message
+
+
+# v3.6.9 以前排入的確認信（payload 沒有姓名與課表）：照原本的格式寄出。
+def build_legacy_confirmation(job):
+    p = job['payload']
+    message = confirmation_headers(job, f'{p["term_code"]} 選課確認 Course registration confirmed')
+    label = OPERATION_LABELS.get(p['operation'], '正式選課')
     lines = [f'{p["term_code"]} 選課確認（{label}）', '',
              '下列課程已完成正式選課（ENROLLED）：', 'The following sections are now in your timetable:']
     for item in p['items']:
         lines.append(f'• {item["code"]} {item["title"]} 第 {item["section_no"]} 班 · {item["credits"]} 學分'
                      f' · {item["school_name"]} {item["department_name"]}')
-        for meeting in item.get('meetings', []):
-            lines.append(f'  週{DAYS[meeting["weekday"] - 1]} {meeting["start_time"][:5]}–{meeting["end_time"][:5]}'
-                         f' {meeting.get("room") or ""}'.rstrip())
+        lines.extend('  ' + meeting_text(meeting) for meeting in item.get('meetings', []))
     lines += ['', f'本學期正式選課合計 {p["total_credits"]} 學分（上限 {p["credit_limit"]} 學分）。',
               f'Registered total: {p["total_credits"]} of {p["credit_limit"]} credits.',
               f'提交時間 Submitted at: {taipei_time(p["submitted_at"])}（臺北時間 Taipei time）']
-    path = p.get('url') or '/timetable?' + urlencode({'term': job['term_id']})
-    lines += ['', '查看我的課表 View my timetable: ' + settings.app_origin.rstrip('/') + path,
-              '', '此信由 CourseFlow 選課系統寄出。']
+    lines += ['', '查看我的課表 View my timetable: ' + timetable_link(job), '', '此信由 CourseFlow 選課系統寄出。']
     message.set_content('\n'.join(lines))
     return message
 

@@ -67,7 +67,10 @@ export default function App() {
     [terms, setTerms] = useState<Term[]>([]),
     [boot, setBoot] = useState(true),
     [baseError, setBaseError] = useState("");
-  const { view, term, termId, sectionId, navigate, selectTerm, openSection, closeSection, openSource } =
+  const {
+    view, term, termId, sectionId, adminPanel,
+    navigate, selectTerm, selectAdminPanel, openSection, closeSection, openSource,
+  } =
     useCourseLocation(terms, boot);
   const [reg, setReg] = useState<Registration | null>(null),
     [revision, setRevision] = useState(0),
@@ -674,6 +677,8 @@ export default function App() {
               (admin ? (
                 <AdminPage
                   term={term}
+                  panel={adminPanel}
+                  onSelectPanel={selectAdminPanel}
                   mutate={mutate}
                   busy={busy}
                   revision={revision}
