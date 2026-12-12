@@ -220,6 +220,22 @@ def test_at15_only_confirmed_subset_writes_and_initial_goes_to_allocation(client
     replay = confirm(client, plan, selected)
     assert replay.status_code == 200 and replay.json() == response.json()
     assert row_counts(term) == tuple(count + diff for count, diff in zip(before, increments))
+
+    def confirmation_payload():
+        with SessionLocal() as db:
+            return db.scalar(select(NotificationOutbox.payload).where(
+                NotificationOutbox.term_id == term, NotificationOutbox.type == 'REGISTRATION_CONFIRMATION'))
+
+    def assert_names_student_and_timetable(payload, operation):
+        # The email names the student and carries the timetable that already includes this batch.
+        assert payload['operation'] == operation and payload['student_no'] == 'B11500001'
+        assert payload['student_name'] == '示範同學 01' and len(payload['items']) == 2
+        listed = {(row['code'], row['section_no']) for row in payload['timetable']['items']}
+        assert {(row['code'], row['section_no']) for row in payload['items']} <= listed
+        assert len(listed) == len(timetable['items'])
+
+    if phase == 'ADD_DROP':
+        assert_names_student_and_timetable(confirmation_payload(), 'PLAN')
     if phase == 'INITIAL':
         monkeypatch.setattr(reg, 'now', lambda db: FIXED + timedelta(days=8))
         signin(client, 'admin')
@@ -234,6 +250,7 @@ def test_at15_only_confirmed_subset_writes_and_initial_goes_to_allocation(client
         timetable = client.get(f'/api/v1/me/terms/{term}/timetable').json()
         assert timetable['pending_items'] == []
         assert {row['id'] for row in timetable['items']} == set(selected)
+        assert_names_student_and_timetable(confirmation_payload(), 'ALLOCATION')
 
 
 def test_at16_seat_taken_after_preview_leaves_all_rows_and_draft_unchanged(client):

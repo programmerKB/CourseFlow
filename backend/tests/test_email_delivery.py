@@ -282,7 +282,11 @@ def test_confirmation_shows_submission_time_in_taipei(job):
         'items': [{'code': 'CS101', 'title': '程式設計', 'section_no': 'A', 'credits': '3.0', 'school_name': '臺科大',
                    'department_name': '資工系', 'meetings': [{'weekday': 1, 'start_time': '09:00:00',
                                                               'end_time': '10:30:00', 'room': 'TR-211'}]}]})
-    body = worker.build_message(job).get_content()
+    # Queued before v3.6.9 (no student name or timetable in the payload): sent in the old plain format.
+    message = worker.build_message(job)
+    assert message.get_content_type() == 'text/plain'
+    assert str(message['Subject']) == '115-1 選課確認 Course registration confirmed'
+    body = message.get_content()
     assert '2026/11/25 10:05（臺北時間 Taipei time）' in body and '+00:00' not in body
     assert '週一 09:00–10:30 TR-211' in body and '18.0 of 18.0 credits' in body
 

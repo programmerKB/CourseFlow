@@ -380,9 +380,15 @@ def queue_registration_confirmation(db, term, student_id, sections, operation, o
     """
     student = db.get(Student, student_id)
     fields = ('code', 'title', 'section_no', 'credits', 'school_name', 'department_name', 'meetings')
+    # 信裡附上這次操作之後的完整課表（同一交易、寫入之後才擷取，所以已包含這次加選的課）。
+    timetable = timetable_snapshot(db, db.get(StudentTerm, (student_id, term.id)))
+    snapshot = ('code', 'title', 'section_no', 'credits', 'meetings')
     payload = {'term_code': term.code, 'operation': operation, 'channel': channel,
+               'student_name': student.name, 'student_no': student.student_no,
                'items': [{**{field: section[field] for field in fields}, 'credits': str(section['credits'])}
                          for section in sections],
+               'timetable': {group: [{**{field: section[field] for field in snapshot}, 'credits': str(section['credits'])}
+                                     for section in timetable[group]] for group in ('items', 'pending_items')},
                'total_credits': str(enrolled_credits(db, student_id, term.id)),
                'credit_limit': str(effective_credit_limit(credit_limit)), 'submitted_at': submitted_at,
                'url': '/timetable?' + urlencode({'term': term.id})}

@@ -1,6 +1,6 @@
 # CourseFlow 大學選課與課程推薦系統
 
-**版本 3.6.8**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用中英文對話加選、退選與取消初選登記（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail API 寄出確認信。每位授課教師都可查詢學期內所有課程的修課名單，並為自己授課的班登錄成績（初選待分發的學生也可先登錄）；管理員可直接查看每位學生的選課；每次成功登入都會寄登入通知信（裝置、IP 與時間）。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型；每次 Agent 推論的耗時、速度與 RAM/VRAM 用量會自動統計。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
+**版本 3.6.9**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用中英文對話加選、退選與取消初選登記（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail API 寄出附姓名、學號、學分與週課表的確認信。每位授課教師都可查詢學期內所有課程的修課名單，並為自己授課的班登錄成績（初選待分發的學生也可先登錄）；管理員可直接查看每位學生的選課；每次成功登入都會寄登入通知信（裝置、IP 與時間）。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型；每次 Agent 推論的耗時、速度與 RAM/VRAM 用量會自動統計。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
 
 介面使用繁體中文，時間以臺北時間顯示。示範班別的時間、容量、學分及教師均為虛構資料。系統使用 React、FastAPI、PostgreSQL、LangGraph、Llama 3.2 3B、faster-whisper、Gmail API 與 Docker Compose。 [需求說明書](Course_Registration_SRS.md)
 
@@ -10,14 +10,15 @@
 
 ![115-1 待分發課表與寄送課表按鈕](docs/images/timetable.png)
 
-### v3.6.8 主要變更：所有課程改由 teacher01～teacher04 授課
+### v3.6.9 主要變更：確認信附完整課表、教務管理改用功能選單
 
-- **授課教師統一**：三校課庫的 41 個班別改由 `teacher01`～`teacher04` 授課，依系所分配：資工類（NTU-CS、NTUST-CS → `teacher01`，NTNU-CS → `teacher02`），電機／電子／電信類（NTU-EE、NTU-ET、NTUST-EE → `teacher03`，NTU-TE、NTNU-EE、NTUST-ET → `teacher04`）。原本 `teacher01`～`teacher04` 負責的課程不變。
-- **教師名稱**：課程查詢、班別詳情與教師名單上的授課教師，從「國立臺灣科技大學 - 示範教師」「示範授課教師 01」改為 `teacher01`～`teacher04`。
-- **舊帳號停用**：原本 9 個三校示範教師帳號（`teacher-ntu-ee` 等）停用、不能登入，帳號、成績與稽核紀錄保留；教務「新增／編輯開課」的教師選單不再列出帳號已停用的教師，也不能把班別指派給他們。
-- **資料庫與設定**：migration `0010` 轉移既有部署的班別並停用舊帳號，選課與成績資料不變，可降級還原；`.env` 不需修改。
+- **選課確認信更完整**：主旨直接寫出學生與這次的課，例如「115-1 示範學期 選課確認：示範同學 05（B11500005）加選 CS101 A｜Course registration confirmed」（一次多門時加「等 N 門」，分發錄取寫「分發錄取」）。信件開頭以姓名與學號稱呼，醒目列出「本學期已選 X / 上限 Y 學分」，並附上與「寄送課表」相同的週課表表格，這次加選的課標示「本次加選」（分發為「本次錄取」）；純文字版列出正式選課與初選待分發的課。中英雙語（Dear …、Registered: X / Y credits、Current timetable）。網頁加選、中英文助理加選、試排確認加選與分發錄取都適用；退選仍不寄信。升級前已排入但尚未寄出的確認信照舊格式寄出。
+- **教務管理改用「功能」下拉選單**：頁面最上方的「功能」選單一次只顯示一個區塊（學生選課、開課班別、選課時程、公布與初選分發、Email 通知狀態、登入通知狀態、LLM 推論效能、建立學期草稿），不必長距離捲動；只載入選到的區塊需要的資料。目前功能寫在網址 `?admin=…`，重新整理、上一頁／下一頁與從其他頁面切回都會停在原本的功能；選單捲動時固定在上方，也可用 `Alt + 1～8` 直接切換。「選課時程」或「建立學期草稿」有未儲存的修改時，切換前會先確認；建立學期草稿後自動切到新學期的「選課時程」。學生與教師頁面不變。
+- **資料庫與設定**：沒有新的 migration，`.env` 不需修改。
 
-驗收方式與結果見 [v3.6.8 驗證報告](docs/verification-v3.6.8.md)。
+![教務管理上方的「功能」下拉選單，目前顯示「學生選課」](docs/images/admin.png)
+
+驗收方式與結果見 [v3.6.9 驗證報告](docs/verification-v3.6.9.md)。
 
 ### 版本紀錄
 
@@ -25,6 +26,7 @@
 
 | 版本 | 重點 | 紀錄 |
 |---|---|---|
+| v3.6.8 | 所有課程改由 teacher01～teacher04 授課（依系所分配）；停用 9 個三校示範教師帳號（migration `0010`） | [驗收報告](https://github.com/programmerKB/CourseFlow/blob/v3.6.8/docs/verification-v3.6.8.md) |
 | v3.6.7 | 登入失敗次數限制（429）；登入過期時回到登入畫面；Agent 不再誤報已取消的初選登記 | [驗收報告](https://github.com/programmerKB/CourseFlow/blob/v3.6.7/docs/verification-v3.6.7.md) |
 | v3.6.6 | 每次成功登入寄登入通知信（裝置、真實 IP、時間；migration `0009`） | [驗收報告](https://github.com/programmerKB/CourseFlow/blob/v3.6.6/docs/verification-v3.6.6.md) |
 | v3.6.5 | 管理員查看學生選課；初選待分發的學生也能登錄成績（migration `0008`） | [驗收報告](https://github.com/programmerKB/CourseFlow/blob/v3.6.5/docs/verification-v3.6.5.md) |
@@ -62,7 +64,7 @@ sudo docker compose version
 
 ### 首次部署
 
-以下指令在含有本 README 的 v3.6.8 專案目錄執行。若使用已發布的 v3.5.1 標籤，請依該版本的 README 操作。 [v3.5.1 README](https://github.com/programmerKB/CourseFlow/blob/v3.5.1/README.md)
+以下指令在含有本 README 的 v3.6.9 專案目錄執行。若使用已發布的 v3.5.1 標籤，請依該版本的 README 操作。 [v3.5.1 README](https://github.com/programmerKB/CourseFlow/blob/v3.5.1/README.md)
 
 ```bash
 sudo ./deploy.sh --llm
@@ -82,11 +84,11 @@ sudo ./deploy.sh --llm
 
 ### 更新既有部署
 
-將既有部署的程式更新至含有本 README 的 v3.6.8，保留原有 `.env` 與資料庫 volume。在既有專案目錄依來源版本執行以下指令（v3.3.1 或更早的部署會一併改用 v3.4.0 起搬移後的命令列工具）。原本使用 `--https` 的部署，更新時一併帶上該選項。
+將既有部署的程式更新至含有本 README 的 v3.6.9，保留原有 `.env` 與資料庫 volume。在既有專案目錄依來源版本執行以下指令（v3.3.1 或更早的部署會一併改用 v3.4.0 起搬移後的命令列工具）。原本使用 `--https` 的部署，更新時一併帶上該選項。
 
 | 來源版本 | 部署指令 | 資料處理 |
 |---|---|---|
-| v3.6.7、v3.6.6、v3.6.5、v3.6.4、v3.6.3、v3.6.2、v3.6.1、v3.6.0、v3.5.1、v3.5.0 或 v3.4.0 | `sudo ./deploy.sh --skip-seed` | 沿用既有示範資料；migration `0008`（初選待分發學生的成績 `application_grades`）、`0009`（登入通知用的 `notification_outbox.term_id` 可為空）與 `0010`（三校課庫班別改由 `teacher01`～`teacher04` 授課，教師名稱改為帳號名稱，停用 9 個三校示範教師帳號）自動套用，選課與成績資料不變。`.env` 不需修改，登入通知預設開啟（SMTP 備援填了 `SMTP_USER` 時須啟用 `SMTP_STARTTLS` 或使用 465 埠） |
+| v3.6.8、v3.6.7、v3.6.6、v3.6.5、v3.6.4、v3.6.3、v3.6.2、v3.6.1、v3.6.0、v3.5.1、v3.5.0 或 v3.4.0 | `sudo ./deploy.sh --skip-seed` | 沿用既有示範資料；migration `0008`（初選待分發學生的成績 `application_grades`）、`0009`（登入通知用的 `notification_outbox.term_id` 可為空）與 `0010`（三校課庫班別改由 `teacher01`～`teacher04` 授課，教師名稱改為帳號名稱，停用 9 個三校示範教師帳號）自動套用，選課與成績資料不變。`.env` 不需修改，登入通知預設開啟（SMTP 備援填了 `SMTP_USER` 時須啟用 `SMTP_STARTTLS` 或使用 465 埠） |
 | v3.3.1，且已補齊示範教師帳號 | `sudo ./deploy.sh --skip-seed` | 沿用既有示範資料 |
 | v3.3.0 或更早，或尚未補齊示範教師帳號 | `sudo ./deploy.sh` | 保留既有資料並補建 `teacher01`～`teacher04` 等示範帳號 |
 
@@ -94,7 +96,7 @@ sudo ./deploy.sh --llm
 
 從 v3.1.0 升級：migration `0007` 會自動建立 `llm_inference_metrics`，之後每次 Agent 推論自動記錄。若要在記憶體圖畫出模型主機的容量，在 `.env` 加上 `LLM_HOST_VRAM_MB`、`LLM_HOST_RAM_MB`（見 [LLM 推論效能統計](#llm-推論效能統計)），其餘設定不變。
 
-從 v2.1.0 升級到 v3.6.8 時另需：
+從 v2.1.0 升級到 v3.6.9 時另需：
 
 1. **編輯 `.env`**（可對照 [.env.example](.env.example)）：刪除 `GEMINI_MODEL`、`GEMINI_AUDIO_MODEL`、`GEMINI_API_KEY`；設定 `LLAMA_BASE_URL`（中文與英文助理都需要，Windows 主機的 Ollama 見[教師規格](#使用-windows-本機的-ollamavm-透過-vmware-nat-連線)）；依 [Gmail API 寄信設定](#gmail-api-寄信設定) 用 `scripts/gmail-oauth.py` 寫入 `GMAIL_*`（舊的 `SMTP_USER`、`SMTP_PASSWORD` 等可刪除）。
 2. **重新建置映像**：不要加 `--no-build`。建置時會下載 Whisper 語音模型（`base` 約 145 MB），之後容器不需連外。
@@ -116,13 +118,13 @@ sudo ./deploy.sh --llm
 
 ## 教師規格（SRS 4.0）
 
-依教師提供的 `Database.pdf` 第 1–4 節提供下列功能（自 3.1.0 起，3.3.1 依審查補強，3.4.0 補上程式位置，3.5.0 讓中文與英文功能一致，3.5.1 補強候選確認與個資遮蔽，3.6.0 讓每位教師都能查看所有課程名單，3.6.1 在名單另列初選待分發的學生，3.6.2 課表信改為週課表表格，3.6.3 精簡專案結構，3.6.4 讓示範帳號的通知信改寄展示信箱，3.6.5 讓管理員查看學生選課、待分發學生也能登錄成績，3.6.6 新增登入通知信，3.6.7 限制登入失敗次數，3.6.8 所有課程改由 teacher01～teacher04 授課）。Web 與中英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
+依教師提供的 `Database.pdf` 第 1–4 節提供下列功能（自 3.1.0 起，3.3.1 依審查補強，3.4.0 補上程式位置，3.5.0 讓中文與英文功能一致，3.5.1 補強候選確認與個資遮蔽，3.6.0 讓每位教師都能查看所有課程名單，3.6.1 在名單另列初選待分發的學生，3.6.2 課表信改為週課表表格，3.6.3 精簡專案結構，3.6.4 讓示範帳號的通知信改寄展示信箱，3.6.5 讓管理員查看學生選課、待分發學生也能登錄成績，3.6.6 新增登入通知信，3.6.7 限制登入失敗次數，3.6.8 所有課程改由 teacher01～teacher04 授課，3.6.9 確認信附姓名、學號與週課表）。Web 與中英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
 
 | 教師項目 | 實作 | 程式位置 | 驗收測試 |
 |---|---|---|---|
 | 英文自然語言加選、退選（T-01、T-09–T-11），中文功能相同 | LangGraph 流程 `registration_agent`（中英文共用）：Llama 3.2 3B 解析意圖，後端檢查明確性後，經指定工具 `add_course`／`drop_course` 寫入；回覆只用學生使用的語言 | `backend/app/agent/registration_agent.py`、`backend/app/agent/i18n.py`、`backend/app/llm/llama.py` | `test_at37_*`、`test_at38_*`、`test_bilingual_agent.py` |
 | Web 加選、退選（T-02） | 課程查詢、我的課表 | `frontend/src/App.tsx`（`mutate`、`sectionAction`）、`backend/app/api/student.py` | `test_at39_*`、`e2e.spec.ts` |
-| Gmail API 選課確認信（T-03） | 正式加選交易內建立 `REGISTRATION_CONFIRMATION`，Worker 呼叫 Gmail API `users.messages.send` 並保存 Gmail 訊息 ID；課表信與分發通知同樣經 Gmail API。設定步驟見 [Gmail API 寄信設定](#gmail-api-寄信設定) | `backend/app/services/registration.py`（`queue_registration_confirmation`）、`backend/app/worker.py`、`backend/app/services/gmail.py` | `test_at40_*`、`test_at41_*` |
+| Gmail API 選課確認信（T-03） | 正式加選交易內建立 `REGISTRATION_CONFIRMATION`（含學生姓名、學號與操作後的完整課表），Worker 呼叫 Gmail API `users.messages.send` 並保存 Gmail 訊息 ID；課表信與分發通知同樣經 Gmail API。設定步驟見 [Gmail API 寄信設定](#gmail-api-寄信設定) | `backend/app/services/registration.py`（`queue_registration_confirmation`）、`backend/app/worker.py`、`backend/app/services/gmail.py`、`backend/app/services/timetable_mail.py` | `test_at40_*`、`test_at41_*`、`test_confirmation_names_the_student_*` |
 | 衝堂、每學期 18 學分（T-04、T-05） | `evaluate_admission` 的上限為 `min(個人上限, 18)`；`student_terms` 另有 `CHECK (credit_limit BETWEEN 0 AND 18)` | `backend/app/services/admission.py`（`evaluate_admission`）、`backend/app/core/models.py`（`StudentTerm`） | `test_at39_*` |
 | 教師名單、成績（T-06、T-07、T-12） | `INSTRUCTOR` 角色、「我的授課」頁、`grades` 表與成績稽核 | `backend/app/services/instructor.py`、`backend/app/api/instructor.py`、`backend/app/core/auth.py`、`frontend/src/pages/TeachingPage.tsx` | `test_at42_*`、`test_at43_*` |
 | PostgreSQL、資料一致（T-08、T-13） | migration `0006` 從 `0005` 升級並保留原 ID | `backend/app/core/models.py`、`backend/alembic/versions/` | `test_at44_*`、`test_at45_*` |
@@ -354,7 +356,7 @@ sudo docker compose exec api python -m app.cli.manage retry-failed --error RECIP
 #### 確認信真的由 Gmail API 寄出
 
 1. 用剛才設定信箱的帳號登入，在「我的課表」按「**寄送課表**」。
-2. 用 `admin` 登入，打開「教務管理 → **Email 通知狀態**」，最新一筆應顯示：
+2. 用 `admin` 登入「教務管理」，在上方「功能」選單選「**Email 通知狀態**」，最新一筆應顯示：
    - 狀態 `SENT`。
    - 訊息 ID 是 Gmail 的編號（例如 `18f3a2b4c5d6e7f8`）。以 `smtp:` 開頭的是舊的 SMTP 寄送方式。
 3. 寄件匣與收件匣都會看到這封信，寄件者就是 `GMAIL_SENDER`。
@@ -365,8 +367,8 @@ sudo docker compose exec api python -m app.cli.manage retry-failed --error RECIP
 
 1. 把展示學生改成你收得到的信箱：`sudo docker compose exec api python -m app.cli.manage set-email --login student05 --email 你的收件信箱`。
 2. 以 `student05` 登入，在「課程查詢」加選 CS101 A，或在選課助理輸入 `Please enroll me in CS101, section A.`。回覆會顯示確認信已排入寄送。
-3. 以 `admin` 登入「教務管理 → Email 通知狀態」，最新一筆「選課確認信」應為 `SENT`，並有 Gmail 訊息 ID。
-4. 收件匣會收到主旨「115-1 示範學期 選課確認 Course registration confirmed」的信，內容列出 CS101、第 A 班、學分、目前總學分與課表連結。
+3. 以 `admin` 登入「教務管理」，在「功能」選單選「Email 通知狀態」，最新一筆「選課確認信」應為 `SENT`，並有 Gmail 訊息 ID。
+4. 收件匣會收到主旨「115-1 示範學期 選課確認：示範同學 05（B11500005）加選 CS101 A｜Course registration confirmed」的信。開頭以「示範同學 05（學號 B11500005）您好」稱呼，列出 CS101 第 A 班與學分，醒目顯示「本學期已選 X / 上限 18.0 學分」，下方是與「寄送課表」相同的週課表，CS101 A 標示「本次加選」，最後附課表連結。
 5. 截圖保存第 3、4 步。同一封信在 `notification_outbox.provider_message_id` 與 Gmail 寄件匣的訊息 ID 相同。
 
 要注意，**初選期間不會寄選課確認信**：初選只是「登記待分發」，依規格不寄確認信，這段期間只有「寄送課表」會寄信。確認信在加退選期間即時加選成功、確認試排加選，或初選分發錄取時寄出。
@@ -462,7 +464,7 @@ SMTP 的錯誤代碼有：
 - **IP 位址**：使用者的真實 IP（IPv4、IPv6），區網位址標註「區域網路」，本機標註「本機」；在 VM 上直接連 `127.0.0.1:8000` 時，API 容器看到的是 Docker 閘道位址，標註「本機（Docker 主機）」。不查詢地理位置，不呼叫外部服務。
 - 如果不是本人：請立即通知系統管理員重設密碼。信中沒有任何 Session 資訊或登入連結。
 
-帳密錯誤不寄信；每個登入 Session 最多一封（`event_key` 為 `login-alert:<Session 雜湊>`）。為了不讓反覆登入（例如腳本）灌爆信箱或耗盡 Gmail 每日配額：同一帳號從**相同裝置與 IP** 在 10 分鐘內再次登入不另寄信，換了裝置或 IP 照常寄；每個帳號每小時最多 10 封。登入時只在同一筆交易寫入一筆通知，信由通知 Worker 另外寄出，寄信失敗或變慢都不影響登入，排入通知時發生任何錯誤也只記錄在 API 日誌、登入照常成功；Gmail 暫時失敗依原規則重試，設定錯誤可用 `manage retry-failed` 重寄。寄送狀態在「教務管理 → **登入通知狀態**」，每列顯示帳號、裝置與 IP（登入通知不屬於任何學期，與學期的「Email 通知狀態」分開列出）。
+帳密錯誤不寄信；每個登入 Session 最多一封（`event_key` 為 `login-alert:<Session 雜湊>`）。為了不讓反覆登入（例如腳本）灌爆信箱或耗盡 Gmail 每日配額：同一帳號從**相同裝置與 IP** 在 10 分鐘內再次登入不另寄信，換了裝置或 IP 照常寄；每個帳號每小時最多 10 封。登入時只在同一筆交易寫入一筆通知，信由通知 Worker 另外寄出，寄信失敗或變慢都不影響登入，排入通知時發生任何錯誤也只記錄在 API 日誌、登入照常成功；Gmail 暫時失敗依原規則重試，設定錯誤可用 `manage retry-failed` 重寄。寄送狀態在「教務管理」的「功能」選單選「**登入通知狀態**」，每列顯示帳號、裝置與 IP（登入通知不屬於任何學期，與學期的「Email 通知狀態」分開列出）。
 
 **真實 IP 怎麼取得**：API 在 Nginx 後面，連線來源是 Nginx 容器。Nginx 把使用者的位址放進 `X-Real-IP`，API 只在請求**來自受信任的代理**時採用這個標頭，否則用連線來源位址，所以直接呼叫 API 時偽造的 `X-Real-IP` 不會被採用。Docker 部署只信任 `frontend` 與 `https` 兩個 Nginx 容器（依名稱查出目前的容器 IP，結果快取 30 秒；沒有使用 `--https` 時查不到 `https` 也不影響）；不信任整個私有網段，因為從本機直接連 `127.0.0.1:8000` 的請求會以 Docker 閘道的私有位址進來。使用 `--https` 時，HTTPS 容器把 `/api/` 直接轉給 API 並附上 `X-Real-IP`。
 
@@ -596,7 +598,7 @@ PostgreSQL 使用 `course_db` volume，`docker compose down` 後資料仍會保�
 
 | 帳號 | 密碼 | 用途 |
 |---|---|---|
-| `admin` | `Demo123!` | 學期、時段、班別、容量、分發與通知管理；「學生選課」面板可直接查看每位學生的課表 |
+| `admin` | `Demo123!` | 學期、時段、班別、容量、分發與通知管理，用「教務管理」上方的「功能」選單切換（預設「學生選課」，可直接查看每位學生的課表） |
 | `student01`～`student10` | `Demo123!` | 資工系學生，已於歷史學期通過程式設計、資料結構 |
 | `student11`～`student20` | `Demo123!` | 電子系學生，包含先修未通過案例 |
 | `teacher01`～`teacher04` | `Demo123!` | 授課教師，可登錄自己班別的成績（名單則所有教師都可查）；teacher01 教 CS101 A、CS301 A、CS303 A、CS399 A、研究方向示範課（DEMO-501～505）與 NTU-CS、NTUST-CS，teacher02 教 CS101 B、CS201 A、CS302 A、CS304 A 與 NTNU-CS，teacher03 教 EE101 A、EE301 A 與 NTU-EE、NTU-ET、NTUST-EE，teacher04 教 EE201 A、EE302 A 與 NTU-TE、NTNU-EE、NTUST-ET |
@@ -639,7 +641,7 @@ sudo ./deploy.sh --scenario short
 
 1. 訪客查詢資料庫設計，開啟詳情查看兩個時段與先修條件。
 2. 學生在初選學期登記，到「我的選課」與「我的課表」查看待分發班別。取消登記後，該班別會從兩處移除。
-3. 在 `awaiting` 或 `short` 主學期，管理員進入「教務管理」執行「分發並公布」，查看錄取與未錄取數；重送返回同一批次。
+3. 在 `awaiting` 或 `short` 主學期，管理員進入「教務管理」，在「功能」選單選「公布與初選分發」執行「分發並公布」，查看錄取與未錄取數；重送返回同一批次。
 4. 加退選學期以 student19 退選 CS304，再以 student01 加選，檢查名額、總學分與正式課表。
 5. 在選課助理詢問「找這學期星期二還有空位的電子系課」，點開來源核對班別。這個問法直接查詢公開課程資料。
 6. 展示研究推薦、試排與確認流程。在「我的課表」點「寄送課表」，信會經 Gmail 寄到學生信箱（先以 `set-email` 改成可收信的地址）。管理頁可查詢寄送狀態與 Gmail 訊息 ID。
@@ -698,7 +700,7 @@ sudo ./deploy.sh --scenario short
 
 ### 中英文助理一致性驗收
 
-以下為中英文文字與語音的一致性驗收範圍。以相同學期、課程資料和學生身分比對查詢結果與資料庫異動。完整測試結果另見版本驗收報告。 [v3.6.8 驗證報告](docs/verification-v3.6.8.md)
+以下為中英文文字與語音的一致性驗收範圍。以相同學期、課程資料和學生身分比對查詢結果與資料庫異動。完整測試結果另見版本驗收報告。 [v3.6.9 驗證報告](docs/verification-v3.6.9.md)
 
 | 功能 | 中英文共通的驗收結果 |
 |---|---|
@@ -759,7 +761,7 @@ sudo docker compose cp api:/tmp/assistant-verification.json docs/assistant-verif
 | 最大容量 | Ollama 不回報硬體，模型主機的 GPU VRAM 與系統 RAM 由 `LLM_HOST_VRAM_MB`、`LLM_HOST_RAM_MB`（MB）設定；API 主機 RAM 讀自 `/proc/meminfo` |
 | API 程序記憶體 | API 程序的常駐記憶體（VmRSS），含預先載入的 Whisper |
 
-**管理頁**：以 `admin` 登入 →「教務管理」→ 最下方「LLM 推論效能」，可選最近 1／7／30／90 天，查看各 Agent 摘要、長條圖（耗時拆解、速度、記憶體）與最近 20 次推論，並按「下載 CSV」取得逐次紀錄（UTF-8，Excel 可直接開啟）。
+**管理頁**：以 `admin` 登入 →「教務管理」→ 上方「功能」選單選「LLM 推論效能」（或按 `Alt + 7`），可選最近 1／7／30／90 天，查看各 Agent 摘要、長條圖（耗時拆解、速度、記憶體）與最近 20 次推論，並按「下載 CSV」取得逐次紀錄（UTF-8，Excel 可直接開啟）。
 
 **報表檔（CSV＋長條圖＋Markdown）**：
 
@@ -909,4 +911,4 @@ API 由 [main.py](backend/app/main.py) 掛載路由。資料表與約束見 [mod
 
 [架構、核心 ERD 與交易設計](docs/architecture.md)、[SQL 與 EXPLAIN ANALYZE BUFFERS](docs/results/explain.txt)、[效能數據](docs/results/performance.json)、[LLM 推論效能報表](docs/perf/README.md)、[課程查詢畫面](docs/images/desktop.png)、[手機畫面](docs/images/mobile.png)。
 
-本版驗收紀錄見 [v3.6.8 驗證報告](docs/verification-v3.6.8.md)。各版本的驗收報告見[版本紀錄](#版本紀錄)。
+本版驗收紀錄見 [v3.6.9 驗證報告](docs/verification-v3.6.9.md)。各版本的驗收報告見[版本紀錄](#版本紀錄)。

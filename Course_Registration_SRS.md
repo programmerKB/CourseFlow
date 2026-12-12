@@ -3,10 +3,10 @@
 | 項目 | 內容 |
 |---|---|
 | 專題 | 國立臺灣科技大學 資料庫設計期末專題 |
-| 文件版本 | 4.16｜沿用教師正式規格與 v3.3.1 驗收基準，補上 v3.4.0 的程式入口、v3.5.0 的中英文功能一致、v3.5.1 的候選確認、v3.6.0 的教師查看全部課程名單、v3.6.1 的待分發名單、v3.6.2 的週課表信、v3.6.3 的結構精簡、v3.6.4 的展示信箱、v3.6.5 的教務查看學生選課及待分發成績、v3.6.6 的登入通知信、v3.6.7 的登入失敗次數限制與 v3.6.8 的教師統一為 teacher01～teacher04 |
+| 文件版本 | 4.17｜沿用教師正式規格與 v3.3.1 驗收基準，補上 v3.4.0 的程式入口、v3.5.0 的中英文功能一致、v3.5.1 的候選確認、v3.6.0 的教師查看全部課程名單、v3.6.1 的待分發名單、v3.6.2 的週課表信、v3.6.3 的結構精簡、v3.6.4 的展示信箱、v3.6.5 的教務查看學生選課及待分發成績、v3.6.6 的登入通知信、v3.6.7 的登入失敗次數限制、v3.6.8 的教師統一為 teacher01～teacher04 與 v3.6.9 的確認信附課表及教務功能選單 |
 | 日期 | 2026-12-06（Asia/Taipei）。4.0 版為 2026-11-24 |
 | 驗收依據 | 教師提供的 `Database.pdf`，University Course Registration System，第 1–4 節 |
-| 程式基準 | 本文件所在的程式目錄為 v3.6.8。已發布的驗收基準為 v3.3.1，開發起點為 v2.1.0（`a9c28f3`，見 §1.2）。 [v3.3.1 標籤](https://github.com/programmerKB/CourseFlow/tree/v3.3.1) |
+| 程式基準 | 本文件所在的程式目錄為 v3.6.9。已發布的驗收基準為 v3.3.1，開發起點為 v2.1.0（`a9c28f3`，見 §1.2）。 [v3.3.1 標籤](https://github.com/programmerKB/CourseFlow/tree/v3.3.1) |
 | 課程指定技術 | PostgreSQL、LangGraph、Llama 3.2 3B、Gmail API、Web 介面與自然語言助理。`v3.3.1` 全部實作，寄信預設使用 Gmail API（§7.2） |
 | 專題既有技術 | React、TypeScript、FastAPI、SQLAlchemy、Alembic、Docker Compose、Git、GitHub。`v3.3.1` 另用 Ollama 提供 Llama 3.2 3B、faster-whisper 轉寫語音，不使用雲端語言模型，並統計每次 Agent 推論的耗時、速度與 RAM/VRAM |
 
@@ -393,7 +393,7 @@ flowchart TD
 
 | 通知事件 | 觸發與收件人 | 寄送與內容 |
 |---|---|---|
-| `REGISTRATION_CONFIRMATION`（P0 新增） | Web、Agent 單筆加選、批次加選或初選正式錄取。收件人取本人帳號的已設定信箱。 | Worker 經 Gmail 寄出。信內列學期、課程代碼、班號、學分、總學分、提交時間（臺北時間）和課表入口。 |
+| `REGISTRATION_CONFIRMATION`（P0 新增） | Web、Agent 單筆加選、批次加選或初選正式錄取。收件人取本人帳號的已設定信箱。 | Worker 經 Gmail 寄出。主旨含學期、學生姓名與學號、本次課程（例「115-1 選課確認：示範同學 05（B11500005）加選 CS101 A」，多門加「等 N 門」）。信內以姓名、學號稱呼，列課程代碼、班號、學分，醒目顯示「本學期已選 X / 上限 Y 學分」，附操作後的完整課表（HTML 週課表與 `TIMETABLE` 相同並標示本次課程，純文字版列正式選課與待分發），以及提交時間（臺北時間）和課表入口；中英雙語。v3.6.9 前排入、payload 無課表快照的事件以舊格式寄出。 |
 | `TIMETABLE`（P1 既有） | 本人在「我的課表」按「寄送課表」。 | 與確認信相同的寄送方式，寄出當下快照，含正式、待分發時段、教室及學分。信件以 HTML 週課表呈現（星期一到星期日七欄，與網頁「我的課表」相同配色），下方附課程清單，並附純文字版本。 |
 | `ALLOCATION`（P1 既有） | 初選分發公布後，對有分發結果的學生建立摘要。 | 與確認信相同的寄送方式，列錄取、未錄取與原因，以及結果入口。 |
 
@@ -673,7 +673,7 @@ API 與併發測試必須連接 PostgreSQL。使用固定測試時間、學期�
 
 | 項目 | 做法 |
 |---|---|
-| 儲存庫 | `programmerKB/CourseFlow`，預設分支 `main`。開發起點為 `v2.1.0`（`a9c28f3`）。已發布的驗收基準為 v3.3.1，本目錄為 v3.6.8。 [GitHub 專題](https://github.com/programmerKB/CourseFlow) |
+| 儲存庫 | `programmerKB/CourseFlow`，預設分支 `main`。開發起點為 `v2.1.0`（`a9c28f3`）。已發布的驗收基準為 v3.3.1，本目錄為 v3.6.9。 [GitHub 專題](https://github.com/programmerKB/CourseFlow) |
 | 功能分支 | 依選課共用規則、教師成績、英文助理或 Gmail 通知分批提交。Pull Request 附需求編號、資料庫升級說明及測試證據。 |
 | README | 記錄啟動、從 `v2.1.0` 升級、Llama（含 Windows Ollama）、語音模型與 Gmail 設定、角色種子、Demo 步驟、核心驗收與既有功能。 |
 | 追蹤內容 | 原始碼、鎖定檔、Docker、Alembic、測試、虛構種子、README、需求書與無金鑰的 `.env.example`。實際環境檔、OAuth 資料、憑證私鑰及測試快照放在 Git 追蹤之外。 |
@@ -688,7 +688,7 @@ git clone --branch v3.3.1 https://github.com/programmerKB/CourseFlow.git
 cd CourseFlow
 ```
 
-該版本使用其目錄內的 README 和 `python -m app.<名稱>` 指令。手上的 v3.6.8 程式目錄依本版 README 部署，使用 `python -m app.cli.<名稱>`。 [v3.6.8 部署指引](README.md#首次部署)
+該版本使用其目錄內的 README 和 `python -m app.<名稱>` 指令。手上的 v3.6.9 程式目錄依本版 README 部署，使用 `python -m app.cli.<名稱>`。 [v3.6.9 部署指引](README.md#首次部署)
 
 `v3.3.1` 的發布方式（之後的版本比照辦理）：
 

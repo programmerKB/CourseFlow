@@ -533,6 +533,8 @@ def test_at40_one_confirmation_per_successful_operation_and_allocation(client, m
     payload = notices[0].payload
     assert payload['items'][0]['code'] == 'CS101' and payload['items'][0]['section_no'] == 'A'
     assert payload['term_code'] and payload['credit_limit'] == '18.0' and payload['url'] == f'/timetable?term={MAIN}'
+    assert (payload['student_name'], payload['student_no']) == ('示範同學 01', 'B11500001')
+    assert [(row['code'], row['section_no']) for row in payload['timetable']['items']] == [('CS101', 'A')]
 
     # Initial registration: pending applications get no confirmation until allocation admits them.
     with SessionLocal.begin() as db:
@@ -548,8 +550,38 @@ def test_at40_one_confirmation_per_successful_operation_and_allocation(client, m
     assert sum(len(v) for v in by_student.values()) == 2
     assert all(len(v) <= 1 for v in by_student.values()) and len(by_student['student04']) == 1
     assert by_student['student04'][0].event_key.endswith(f':allocation:{run["run_id"]}')
+    admitted = by_student['student04'][0].payload
+    assert admitted['operation'] == 'ALLOCATION' and admitted['student_no'] == 'B11500004'
+    assert ('EE101', 'A') in {(row['code'], row['section_no']) for row in admitted['timetable']['items']}
     assert client.post(f'/api/v1/admin/terms/{INITIAL}/allocation').json() == run
     assert sum(len(confirmations(login)) for login in ('student02', 'student03', 'student04')) == 2
+
+
+def test_confirmation_names_the_student_and_carries_the_whole_timetable(client):
+    """Web, English agent and Chinese command confirmations share one format: name, credits, timetable."""
+    signin(client)
+    assert web_add(client, sec('CS101')).status_code == 201
+    assert chat(client, 'Please enroll me in CS201, section A.').json()['action']['status'] == 'ENROLLED'
+    assert chat(client, '我要加選 EE101 A班').json()['action']['status'] == 'ENROLLED'
+    notices = sorted(confirmations('student01'), key=lambda notice: float(notice.payload['total_credits']))
+    assert [notice.payload['total_credits'] for notice in notices] == ['3.0', '6.0', '9.0']
+    for count, notice in enumerate(notices, 1):
+        payload = notice.payload
+        assert (payload['student_name'], payload['student_no']) == ('示範同學 01', 'B11500001')
+        assert len(payload['timetable']['items']) == count and payload['timetable']['pending_items'] == []
+    latest = notices[-1]
+    message = worker.build_message({'id': latest.id, 'email': 'student01@example.test', 'term_id': MAIN,
+                                    'type': latest.type, 'payload': latest.payload})
+    assert str(message['Subject']).startswith(latest.payload['term_code'] + ' 選課確認：示範同學 01（B11500001）加選 EE101 A')
+    plain = message.get_body(('plain',)).get_content()
+    assert plain.startswith('示範同學 01（學號 B11500001）您好：\nDear 示範同學 01 (B11500001),')
+    assert '本學期已選 9.0 / 上限 18.0 學分' in plain and 'Registered: 9.0 / 18.0 credits' in plain
+    assert '【目前課表 Current timetable】' in plain and plain.count('（本次加選）') == 1
+    assert '• EE101 電路學（A 班，3.0 學分）（本次加選）' in plain and '• CS201 資料結構（A 班，3.0 學分）\n' in plain
+    assert '初選待分發' not in plain  # nothing pending: the empty group is left out
+    page = message.get_body(('html',)).get_content()
+    assert [day[0] for day in page.split('星期')[1:]] == list('一二三四五六日')
+    assert all(title in page for title in ('程式設計', '資料結構', '電路學')) and page.count('>本次加選<') == 3  # legend, card, list
 
 
 def test_pending_students_can_be_graded_before_allocation_and_keep_the_grade(client, monkeypatch):
@@ -670,8 +702,12 @@ def test_at41_gmail_api_retry_then_sent_with_message_id(client, monkeypatch):
         raw = json.loads(request.content)['raw']
         message = email.message_from_bytes(base64.urlsafe_b64decode(raw + '=' * (-len(raw) % 4)), policy=policy.default)
         assert message['To'] == 'student01@student.courseflow.dev' and 'courseflow.test@gmail.com' in message['From']
-        body = message.get_content()
-        assert 'CS101' in body and '第 A 班' in body and '3.0 學分' in body and '/timetable?term=' in body
+        assert '示範同學 01（B11500001）加選 CS101 A' in str(message['Subject'])
+        body = message.get_body(('plain',)).get_content()
+        assert 'CS101' in body and 'A 班' in body and '3.0 學分' in body and '/timetable?term=' in body
+        assert '示範同學 01（學號 B11500001）您好' in body and '本學期已選 3.0 / 上限 18.0 學分' in body
+        page = message.get_body(('html',)).get_content()
+        assert '星期一' in page and '本次加選' in page and '程式設計' in page
         return httpx.Response(200, json={'id': '18c0ffee12345678', 'threadId': '18c0ffee12345678'})
 
     use_transport(monkeypatch, handler)

@@ -115,9 +115,13 @@ test("管理員可瀏覽分發與通知並調整容量", async ({ page }) => {
   await login(page, "admin");
   await page.getByLabel("選擇學期").selectOption({ label: "115-1 示範學期" });
   await page.getByRole("button", { name: "教務管理", exact: true }).click();
+  const feature = page.getByLabel("功能", { exact: true });
+  await expect(feature).toHaveValue("students");
+  await feature.selectOption({ label: "Email 通知狀態" });
   await expect(
     page.getByRole("heading", { name: "Email 通知狀態" }),
   ).toBeVisible();
+  await feature.selectOption({ label: "開課班別" });
   const row = page.locator("tbody tr").filter({ hasText: "CS303 計算機網路" });
   await row.getByRole("button", { name: "編輯容量" }).click();
   await page.getByRole("dialog").getByLabel("班別容量").fill("1");
@@ -128,6 +132,7 @@ test("管理員可瀏覽分發與通知並調整容量", async ({ page }) => {
   await expect(page.getByRole("alert")).toContainText("班別已儲存");
 
   // LLM inference performance: summary, period filter and CSV download (no message text).
+  await feature.selectOption({ label: "LLM 推論效能" });
   const perf = page.getByRole("region", { name: "LLM 推論效能" });
   await expect(perf).toBeVisible();
   await expect(perf.getByText("API 程序 RSS（峰值）")).toBeVisible();
