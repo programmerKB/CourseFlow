@@ -45,6 +45,8 @@ type AdminActions = {
 
 // 「選課時程」尚未儲存的修改；切換功能時仍保留，換學期即失效。
 type ScheduleDraft = { termId: string; times: string[]; seed: string };
+// 「初選登記人數上限」尚未儲存的選擇（"" 為不限制）。
+type LimitDraft = { termId: string; ratio: string };
 
 export default function AdminPage({
   term,
@@ -61,13 +63,17 @@ export default function AdminPage({
   const panel = resolvePanel(requestedPanel);
   const [termForm, setTermForm] = useState(TERM_FORM);
   const [scheduleDraft, setScheduleDraft] = useState<ScheduleDraft | null>(null);
+  const [limitDraft, setLimitDraft] = useState<LimitDraft | null>(null);
   const [leaving, setLeaving] = useState<AdminPanel | null>(null);
   const top = useRef<HTMLDivElement>(null);
   const { busy, mutate, onReloadTerms, onToast } = actions;
   const draft = term && scheduleDraft?.termId === term.id ? scheduleDraft : null;
+  // 選回已儲存的倍數不算修改。
+  const limit = term && limitDraft?.termId === term.id
+    && limitDraft.ratio !== ratioValue(term.initial_application_ratio) ? limitDraft : null;
   // 目前區塊是否有尚未儲存的編輯：切換前先確認。
   const dirty =
-    (panel === "schedule" && !!draft) ||
+    (panel === "schedule" && (!!draft || !!limit)) ||
     (panel === "create-term" && (Object.keys(TERM_FORM) as (keyof typeof TERM_FORM)[])
       .some((key) => termForm[key] !== TERM_FORM[key]));
 
@@ -80,7 +86,10 @@ export default function AdminPage({
   // 確認離開：捨棄目前區塊的未儲存編輯再切換。
   function leave() {
     if (!leaving) return;
-    if (panel === "schedule") setScheduleDraft(null);
+    if (panel === "schedule") {
+      setScheduleDraft(null);
+      setLimitDraft(null);
+    }
     if (panel === "create-term") setTermForm(TERM_FORM);
     onSelectPanel(leaving);
     setLeaving(null);
@@ -167,6 +176,8 @@ export default function AdminPage({
               term={term}
               draft={draft}
               setDraft={setScheduleDraft}
+              limit={limit}
+              setLimit={setLimitDraft}
               {...actions}
             />
           )}
@@ -290,6 +301,8 @@ function SchedulePanel({
   term,
   draft,
   setDraft,
+  limit,
+  setLimit,
   mutate,
   busy,
   onReloadTerms,
@@ -298,6 +311,8 @@ function SchedulePanel({
   term: Term;
   draft: ScheduleDraft | null;
   setDraft: Dispatch<SetStateAction<ScheduleDraft | null>>;
+  limit: LimitDraft | null;
+  setLimit: Dispatch<SetStateAction<LimitDraft | null>>;
 }) {
   const path = `/admin/terms/${term.id}`;
   const registration = useAdminQuery<Registration>(`${path}/registration`);
@@ -306,6 +321,24 @@ function SchedulePanel({
     return period ? [localInput(period.starts_at), localInput(period.ends_at)] : ["", ""];
   });
   const seed = draft?.seed ?? term.allocation_seed;
+  const savedRatio = ratioValue(term.initial_application_ratio);
+  const ratio = limit?.ratio ?? savedRatio;
+  // 透過 API 設定的其他倍數（例如 2.5）也列在選單裡。
+  const ratios = savedRatio && !RATIOS.includes(savedRatio) ? [...RATIOS, savedRatio].sort((a, b) => +a - +b) : RATIOS;
+
+  async function saveLimit(event: FormEvent) {
+    event.preventDefault();
+    try {
+      await mutate(`${path}/initial-application-limit`, "PUT", {
+        initial_application_ratio: ratio ? Number(ratio) : null,
+      });
+      await onReloadTerms();
+      setLimit(null);
+      onToast(ratio ? `初選登記人數上限已設為名額 × ${ratio} 倍。` : "已取消初選登記人數上限。");
+    } catch (error) {
+      onToast(message(error));
+    }
+  }
 
   async function savePeriods(event: FormEvent) {
     event.preventDefault();
@@ -369,8 +402,39 @@ function SchedulePanel({
           </fieldset>
         </form>
       </State>
+      <form className="admin-form initial-limit-form" onSubmit={saveLimit} aria-label="初選登記人數上限">
+        <h3>初選登記人數上限</h3>
+        <p>
+          每班初選登記人數最多為「名額 × 倍數」（無條件捨去），額滿後其他學生不能再登記該班；已登記的不受影響。
+          學期公開後仍可調整，只在初選期間生效。
+        </p>
+        <fieldset disabled={busy}>
+          <div className="form-grid">
+            <label>
+              每班登記上限
+              <select value={ratio} onChange={(e) => setLimit({ termId: term.id, ratio: e.target.value })}>
+                <option value="">不限制</option>
+                {ratios.map((value) => (
+                  <option key={value} value={value}>
+                    名額 × {value} 倍
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <button className="primary">儲存上限</button>
+        </fieldset>
+      </form>
     </section>
   );
+}
+
+// 管理員可選的初選登記人數上限倍數。
+const RATIOS = ["1.0", "1.5", "2.0", "3.0", "5.0"];
+
+// API 回傳的倍數（數字或字串）→ 選單的值；null 為 ""（不限制）。
+function ratioValue(value: Term["initial_application_ratio"]) {
+  return value == null ? "" : Number(value).toFixed(1);
 }
 
 // 開課班別：分頁表格與班別編輯視窗；切換功能時整個區塊卸載，編輯視窗隨之關閉。
@@ -430,6 +494,11 @@ function SectionsPanel({ term, mutate, busy, onRefresh, onToast }: AdminActions 
                     </td>
                     <td>
                       {s.enrolled_count} / {s.capacity}
+                      {s.application_limit != null && (
+                        <small>
+                          初選登記 {s.application_count ?? 0} / {s.application_limit}
+                        </small>
+                      )}
                     </td>
                     <td>
                       <Badge>{s.is_selectable ? "開放" : "未開放"}</Badge>

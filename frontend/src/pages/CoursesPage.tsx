@@ -15,7 +15,7 @@ import {
   type Topic,
 } from "../api";
 import { Badge, Meetings, State } from "../components/common";
-import { EMPTY_FILTERS, type Filters, type SectionAction } from "../shared";
+import { EMPTY_FILTERS, applicationsFull, type Filters, type SectionAction } from "../shared";
 
 // 課程查詢頁本體。
 export default function CoursesPage({
@@ -261,6 +261,11 @@ export default function CoursesPage({
                           aria-label="已選人數比例"
                         />
                       </div>
+                      {reg?.phase === "INITIAL" && s.application_limit != null && (
+                        <small className={applicationsFull(s) ? "initial-limit full" : "initial-limit"}>
+                          初選登記 {s.application_count ?? 0} / {s.application_limit}
+                        </small>
+                      )}
                     </td>
                     <td>{sectionAction(s)}</td>
                   </tr>

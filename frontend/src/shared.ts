@@ -41,6 +41,9 @@ export const NAV: { id: View; label: string; icon: string }[] = [
   { id: "chat", label: "選課助理", icon: "✧" },
   { id: "rules", label: "選課規則", icon: "◈" },
 ];
+// 班別的初選登記人數是否已達上限（學期未設定上限時永遠為 false）。
+export const applicationsFull = (s: Section) =>
+  s.application_limit != null && (s.application_count ?? 0) >= s.application_limit;
 // 錯誤物件 → 要顯示給使用者的中文訊息。
 export const message = (e: unknown) =>
   e instanceof Error ? e.message : "操作未完成，請重新嘗試。";

@@ -1,6 +1,6 @@
 # CourseFlow 大學選課與課程推薦系統
 
-**版本 3.6.9**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用中英文對話加選、退選與取消初選登記（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，正式選課後以 Gmail API 寄出附姓名、學號、學分與週課表的確認信。每位授課教師都可查詢學期內所有課程的修課名單，並為自己授課的班登錄成績（初選待分發的學生也可先登錄）；管理員可直接查看每位學生的選課；每次成功登入都會寄登入通知信（裝置、IP 與時間）。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型；每次 Agent 推論的耗時、速度與 RAM/VRAM 用量會自動統計。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
+**版本 3.6.10**。CourseFlow 提供公開查課、初選登記、分發、週課表與教務管理。學生可在網頁或用中英文對話加選、退選與取消初選登記（LangGraph + Llama 3.2 3B），每學期最多 18 學分且不得衝堂，管理員可設定每班初選登記人數上限，正式選課後以 Gmail API 寄出附姓名、學號、學分與週課表的確認信。每位授課教師都可查詢學期內所有課程的修課名單，並為自己授課的班登錄成績（初選待分發的學生也可先登錄）；管理員可直接查看每位學生的選課；每次成功登入都會寄登入通知信（裝置、IP 與時間）。學生也可用中文文字或語音查課，依 16 種研究方向試排並確認選課。所有語言模型與語音辨識都在本機執行：文字問答用 Llama 3.2 3B，語音用 faster-whisper，不使用雲端模型；每次 Agent 推論的耗時、速度與 RAM/VRAM 用量會自動統計。115-1 課庫涵蓋臺大、臺師大與臺科大電資參考課程。
 
 介面使用繁體中文，時間以臺北時間顯示。示範班別的時間、容量、學分及教師均為虛構資料。系統使用 React、FastAPI、PostgreSQL、LangGraph、Llama 3.2 3B、faster-whisper、Gmail API 與 Docker Compose。 [需求說明書](Course_Registration_SRS.md)
 
@@ -10,15 +10,18 @@
 
 ![115-1 待分發課表與寄送課表按鈕](docs/images/timetable.png)
 
-### v3.6.9 主要變更：確認信附完整課表、教務管理改用功能選單
+### v3.6.10 主要變更：初選登記人數上限
 
-- **選課確認信更完整**：主旨直接寫出學生與這次的課，例如「115-1 示範學期 選課確認：示範同學 05（B11500005）加選 CS101 A｜Course registration confirmed」（一次多門時加「等 N 門」，分發錄取寫「分發錄取」）。信件開頭以姓名與學號稱呼，醒目列出「本學期已選 X / 上限 Y 學分」，並附上與「寄送課表」相同的週課表表格，這次加選的課標示「本次加選」（分發為「本次錄取」）；純文字版列出正式選課與初選待分發的課。中英雙語（Dear …、Registered: X / Y credits、Current timetable）。網頁加選、中英文助理加選、試排確認加選與分發錄取都適用；退選仍不寄信。升級前已排入但尚未寄出的確認信照舊格式寄出。
-- **教務管理改用「功能」下拉選單**：頁面最上方的「功能」選單一次只顯示一個區塊（學生選課、開課班別、選課時程、公布與初選分發、Email 通知狀態、登入通知狀態、LLM 推論效能、建立學期草稿），不必長距離捲動；只載入選到的區塊需要的資料。目前功能寫在網址 `?admin=…`，重新整理、上一頁／下一頁與從其他頁面切回都會停在原本的功能；選單捲動時固定在上方，也可用 `Alt + 1～8` 直接切換。「選課時程」或「建立學期草稿」有未儲存的修改時，切換前會先確認；建立學期草稿後自動切到新學期的「選課時程」。學生與教師頁面不變。
-- **資料庫與設定**：沒有新的 migration，`.env` 不需修改。
+- **每班初選登記人數上限**：管理員在「教務管理 → 選課時程」的「初選登記人數上限」設定倍數（不限制、名額 × 1.0／1.5／2.0／3.0／5.0 倍），每班的初選待分發登記最多為「名額 × 倍數」人（無條件捨去）。例如名額 30、倍數 2.0，該班最多 60 人登記。額滿後，網頁、中英文選課助理與試排確認都會拒絕再登記該班（`409 APPLICATION_LIMIT_REACHED`），取消登記會釋出位置；已登記的學生重送或查詢資格不受影響。
+- **學生看得到登記狀況**：初選期間課程查詢的名額欄與班別詳情顯示「初選登記 已登記 / 上限」，額滿的班別按鈕顯示「登記額滿」並停用；教務「開課班別」也列出各班登記人數。
+- **隨時可調整**：學期公開後仍可修改，只影響之後的登記，已登記的不會被移除；改回「不限制」即恢復原本行為。名額與錄取仍在分發時決定。
+- **資料庫與設定**：migration `0011` 在學期加上 `initial_application_ratio`（可為空，1.0～10.0），既有學期維持不限制；`.env` 不需修改。
 
-![教務管理上方的「功能」下拉選單，目前顯示「學生選課」](docs/images/admin.png)
+![教務管理「選課時程」下方的「初選登記人數上限」，選擇名額 × 1.0 倍](docs/images/admin.png)
 
-驗收方式與結果見 [v3.6.9 驗證報告](docs/verification-v3.6.9.md)。
+![初選期間課程查詢：CS303 A 顯示「初選登記 1 / 1」與停用的「登記額滿」](docs/images/initial-limit.png)
+
+驗收方式與結果見 [v3.6.10 驗證報告](docs/verification-v3.6.10.md)。
 
 ### 版本紀錄
 
@@ -26,6 +29,7 @@
 
 | 版本 | 重點 | 紀錄 |
 |---|---|---|
+| v3.6.9 | 確認信附姓名、學號與週課表；教務管理改用「功能」下拉選單 | [驗收報告](https://github.com/programmerKB/CourseFlow/blob/v3.6.9/docs/verification-v3.6.9.md) |
 | v3.6.8 | 所有課程改由 teacher01～teacher04 授課（依系所分配）；停用 9 個三校示範教師帳號（migration `0010`） | [驗收報告](https://github.com/programmerKB/CourseFlow/blob/v3.6.8/docs/verification-v3.6.8.md) |
 | v3.6.7 | 登入失敗次數限制（429）；登入過期時回到登入畫面；Agent 不再誤報已取消的初選登記 | [驗收報告](https://github.com/programmerKB/CourseFlow/blob/v3.6.7/docs/verification-v3.6.7.md) |
 | v3.6.6 | 每次成功登入寄登入通知信（裝置、真實 IP、時間；migration `0009`） | [驗收報告](https://github.com/programmerKB/CourseFlow/blob/v3.6.6/docs/verification-v3.6.6.md) |
@@ -64,7 +68,7 @@ sudo docker compose version
 
 ### 首次部署
 
-以下指令在含有本 README 的 v3.6.9 專案目錄執行。若使用已發布的 v3.5.1 標籤，請依該版本的 README 操作。 [v3.5.1 README](https://github.com/programmerKB/CourseFlow/blob/v3.5.1/README.md)
+以下指令在含有本 README 的 v3.6.10 專案目錄執行。若使用已發布的 v3.5.1 標籤，請依該版本的 README 操作。 [v3.5.1 README](https://github.com/programmerKB/CourseFlow/blob/v3.5.1/README.md)
 
 ```bash
 sudo ./deploy.sh --llm
@@ -84,11 +88,11 @@ sudo ./deploy.sh --llm
 
 ### 更新既有部署
 
-將既有部署的程式更新至含有本 README 的 v3.6.9，保留原有 `.env` 與資料庫 volume。在既有專案目錄依來源版本執行以下指令（v3.3.1 或更早的部署會一併改用 v3.4.0 起搬移後的命令列工具）。原本使用 `--https` 的部署，更新時一併帶上該選項。
+將既有部署的程式更新至含有本 README 的 v3.6.10，保留原有 `.env` 與資料庫 volume。在既有專案目錄依來源版本執行以下指令（v3.3.1 或更早的部署會一併改用 v3.4.0 起搬移後的命令列工具）。原本使用 `--https` 的部署，更新時一併帶上該選項。
 
 | 來源版本 | 部署指令 | 資料處理 |
 |---|---|---|
-| v3.6.8、v3.6.7、v3.6.6、v3.6.5、v3.6.4、v3.6.3、v3.6.2、v3.6.1、v3.6.0、v3.5.1、v3.5.0 或 v3.4.0 | `sudo ./deploy.sh --skip-seed` | 沿用既有示範資料；migration `0008`（初選待分發學生的成績 `application_grades`）、`0009`（登入通知用的 `notification_outbox.term_id` 可為空）與 `0010`（三校課庫班別改由 `teacher01`～`teacher04` 授課，教師名稱改為帳號名稱，停用 9 個三校示範教師帳號）自動套用，選課與成績資料不變。`.env` 不需修改，登入通知預設開啟（SMTP 備援填了 `SMTP_USER` 時須啟用 `SMTP_STARTTLS` 或使用 465 埠） |
+| v3.6.9、v3.6.8、v3.6.7、v3.6.6、v3.6.5、v3.6.4、v3.6.3、v3.6.2、v3.6.1、v3.6.0、v3.5.1、v3.5.0 或 v3.4.0 | `sudo ./deploy.sh --skip-seed` | 沿用既有示範資料；migration `0008`（初選待分發學生的成績 `application_grades`）、`0009`（登入通知用的 `notification_outbox.term_id` 可為空）與 `0010`（三校課庫班別改由 `teacher01`～`teacher04` 授課，教師名稱改為帳號名稱，停用 9 個三校示範教師帳號）與 `0011`（學期的初選登記人數上限倍數，既有學期維持不限制）自動套用，選課與成績資料不變。`.env` 不需修改，登入通知預設開啟（SMTP 備援填了 `SMTP_USER` 時須啟用 `SMTP_STARTTLS` 或使用 465 埠） |
 | v3.3.1，且已補齊示範教師帳號 | `sudo ./deploy.sh --skip-seed` | 沿用既有示範資料 |
 | v3.3.0 或更早，或尚未補齊示範教師帳號 | `sudo ./deploy.sh` | 保留既有資料並補建 `teacher01`～`teacher04` 等示範帳號 |
 
@@ -96,7 +100,7 @@ sudo ./deploy.sh --llm
 
 從 v3.1.0 升級：migration `0007` 會自動建立 `llm_inference_metrics`，之後每次 Agent 推論自動記錄。若要在記憶體圖畫出模型主機的容量，在 `.env` 加上 `LLM_HOST_VRAM_MB`、`LLM_HOST_RAM_MB`（見 [LLM 推論效能統計](#llm-推論效能統計)），其餘設定不變。
 
-從 v2.1.0 升級到 v3.6.9 時另需：
+從 v2.1.0 升級到 v3.6.10 時另需：
 
 1. **編輯 `.env`**（可對照 [.env.example](.env.example)）：刪除 `GEMINI_MODEL`、`GEMINI_AUDIO_MODEL`、`GEMINI_API_KEY`；設定 `LLAMA_BASE_URL`（中文與英文助理都需要，Windows 主機的 Ollama 見[教師規格](#使用-windows-本機的-ollamavm-透過-vmware-nat-連線)）；依 [Gmail API 寄信設定](#gmail-api-寄信設定) 用 `scripts/gmail-oauth.py` 寫入 `GMAIL_*`（舊的 `SMTP_USER`、`SMTP_PASSWORD` 等可刪除）。
 2. **重新建置映像**：不要加 `--no-build`。建置時會下載 Whisper 語音模型（`base` 約 145 MB），之後容器不需連外。
@@ -118,7 +122,7 @@ sudo ./deploy.sh --llm
 
 ## 教師規格（SRS 4.0）
 
-依教師提供的 `Database.pdf` 第 1–4 節提供下列功能（自 3.1.0 起，3.3.1 依審查補強，3.4.0 補上程式位置，3.5.0 讓中文與英文功能一致，3.5.1 補強候選確認與個資遮蔽，3.6.0 讓每位教師都能查看所有課程名單，3.6.1 在名單另列初選待分發的學生，3.6.2 課表信改為週課表表格，3.6.3 精簡專案結構，3.6.4 讓示範帳號的通知信改寄展示信箱，3.6.5 讓管理員查看學生選課、待分發學生也能登錄成績，3.6.6 新增登入通知信，3.6.7 限制登入失敗次數，3.6.8 所有課程改由 teacher01～teacher04 授課，3.6.9 確認信附姓名、學號與週課表）。Web 與中英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
+依教師提供的 `Database.pdf` 第 1–4 節提供下列功能（自 3.1.0 起，3.3.1 依審查補強，3.4.0 補上程式位置，3.5.0 讓中文與英文功能一致，3.5.1 補強候選確認與個資遮蔽，3.6.0 讓每位教師都能查看所有課程名單，3.6.1 在名單另列初選待分發的學生，3.6.2 課表信改為週課表表格，3.6.3 精簡專案結構，3.6.4 讓示範帳號的通知信改寄展示信箱，3.6.5 讓管理員查看學生選課、待分發學生也能登錄成績，3.6.6 新增登入通知信，3.6.7 限制登入失敗次數，3.6.8 所有課程改由 teacher01～teacher04 授課，3.6.9 確認信附姓名、學號與週課表，3.6.10 初選登記人數上限）。Web 與中英文助理呼叫同一個 FastAPI 交易服務，寫入同一個 PostgreSQL。
 
 | 教師項目 | 實作 | 程式位置 | 驗收測試 |
 |---|---|---|---|
@@ -637,6 +641,8 @@ sudo ./deploy.sh --scenario short
 
 初選登記和正式加選套用同一套檢查：同一學生的待分發登記與已選課程**不得衝堂、合計不得超過 18 學分**（或個人更低上限），先修未通過也會在登記時擋下。分發時仍會再檢查一次。
 
+**初選登記人數上限**：預設不限制每班登記人數。以 `admin` 登入「教務管理」，選擇學期後在「功能」選單選「選課時程」，於下方「初選登記人數上限」選擇倍數並按「儲存上限」，每班最多可有「名額 × 倍數」人登記（無條件捨去）。例如展示 `--scenario initial` 時選「名額 × 1.0 倍」，名額 1 的 CS303 A 由 student01 登記後，student02 的課程查詢會顯示「初選登記 1 / 1」與停用的「登記額滿」，從選課助理登記也會回覆已達上限。
+
 建議展示：
 
 1. 訪客查詢資料庫設計，開啟詳情查看兩個時段與先修條件。
@@ -700,7 +706,7 @@ sudo ./deploy.sh --scenario short
 
 ### 中英文助理一致性驗收
 
-以下為中英文文字與語音的一致性驗收範圍。以相同學期、課程資料和學生身分比對查詢結果與資料庫異動。完整測試結果另見版本驗收報告。 [v3.6.9 驗證報告](docs/verification-v3.6.9.md)
+以下為中英文文字與語音的一致性驗收範圍。以相同學期、課程資料和學生身分比對查詢結果與資料庫異動。完整測試結果另見版本驗收報告。 [v3.6.10 驗證報告](docs/verification-v3.6.10.md)
 
 | 功能 | 中英文共通的驗收結果 |
 |---|---|
@@ -893,6 +899,7 @@ PUBLIC_DATABASE_URL=postgresql+psycopg://course_public:course_public@127.0.0.1:5
 | `POST /api/v1/chat/voice` | 以 `multipart/form-data` 傳送 `audio`、`term_id` 並附 `Idempotency-Key`。可用 `track_code` 接續研究方向試排。回傳轉寫及與文字助理相同的結果。 |
 | `POST /api/v1/me/terms/{term_id}/selection-plans/{plan_id}/confirm` | 只接受本人草案中的 1–5 班。`section_ids` 是確定送出的班別集合。任一班失敗時整批回滾，回應以 `details.section_id` 指出班別。 |
 | `POST /api/v1/me/terms/{term_id}/timetable/email` | 將當下課表排入本人信箱的寄送佇列。`201` 回傳 `notification_id` 與 `deliverable`（`false` 表示信箱是測試網域又沒有展示信箱，不會寄出）。 |
+| `PUT /api/v1/admin/terms/{term_id}/initial-application-limit` | 管理員：設定每班初選登記人數上限，`{"initial_application_ratio": 2.0}`（1.0～10.0、最多一位小數），`null` 為不限制。學期公開後仍可修改，只影響之後的登記；回傳學期資料。班別資料另附 `application_count`（初選待分發人數）與 `application_limit`（`floor(名額 × 倍數)`，不限制為 `null`），達上限時初選登記回 `409 APPLICATION_LIMIT_REACHED`。 |
 | `GET /api/v1/admin/terms/{term_id}/students` | 管理員：該學期有修課資格的學生（學號、姓名、帳號、學校系所），附正式選課門數、學分、上限與初選待分發門數；`q` 依學號、姓名或帳號搜尋，`page`、`page_size`（最多 100）分頁。唯讀。 |
 | `GET /api/v1/admin/terms/{term_id}/students/{student_id}/timetable` | 管理員：一位學生的課表，內容與學生「我的課表」相同（`items` 正式選課、`pending_items` 待分發、`total_credits`、`credit_limit`），另附 `student`。不需登入學生帳號，不寫入任何資料；查無此學期的學生回 `404 STUDENT_NOT_FOUND`。 |
 
@@ -911,4 +918,4 @@ API 由 [main.py](backend/app/main.py) 掛載路由。資料表與約束見 [mod
 
 [架構、核心 ERD 與交易設計](docs/architecture.md)、[SQL 與 EXPLAIN ANALYZE BUFFERS](docs/results/explain.txt)、[效能數據](docs/results/performance.json)、[LLM 推論效能報表](docs/perf/README.md)、[課程查詢畫面](docs/images/desktop.png)、[手機畫面](docs/images/mobile.png)。
 
-本版驗收紀錄見 [v3.6.9 驗證報告](docs/verification-v3.6.9.md)。各版本的驗收報告見[版本紀錄](#版本紀錄)。
+本版驗收紀錄見 [v3.6.10 驗證報告](docs/verification-v3.6.10.md)。各版本的驗收報告見[版本紀錄](#版本紀錄)。

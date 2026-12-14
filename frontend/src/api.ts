@@ -17,6 +17,8 @@ export type Term = {
   end_date: string;
   catalog_published_at: string | null;
   allocation_seed: string;
+  // 初選登記人數上限倍數（每班最多 名額 × 倍數 人登記）；null 不限制。
+  initial_application_ratio?: number | string | null;
 };
 // 一個上課時段：星期（1–7）、開始與結束時間、教室。
 export type Meeting = {
@@ -59,6 +61,9 @@ export type Section = {
   capacity: number;
   enrolled_count: number;
   remaining: number;
+  // 初選待分發的登記人數與本班登記上限（null 不限制）。
+  application_count?: number;
+  application_limit?: number | null;
   is_selectable: boolean;
   meetings: Meeting[];
   prerequisites: { id: string; code: string; title: string }[];

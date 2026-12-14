@@ -146,6 +146,20 @@ def set_periods(db, term_id, data, actor):
     return {'periods': [x.model_dump() for x in data.periods]}
 
 
+# 初選登記人數上限倍數：1.0～10.0、最多一位小數；null 表示不限制。
+class InitialLimitInput(StrictModel):
+    initial_application_ratio: Decimal | None = Field(ge=1, le=10, decimal_places=1)
+
+
+# 設定每班初選登記人數上限（名額 × 倍數）。只影響之後的登記，既有登記保留；學期公開後仍可調整。
+def set_initial_limit(db, term_id, data, actor):
+    t = get_term(db, term_id, 'update', public=False)
+    t.initial_application_ratio = data.initial_application_ratio
+    audit(db, actor, term_id, 'INITIAL_LIMIT_UPDATED', 'term', term_id, data.model_dump(mode='json'))
+    db.flush()
+    return term_dict(t)
+
+
 # 新增或修改班別（含上課時段、先修、名額）。
 def save_section(db, term_id, data, actor, section_id=None):
     term = get_term(db, term_id, 'update', public=False)

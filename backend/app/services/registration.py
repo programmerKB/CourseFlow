@@ -39,6 +39,7 @@ REASONS = {
     'TIME_CONFLICT': '此班別與目前課表或已登記班別的上課時間重疊。',
     'CREDIT_LIMIT_EXCEEDED': '加選後總學分超過本學期學分上限（每學期最多 18 學分）。',
     'SECTION_FULL': '此班別已額滿。',
+    'APPLICATION_LIMIT_REACHED': '此班別的初選登記人數已達上限，請改登記其他班別，或於加退選期間再加選。',
     'REGISTRATION_CLOSED': '目前不在可操作的選課階段。',
 }
 CONFIRMATION_TYPE = 'REGISTRATION_CONFIRMATION'
@@ -154,7 +155,7 @@ ELIGIBLE_MESSAGES = {
 }
 
 
-# 初選登記的資格檢查：同樣規則，但把待分發登記算進去；名額不檢查（等分發時才決定）。
+# 初選登記的資格檢查：同樣規則，但把待分發登記算進去；名額不檢查（等分發時才決定），改檢查班別的初選登記人數上限。
 def initial_admission_error(db, st, term, section):
     """Initial registration: the same checks with pending registrations counted (seats come at allocation)."""
     if section.term_id != term.id or not section.is_selectable:
