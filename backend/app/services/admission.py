@@ -42,7 +42,7 @@ def within_availability(meetings, availability):
     ) for meeting in meetings)
 
 
-# ★ 選課資格檢查（7 項，依序）：班別開放 → 同課重複 → 已登記 → 先修 → 衝堂 → 18 學分 → 名額。
+# ★ 選課資格檢查（7 項，依序）：班別開放 → 同課重複 → 已登記 → 先修 → 衝堂 → 18 學分 → 名額（初選為登記人數上限）。
 #   單門加選、試排草案、批次確認、初選分發都用這一個函式，所以規則一致。回傳（錯誤代碼, 補充資料）。
 def evaluate_admission(term_id, section, baseline, phase, planned=(), *, keep_existing_pending=False):
     """Use the same ordered constraints for one course, a draft, and a batch."""
@@ -78,7 +78,14 @@ def evaluate_admission(term_id, section, baseline, phase, planned=(), *, keep_ex
     credits = section['credits'] + sum((row['credits'] for row in existing.values()), Decimal('0.0'))
     if credits > baseline.credit_limit:
         return 'CREDIT_LIMIT_EXCEEDED', {'total_credits': str(credits), 'credit_limit': str(baseline.credit_limit)}
-    # 檢查 7：還有名額（初選登記不檢查，等分發時才決定）
-    if phase != 'INITIAL' and section['remaining'] <= 0:
-        return 'SECTION_FULL', None
+    # 檢查 7：還有名額。初選不檢查名額（等分發時才決定），改檢查本班的初選登記人數上限；
+    #   學生重送自己已登記的同一班不算新登記。
+    if phase != 'INITIAL':
+        if section['remaining'] <= 0:
+            return 'SECTION_FULL', None
+    elif (section.get('application_limit') is not None
+          and not any(row['id'] == section['id'] for row in baseline.pending)
+          and section['application_count'] >= section['application_limit']):
+        return 'APPLICATION_LIMIT_REACHED', {'application_count': section['application_count'],
+                                             'application_limit': section['application_limit']}
     return None, None

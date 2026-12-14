@@ -54,6 +54,7 @@ import TimetablePage from "./pages/TimetablePage";
 import {
   EMPTY_FILTERS,
   NAV,
+  applicationsFull,
   message,
   type Confirmation,
   type View,
@@ -463,12 +464,15 @@ export default function App() {
           </button>
         </div>
       );
+    // 初選期間此班登記人數已達上限：不能再登記（已登記的學生在上方顯示取消登記）。
+    const initialFull = reg?.phase === "INITIAL" && applicationsFull(s);
     return (
       <button
         className="primary small"
         disabled={
           busy ||
           !s.is_selectable ||
+          initialFull ||
           personalLoading ||
           !!personalError ||
           !["INITIAL", "ADD_DROP"].includes(reg?.phase || "")
@@ -482,7 +486,9 @@ export default function App() {
       >
         {!s.is_selectable
           ? "未開放"
-          : reg?.phase === "INITIAL"
+          : initialFull
+            ? "登記額滿"
+            : reg?.phase === "INITIAL"
             ? "登記初選"
             : reg?.phase === "ADD_DROP"
               ? "加選課程"
@@ -728,6 +734,7 @@ export default function App() {
       )}
       {sectionId && termId && (
         <SectionDialog
+          phase={reg?.phase}
           detail={detail}
           onClose={closeSection}
           detailError={detailError}

@@ -52,6 +52,13 @@ def period_update(term_id: UUIDStr, body: admin.PeriodsInput, user=Depends(admin
         return admin.set_periods(db, term_id, body, user['id'])
 
 
+# PUT …/initial-application-limit：設定每班初選登記人數上限（名額 × 倍數，null 不限制）。
+@router.put(prefix + '/admin/terms/{term_id}/initial-application-limit')
+def initial_limit_update(term_id: UUIDStr, body: admin.InitialLimitInput, user=Depends(admin_user), db=Depends(get_db)):
+    with db.begin():
+        return admin.set_initial_limit(db, term_id, body, user['id'])
+
+
 # GET …/sections：管理用班別列表。
 @router.get(prefix + '/admin/terms/{term_id}/sections')
 def admin_sections(term_id: UUIDStr, q: str | None = Query(None, max_length=100), department_id: UUIDStr | None = None,

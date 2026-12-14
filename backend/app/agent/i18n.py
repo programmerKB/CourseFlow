@@ -55,6 +55,8 @@ REASONS = {
         'TIME_CONFLICT': 'This section overlaps with a class in your timetable or another pending registration.',
         'CREDIT_LIMIT_EXCEEDED': 'Adding it would exceed your credit limit for this term (at most 18 credits).',
         'SECTION_FULL': 'This section has no seats left.',
+        'APPLICATION_LIMIT_REACHED': 'Initial registration for this section has reached its limit. '
+                                     'Register for another section, or add it during add/drop.',
         'REGISTRATION_CLOSED': 'Add/drop is not open for this term right now.',
         'ENROLLMENT_NOT_FOUND': 'That section is not in your current timetable.',
         'APPLICATION_EXISTS': 'You already have a pending initial registration for another section of this course. '

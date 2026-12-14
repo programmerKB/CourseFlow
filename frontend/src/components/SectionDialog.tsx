@@ -1,7 +1,7 @@
 // 【檔案用途】班別詳情對話框：上課時間、名額、課程大綱、先修，以及「檢查目前選課條件」。
 /** Section detail dialog: meetings, seats, syllabus, prerequisites and the eligibility check. */
 import { dateTime, type Eligibility, type Section } from "../api";
-import type { SectionAction } from "../shared";
+import { applicationsFull, type SectionAction } from "../shared";
 import { Badge, Meetings, Modal, State } from "./common";
 
 // 顯示班別詳情與資格檢查結果，並提供登記 / 加選等按鈕。
@@ -16,7 +16,9 @@ export default function SectionDialog({
   checkEligibility,
   check,
   sectionAction,
+  phase,
 }: {
+  phase?: string;
   detail: Section | null;
   onClose: () => void;
   detailError: string;
@@ -64,6 +66,12 @@ export default function SectionDialog({
                     <small> / {detail.capacity} 名</small>
                   </strong>
                   <p>已選 {detail.enrolled_count} 人</p>
+                  {phase === "INITIAL" && detail.application_limit != null && (
+                    <p className={applicationsFull(detail) ? "initial-limit full" : "initial-limit"}>
+                      初選登記 {detail.application_count ?? 0} / 上限 {detail.application_limit} 人
+                      {applicationsFull(detail) && "（已額滿）"}
+                    </p>
+                  )}
                 </section>
               </div>
               <h3>課程大綱</h3>

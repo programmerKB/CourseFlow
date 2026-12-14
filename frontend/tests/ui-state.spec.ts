@@ -277,6 +277,75 @@ test("手機寬度的功能選單不超出畫面", async ({ page }) => {
   await expect(picker).toBeInViewport();
 });
 
+test("管理員在選課時程設定初選登記人數上限，未儲存時切換會先確認", async ({ page }) => {
+  const saved: unknown[] = [];
+  await mockApi(page, "ADMIN", async (route, path) => {
+    if (path === "/admin/terms/term-one/initial-application-limit") {
+      saved.push(route.request().postDataJSON());
+      await route.fulfill({ json: { ...terms[0], initial_application_ratio: 2.0 } });
+      return true;
+    }
+    return false;
+  });
+  const picker = page.getByLabel("功能", { exact: true });
+  await page.goto("/admin?admin=schedule");
+  const form = page.getByRole("form", { name: "初選登記人數上限" });
+  const limit = form.getByLabel("每班登記上限");
+  await expect(limit).toHaveValue("");
+  expect(await limit.locator("option").allTextContents()).toEqual([
+    "不限制", "名額 × 1.0 倍", "名額 × 1.5 倍", "名額 × 2.0 倍", "名額 × 3.0 倍", "名額 × 5.0 倍",
+  ]);
+  const confirm = page.getByRole("dialog", { name: "尚未儲存的變更" });
+  // 改了又選回已儲存的值：沒有修改，切換不詢問。
+  await limit.selectOption({ label: "名額 × 3.0 倍" });
+  await limit.selectOption({ label: "不限制" });
+  await picker.selectOption({ label: "開課班別" });
+  await expect(page.getByRole("region", { name: "開課班別" })).toBeVisible();
+  await expect(confirm).toHaveCount(0);
+  await picker.selectOption({ label: "選課時程" });
+  await limit.selectOption({ label: "名額 × 2.0 倍" });
+  await picker.selectOption({ label: "開課班別" });
+  await confirm.getByRole("button", { name: "留在此頁" }).click();
+  await expect(limit).toHaveValue("2.0");
+  await form.getByRole("button", { name: "儲存上限" }).click();
+  await expect(page.getByRole("alert")).toContainText("初選登記人數上限已設為名額 × 2.0 倍");
+  expect(saved).toEqual([{ initial_application_ratio: 2 }]);
+  // 已儲存：切換功能不再詢問。
+  await picker.selectOption({ label: "開課班別" });
+  await expect(confirm).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "開課班別" })).toBeVisible();
+});
+
+test("初選登記人數達上限的班別顯示登記人數並停用登記", async ({ page }) => {
+  const full = { ...section, application_count: 3, application_limit: 3 };
+  const open = { ...section, id: "section-two", code: "EE101", title: "電路學", application_count: 1, application_limit: 3 };
+  await mockApi(page, "STUDENT", async (route, path) => {
+    if (path === "/terms/term-one/sections") {
+      await route.fulfill({ json: { total: 2, items: [full, open] } });
+      return true;
+    }
+    if (path === "/terms/term-one/sections/section-one") {
+      await route.fulfill({ json: full });
+      return true;
+    }
+    if (path.endsWith("/applications")) {
+      await route.fulfill({ json: { items: [] } });
+      return true;
+    }
+    return false;
+  });
+  await page.goto("/courses?term=term-one");
+  const fullRow = page.locator("tbody tr").filter({ hasText: "程式設計" });
+  const openRow = page.locator("tbody tr").filter({ hasText: "電路學" });
+  await expect(fullRow.getByText("初選登記 3 / 3")).toBeVisible();
+  await expect(fullRow.getByRole("button", { name: "登記額滿" })).toBeDisabled();
+  await expect(openRow.getByText("初選登記 1 / 3")).toBeVisible();
+  await expect(openRow.getByRole("button", { name: "登記初選" })).toBeEnabled();
+  await fullRow.getByRole("button", { name: "程式設計", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "程式設計 · A" });
+  await expect(dialog.getByText("初選登記 3 / 上限 3 人（已額滿）")).toBeVisible();
+});
+
 test("教務可搜尋學生並查看課表，不用登入學生帳號", async ({ page }) => {
   const student = {
     id: "student-one", student_no: "B11500001", name: "王小明", login: "student01",

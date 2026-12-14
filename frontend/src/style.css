@@ -600,6 +600,17 @@ td {
   font-size: 1rem;
   color: #357e68;
 }
+/* 初選登記人數 / 上限（初選期間且學期有設定上限時顯示）。 */
+.initial-limit {
+  display: block;
+  margin-top: 4px;
+  color: #6a7990;
+  font-size: 0.78rem;
+}
+.initial-limit.full {
+  color: #b54858;
+  font-weight: 600;
+}
 .seats.full strong {
   color: #b54858;
 }
@@ -1359,6 +1370,15 @@ fieldset {
 }
 fieldset:disabled {
   opacity: 0.65;
+}
+.initial-limit-form {
+  border-top: 1px solid var(--border);
+  padding-top: 20px;
+}
+.initial-limit-form p {
+  color: #738199;
+  font-size: 0.875rem;
+  margin: 6px 0 14px;
 }
 .admin-operations {
   padding: 0 24px 24px;

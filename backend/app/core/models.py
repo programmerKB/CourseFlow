@@ -98,7 +98,11 @@ class Term(Base):
     catalog_published_at = Column(DateTime(timezone=True))
     archived_at = Column(DateTime(timezone=True))
     allocation_seed = Column(Text, nullable=False)
-    __table_args__ = (CheckConstraint('start_date <= end_date', name='ck_term_dates'),)
+    # 初選登記人數上限倍數：每班最多 floor(名額 × 倍數) 筆待分發登記；NULL 不限制（migration 0011）。
+    initial_application_ratio = Column(Numeric(3, 1))
+    __table_args__ = (CheckConstraint('start_date <= end_date', name='ck_term_dates'),
+                      CheckConstraint('initial_application_ratio IS NULL OR initial_application_ratio BETWEEN 1.0 AND 10.0',
+                                      name='ck_term_initial_application_ratio'))
 
 
 # 選課時段：每學期一個 INITIAL（初選）與一個 ADD_DROP（加退選）。

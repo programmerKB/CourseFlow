@@ -3,10 +3,10 @@
 | 項目 | 內容 |
 |---|---|
 | 專題 | 國立臺灣科技大學 資料庫設計期末專題 |
-| 文件版本 | 4.17｜沿用教師正式規格與 v3.3.1 驗收基準，補上 v3.4.0 的程式入口、v3.5.0 的中英文功能一致、v3.5.1 的候選確認、v3.6.0 的教師查看全部課程名單、v3.6.1 的待分發名單、v3.6.2 的週課表信、v3.6.3 的結構精簡、v3.6.4 的展示信箱、v3.6.5 的教務查看學生選課及待分發成績、v3.6.6 的登入通知信、v3.6.7 的登入失敗次數限制、v3.6.8 的教師統一為 teacher01～teacher04 與 v3.6.9 的確認信附課表及教務功能選單 |
+| 文件版本 | 4.18｜沿用教師正式規格與 v3.3.1 驗收基準，補上 v3.4.0 的程式入口、v3.5.0 的中英文功能一致、v3.5.1 的候選確認、v3.6.0 的教師查看全部課程名單、v3.6.1 的待分發名單、v3.6.2 的週課表信、v3.6.3 的結構精簡、v3.6.4 的展示信箱、v3.6.5 的教務查看學生選課及待分發成績、v3.6.6 的登入通知信、v3.6.7 的登入失敗次數限制、v3.6.8 的教師統一為 teacher01～teacher04、v3.6.9 的確認信附課表及教務功能選單與 v3.6.10 的初選登記人數上限 |
 | 日期 | 2026-12-06（Asia/Taipei）。4.0 版為 2026-11-24 |
 | 驗收依據 | 教師提供的 `Database.pdf`，University Course Registration System，第 1–4 節 |
-| 程式基準 | 本文件所在的程式目錄為 v3.6.9。已發布的驗收基準為 v3.3.1，開發起點為 v2.1.0（`a9c28f3`，見 §1.2）。 [v3.3.1 標籤](https://github.com/programmerKB/CourseFlow/tree/v3.3.1) |
+| 程式基準 | 本文件所在的程式目錄為 v3.6.10。已發布的驗收基準為 v3.3.1，開發起點為 v2.1.0（`a9c28f3`，見 §1.2）。 [v3.3.1 標籤](https://github.com/programmerKB/CourseFlow/tree/v3.3.1) |
 | 課程指定技術 | PostgreSQL、LangGraph、Llama 3.2 3B、Gmail API、Web 介面與自然語言助理。`v3.3.1` 全部實作，寄信預設使用 Gmail API（§7.2） |
 | 專題既有技術 | React、TypeScript、FastAPI、SQLAlchemy、Alembic、Docker Compose、Git、GitHub。`v3.3.1` 另用 Ollama 提供 Llama 3.2 3B、faster-whisper 轉寫語音，不使用雲端語言模型，並統計每次 Agent 推論的耗時、速度與 RAM/VRAM |
 
@@ -127,7 +127,7 @@ FastAPI 由 Session 解析 `student_id` 或 `instructor_id`。教師操作以 `s
 |---|---|---|
 | FR-01 | P0 | 以虛構帳號完成學生及教務管理登入、登出與 Session 查詢。授課教師登入依 FR-27。 |
 | FR-02 | P0 | 依學期、系所、課程代碼或名稱、教師及星期查班別，顯示全部時段、學分、先修、名額與選課狀態。 |
-| FR-03 | P1 | 開放初選時接受登記及取消，顯示時間窗與待分發狀態。登記當下即依 §4.2 規則 1–5 檢查（待分發登記與已選課一併計算，不檢查名額）；「檢查目前選課條件」與助理的資格查詢在初選期間採同一檢查（`v3.3.1`）。 |
+| FR-03 | P1 | 開放初選時接受登記及取消，顯示時間窗與待分發狀態。登記當下即依 §4.2 規則 1–5 檢查（待分發登記與已選課一併計算，不檢查名額）；「檢查目前選課條件」與助理的資格查詢在初選期間採同一檢查（`v3.3.1`）。管理員可設定每班初選登記人數上限（`v3.6.10`，見 §4.2 後說明）。 |
 | FR-04 | P1 | 初選截止後，由管理員執行可重現、可重送的分發並公布錄取與未錄取原因。 |
 | FR-05 | P0 | 於即時加退選期間，學生可在網頁加退選。後端提交後刷新課表、名額及總學分，並遵循 FR-23。 |
 | FR-06 | P0 | 顯示同一資料庫的本人課表及選課狀態。正式總學分只計 `ENROLLED`，待分發班別獨立標示。兩個介面可立即查得已提交的資料。 |
@@ -190,6 +190,8 @@ FastAPI 由 Session 解析 `student_id` 或 `instructor_id`。教師操作以 `s
 | 5 | 加選後的有效總學分須小於或等於 `min(student_terms.credit_limit, 18)`。剛好 18 學分可受理，較低的個別上限照常生效。 | `CREDIT_LIMIT_EXCEEDED` |
 | 6 | 班別有效選課人數小於容量。 | `SECTION_FULL` |
 
+初選登記不檢查規則 6（名額在分發時決定），改檢查本班的初選登記人數上限（`v3.6.10`）：學期設定 `initial_application_ratio`（1.0～10.0）時，每班 `PENDING` 登記最多 `floor(capacity × ratio)` 筆，已達上限時回 `APPLICATION_LIMIT_REACHED`；學生重送自己已登記的同一班不算新登記，取消後釋出。未設定（`NULL`）時不限制。檢查在鎖定班別後以新的查詢計數，併發登記不會超收；網頁、中英文助理、試排確認與資格查詢共用同一規則。
+
 每班至少有一個固定的每週上課時段，開始早於結束，同班的時段互不重疊。時段使用星期一至日 `1`–`7` 和本地時間。兩節首尾相接可同時選。學分採十進位儲存與比較。畫面名額標示查詢時間，最終錄取以成功提交的交易為準。
 
 ### 4.3 初選分發
@@ -245,7 +247,7 @@ erDiagram
 | `users`、`auth_sessions` | `users(id, login, email, password_hash, role, is_active)`，`login` 正規化且唯一，角色新增 `INSTRUCTOR`。`auth_sessions(token_hash PK, user_id FK, expires_at, revoked_at)`。 | 登入帳號、角色與可撤銷的 Session。 |
 | `departments`、`schools` | `schools(id, code UNIQUE, name)`，`departments.school_id FK`，`UNIQUE (school_id, code)`。 | 三校代碼 `NTU`、`NTNU`、`NTUST`，支援校系篩選與課程來源。 |
 | `students`、`instructors` | `students.user_id` 唯一且為 FK。`student_no` 唯一。兩者有 `department_id`。教師新增可空且唯一的 `user_id FK → users.id`。 | 學生身分、授課資料及教師登入映射。 |
-| `terms`、`registration_periods` | `terms(id, code UNIQUE, start_date, end_date, catalog_published_at, allocation_seed)`。`registration_periods(term_id, kind, starts_at, ends_at)` 以 `(term_id, kind)` 為 PK。 | 學期及選課窗口。 |
+| `terms`、`registration_periods` | `terms(id, code UNIQUE, start_date, end_date, catalog_published_at, allocation_seed, initial_application_ratio)`；`initial_application_ratio numeric(3,1)` 可為空，`CHECK` 1.0～10.0（migration `0011`）。`registration_periods(term_id, kind, starts_at, ends_at)` 以 `(term_id, kind)` 為 PK。 | 學期及選課窗口。 |
 | `student_terms` | `(student_id, term_id)` 複合 PK 與 FK，`credit_limit numeric(4,1)`。新增 `CHECK (credit_limit BETWEEN 0 AND 18)`。 | 修課資格與學分上限，亦為同一學生學期選課的鎖定點。 |
 | `courses`、`sections` | `courses(id, code UNIQUE, department_id FK, title, description, catalog_origin, source_url)`。`sections(id, term_id, course_id, section_no, instructor_id, credits, capacity, is_selectable)`，`UNIQUE (term_id, course_id, section_no)`。 | 課程主檔及開課班。`UNIVERSITY_REFERENCE` 課程保留官方資料來源，`PROJECT_DEMO` 為專題模擬。 |
 | `course_aliases` | `(course_id, normalized_alias)` 為 PK，`course_id` 為 FK。 | 單門指令的課名別名。搭配學期、校系與班號比對，可新增確定對應的英文別名。 |
@@ -326,6 +328,7 @@ erDiagram
 | `POST /me/terms/{term_id}/selection-plans/{plan_id}/confirm` | 學生 | 接收 `section_ids`、`Idempotency-Key`。成功回 `200`、草案、階段及各班狀態。`ADD_DROP` 提交新增本次的確認信通知 ID。 |
 | `GET /admin/catalog` | 管理員 | 回傳開課表單可選擇的課程、系所與教師，供選項或搜尋使用。 |
 | `GET/POST /admin/terms`、`PUT /admin/terms/{term_id}/registration-periods` | 管理員 | 瀏覽公開及草稿學期。建立學期、初選與加退選時段，並設定分發種子。 |
+| `PUT /admin/terms/{term_id}/initial-application-limit` | 管理員 | 設定每班初選登記人數上限倍數 `initial_application_ratio`（1.0～10.0 或 `null` 不限制），學期公開後仍可修改，寫入稽核 `INITIAL_LIMIT_UPDATED`。 |
 | `GET /admin/terms/{term_id}/registration` | 管理員 | 讀取可管理學期的選課階段、時程及分發摘要，含草稿學期。 |
 | `GET/POST /admin/terms/{term_id}/sections`、`PATCH /admin/terms/{term_id}/sections/{section_id}` | 管理員 | 瀏覽、設定班別、時段、先修條件與容量。低於有效選課人數的容量回 `409 CAPACITY_BELOW_ENROLLED`。 |
 | `GET /admin/terms/{term_id}/sections/{section_id}` | 管理員 | 讀取指定學期的班別詳情。管理介面可使用此路由查閱尚未公開的班別。 |
@@ -598,6 +601,7 @@ API 與併發測試必須連接 PostgreSQL。使用固定測試時間、學期�
 | AT-47 | 在區網 HTTP 上傳已知音檔，再於 HTTPS 或 localhost 錄音。用中文語音選定研究方向並接續試排。 | 音檔上傳、轉寫、編輯及推薦資料正確。語音能保留方向，符合規則的草案可確認。 |
 | AT-48 | 以英文與中文助理各提問數次（含模型逾時一次），再以管理員開啟「LLM 推論效能」、下載 CSV，並執行 `llm_perf benchmark` 與 `export`。 | 每次模型呼叫各有一筆紀錄，成功者含 Ollama 各階段耗時、token 數與 VRAM／RAM，逾時者記原因碼；紀錄與 CSV 不含學生訊息。學生無法讀取統計。報表含 CSV、長條圖與記憶體取樣統計；記錄失敗不影響回覆。 |
 | AT-49 | 初選期間登記與已登記班別衝堂的班、累計超過 18 學分的班與先修未通過的班，分別從網頁、英文助理與中文指令送出；在課程詳情與助理查詢資格。 | 回 `TIME_CONFLICT`、`CREDIT_LIMIT_EXCEEDED`、`PREREQUISITE_MISSING`，沒有新增登記；重送同一班仍為同一筆待分發。資格查詢顯示初選規則的結果，不再回「目前不在可操作的選課階段」。 |
+| AT-51 | 管理員設定初選登記人數上限倍數後，多位學生登記同一班（含 10 人同時登記）；已登記者重送與查詢資格；取消後再登記；調低與取消上限；migration `0011` 降回 `0010` 再升回。 | 登記數達 `floor(名額 × 倍數)` 後回 `409 APPLICATION_LIMIT_REACHED` 且不新增登記，併發時恰好收滿上限；已登記者不受影響；取消釋出一位；調低後既有登記保留、新登記被拒；`null` 恢復不限制。 |
 | AT-50 | 以預設資料檢查所有可選班別的授課教師；學生加選三校課庫班別後由該系所教師查名單並登分；教師在「我的授課」切換學期。 | 每個可選班別的教師都有 `INSTRUCTOR` 帳號。該系所教師可查名單並登分，他系教師回 `404`。切換學期不會以舊學期的班別查名單，畫面不停在錯誤頁。 |
 
 ### 9.2 已發布的證據與本版驗收
@@ -673,7 +677,7 @@ API 與併發測試必須連接 PostgreSQL。使用固定測試時間、學期�
 
 | 項目 | 做法 |
 |---|---|
-| 儲存庫 | `programmerKB/CourseFlow`，預設分支 `main`。開發起點為 `v2.1.0`（`a9c28f3`）。已發布的驗收基準為 v3.3.1，本目錄為 v3.6.9。 [GitHub 專題](https://github.com/programmerKB/CourseFlow) |
+| 儲存庫 | `programmerKB/CourseFlow`，預設分支 `main`。開發起點為 `v2.1.0`（`a9c28f3`）。已發布的驗收基準為 v3.3.1，本目錄為 v3.6.10。 [GitHub 專題](https://github.com/programmerKB/CourseFlow) |
 | 功能分支 | 依選課共用規則、教師成績、英文助理或 Gmail 通知分批提交。Pull Request 附需求編號、資料庫升級說明及測試證據。 |
 | README | 記錄啟動、從 `v2.1.0` 升級、Llama（含 Windows Ollama）、語音模型與 Gmail 設定、角色種子、Demo 步驟、核心驗收與既有功能。 |
 | 追蹤內容 | 原始碼、鎖定檔、Docker、Alembic、測試、虛構種子、README、需求書與無金鑰的 `.env.example`。實際環境檔、OAuth 資料、憑證私鑰及測試快照放在 Git 追蹤之外。 |
@@ -688,7 +692,7 @@ git clone --branch v3.3.1 https://github.com/programmerKB/CourseFlow.git
 cd CourseFlow
 ```
 
-該版本使用其目錄內的 README 和 `python -m app.<名稱>` 指令。手上的 v3.6.9 程式目錄依本版 README 部署，使用 `python -m app.cli.<名稱>`。 [v3.6.9 部署指引](README.md#首次部署)
+該版本使用其目錄內的 README 和 `python -m app.<名稱>` 指令。手上的 v3.6.10 程式目錄依本版 README 部署，使用 `python -m app.cli.<名稱>`。 [v3.6.10 部署指引](README.md#首次部署)
 
 `v3.3.1` 的發布方式（之後的版本比照辦理）：
 

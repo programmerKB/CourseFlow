@@ -9,8 +9,8 @@ from ..core.catalog_data import normalize_name
 from ..core.config import settings
 from ..core.db import database_now
 from ..core.errors import DomainError
-from ..core.models import (Course, CourseAlias, CourseTopic, Department, Enrollment, Instructor, School, Section,
-                           SectionMeeting, SectionPrerequisite, Term, Topic, User)
+from ..core.models import (Application, Course, CourseAlias, CourseTopic, Department, Enrollment, Instructor, School,
+                           Section, SectionMeeting, SectionPrerequisite, Term, Topic, User)
 
 
 # 查詢未封存的學期。
@@ -42,6 +42,7 @@ def term_dict(term):
     return {
         'id': term.id, 'code': term.code, 'start_date': term.start_date, 'end_date': term.end_date,
         'catalog_published_at': term.catalog_published_at, 'allocation_seed': term.allocation_seed,
+        'initial_application_ratio': term.initial_application_ratio,
     }
 
 
@@ -50,6 +51,11 @@ def list_terms(db, *, public=True):
     stmt = public_terms_query() if public else active_terms_query()
     terms = db.scalars(stmt.order_by(Term.start_date.desc(), Term.code))
     return [term_dict(term) for term in terms]
+
+
+# 每班初選登記人數上限：floor(名額 × 學期倍數)；學期未設定倍數時回 None（不限制）。
+def application_limit(capacity, ratio):
+    return None if ratio is None else int(capacity * ratio)
 
 
 # 一次查出多個班別的完整資料（課程、教師、時段、先修、剩餘名額）。
@@ -62,13 +68,23 @@ def section_rows(db, ids):
         .group_by(Enrollment.section_id)
         .subquery()
     )
+    # 初選待分發的登記人數（初選登記人數上限用）。
+    application_counts = (
+        select(Application.section_id, func.count().label('application_count'))
+        .where(Application.status == 'PENDING', Application.section_id.in_(ids))
+        .group_by(Application.section_id)
+        .subquery()
+    )
     rows = db.execute(
-        select(Section, Course, Instructor, Department, School, func.coalesce(enrollment_counts.c.enrolled_count, 0))
+        select(Section, Course, Instructor, Department, School, func.coalesce(enrollment_counts.c.enrolled_count, 0),
+               func.coalesce(application_counts.c.application_count, 0), Term.initial_application_ratio)
+        .join(Term, Section.term_id == Term.id)
         .join(Course, Section.course_id == Course.id)
         .join(Instructor, Section.instructor_id == Instructor.id)
         .join(Department, Course.department_id == Department.id)
         .join(School, Department.school_id == School.id)
         .outerjoin(enrollment_counts, Section.id == enrollment_counts.c.section_id)
+        .outerjoin(application_counts, Section.id == application_counts.c.section_id)
         .where(Section.id.in_(ids))
     ).all()
     meetings = {}
@@ -102,7 +118,7 @@ def section_rows(db, ids):
         topics.setdefault(course_id, []).append({'code': topic.code, 'label': topic.label})
     at = database_now(db)
     result = {}
-    for section, course, instructor, department, school, enrolled_count in rows:
+    for section, course, instructor, department, school, enrolled_count, application_count, ratio in rows:
         result[section.id] = {
             'id': section.id, 'term_id': section.term_id, 'course_id': course.id, 'code': course.code,
             'title': course.title, 'description': course.description, 'section_no': section.section_no,
@@ -112,6 +128,7 @@ def section_rows(db, ids):
             'instructor_id': instructor.id, 'instructor_name': instructor.name,
             'credits': section.credits, 'capacity': section.capacity, 'enrolled_count': enrolled_count,
             'remaining': section.capacity - enrolled_count, 'is_selectable': section.is_selectable,
+            'application_count': application_count, 'application_limit': application_limit(section.capacity, ratio),
             'meetings': meetings.get(section.id, []), 'prerequisites': prerequisites.get(section.id, []), 'as_of': at,
         }
     return [result[section_id] for section_id in ids if section_id in result]
